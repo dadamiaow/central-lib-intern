@@ -1,6 +1,6 @@
 # CLB 产品需求文档
 
-> 本文定义 CLB 要做什么、依据什么业务规则、如何判定完成。字段、约束和存储规则见《[CLB 数据与记录设计](data-design.md)》；调用协议见《[CLB 接口设计](interface-design.md)》；实现约定见《[CLB 工程规范](engineering-standards.md)》。
+> 本文定义 CLB 要做什么、依据什么业务规则、如何判定完成。字段、约束和存储规则见《[CLB 数据与记录设计](../02-设计/data-design.md)》；调用协议见《[CLB 接口设计](../02-设计/interface-design.md)》；实现约定见《[CLB 工程规范](../03-工程规范/engineering-standards.md)》。
 >
 > 文档冲突时：业务行为以本文为准，字段与数据约束以数据设计为准，协议以接口设计为准，实现方式以工程规范为准，并在发现冲突后回写对应文档。
 
@@ -233,7 +233,7 @@ flowchart LR
 - **规则**：提供 `by_doi`、`by_link`、`by_file`、`by_subscription` 四种投递。每次有效投递写一条 `intake`，记录提交入口、`actor`、`input_value`、收件时间；订阅由系统写入并以 `ai:<sub_id>` 为提交者。文件投递先上传服务端，服务端生成存储路径并计算 `file_sha256`，不信任客户端提供的服务器路径。
 - **异常/边界**：格式非法的 DOI/URL、空文件或超限文件在写入前直接返回参数错误；已接受但后续处理失败或未入库的投递必须保留记录。DOI/链接投递可以先没有 PDF；系统不自动下载全文。
 - **验收**：AC-101-1 四种入口各产生一条字段完整的 `intake`；AC-101-2 失败或未入库投递仍可查到；AC-101-3 订阅来源 `actor` 为 `ai:<sub_id>`。
-- **关联**：[FLOW-01](#flow-01)；[`intake`](data-design.md#data-intake)；接口：[入库与判重](interface-design.md#api-group-intake)。
+- **关联**：[FLOW-01](#flow-01)；[`intake`](../02-设计/data-design.md#data-intake)；接口：[入库与判重](../02-设计/interface-design.md#api-group-intake)。
 
 <a id="fr-102"></a>
 #### FR-102 DOI 解析
@@ -241,7 +241,7 @@ flowchart LR
 - **规则**：按输入、链接、PDF 元数据、PDF 文本、arXiv 编号、CrossRef 反查依次尝试取得 DOI；记录归一化 DOI、解析来源和状态（`pending`/`found`/`not_found`/`failed`）。`found` 或 `not_found` 且元数据为 `ok` 才进入判重；`not_found` 继续无 DOI 流程。处理过程不因无 DOI 而拒绝入库。
 - **异常/边界**：DOI 查询失败记为 `failed`，不建文献，进入失败队列重试；解析到多个互斥候选时不接受为 `found`。
 - **验收**：AC-102-1 指定 DOI 能解析并写入来源；AC-102-2 无 DOI 记录能够继续后续流程；AC-102-3 查询失败进入失败队列且不产生文献行。
-- **关联**：[FLOW-01](#flow-01)；[`intake`](data-design.md#data-intake)；[`failures`](data-design.md#data-failures)；接口：[入库与判重](interface-design.md#api-group-intake)。
+- **关联**：[FLOW-01](#flow-01)；[`intake`](../02-设计/data-design.md#data-intake)；[`failures`](../02-设计/data-design.md#data-failures)；接口：[入库与判重](../02-设计/interface-design.md#api-group-intake)。
 
 <a id="fr-103"></a>
 #### FR-103 元数据获取与校验
@@ -250,7 +250,7 @@ flowchart LR
 - **无 DOI 情况**：用 PDF 元数据/正文及可用的标识信息形成上述 8 键；无法确定必填项或 `kind` 时结果为 `incomplete`，不创建文献。
 - **状态去向**：`metadata_status` 为 `incomplete` 或 `conflict` 时，收件结论为 `incomplete_metadata`；为 `failed` 时结论为 `failed`；二者按统一失败规则重试，达到上限后待人工。`doi_status='failed'` 同样进入失败队列。
 - **验收**：AC-103-1 CrossRef 正常返回时写出固定 8 键且无 `reference`；AC-103-2 缺必填项时禁止建文献；AC-103-3 冲突时保留冲突证据；AC-103-4 PubMed 仅在 CrossRef 无记录时写入；AC-103-5 无 DOI 文件可产生 `ok` 元数据或明确进入 `incomplete_metadata`。
-- **关联**：[FLOW-01](#flow-01)；[`intake`](data-design.md#data-intake)；接口：[入库与判重](interface-design.md#api-group-intake)；数据设计的元数据字段。
+- **关联**：[FLOW-01](#flow-01)；[`intake`](../02-设计/data-design.md#data-intake)；接口：[入库与判重](../02-设计/interface-design.md#api-group-intake)；数据设计的元数据字段。
 
 <a id="fr-104"></a>
 #### FR-104 判重
@@ -264,7 +264,7 @@ flowchart LR
   - 元数据不合格或执行失败：`incomplete_metadata` / `failed`。
 - **异常/边界**：文件名相同不构成命中；文件哈希命中以已有文件的文献归属为准。唯一约束冲突按“命中”处理，不重复建行。判重路径必须使用索引。
 - **验收**：AC-104-1 五种命中层按规定顺序执行且命中后停止；AC-104-2 命中后 `paper_id` 正确回填；AC-104-3 重复文件不重复落盘；AC-104-4 并发重复投递不产生重复文献行。
-- **关联**：[FLOW-01](#flow-01)；[`intake`](data-design.md#data-intake)、[`papers`](data-design.md#data-papers)、[`files`](data-design.md#data-files)；接口：[入库与判重](interface-design.md#api-group-intake)。
+- **关联**：[FLOW-01](#flow-01)；[`intake`](../02-设计/data-design.md#data-intake)、[`papers`](../02-设计/data-design.md#data-papers)、[`files`](../02-设计/data-design.md#data-files)；接口：[入库与判重](../02-设计/interface-design.md#api-group-intake)。
 
 <a id="fr-105"></a>
 #### FR-105 版本归族
@@ -272,7 +272,7 @@ flowchart LR
 - **规则**：新版本指向同作品根行（若命中行本身是版本，取其根行）；根行 `parent_id` 为空。版本族查询为根行及其所有直接子行。新旧按 3.4 节规则推导，不存版本序号字段。
 - **版本约束**：只有当前版本可提取、建卡；非当前版本只归档。一个文献族只有当前版本可以持有 `ok` 卡片；同一版本每种语言最多一张 `ok`。出现新的当前版本且旧版有 `ok` 卡片时，必须经过版本替换复核，未通过前不得为新版本建卡。
 - **验收**：AC-105-1 新版本正确挂到根行；AC-105-2 非当前版本不产生提取/卡片；AC-105-3 任何时刻同族最多一个版本拥有 `ok` 卡片；AC-105-4 专利、数据集不并入论文版本族。
-- **关联**：[FLOW-04](#flow-04)；[`papers`](data-design.md#data-papers)；接口：[文献与文件](interface-design.md#api-group-papers)；[FR-204](#fr-204)、[FR-404](#fr-404)。
+- **关联**：[FLOW-04](#flow-04)；[`papers`](../02-设计/data-design.md#data-papers)；接口：[文献与文件](../02-设计/interface-design.md#api-group-papers)；[FR-204](#fr-204)、[FR-404](#fr-404)。
 
 <a id="fr-106"></a>
 #### FR-106 人工改判与收件失败分支
@@ -280,7 +280,7 @@ flowchart LR
 - **规则**：`needs_review` 不进失败队列，记录保留；人工可将其 `decision` 改为 `create_paper`、`create_version` 或 `duplicate`，并触发该次投递重跑。判定为 `duplicate` 时必须能确定目标文献。`incomplete_metadata`、`failed` 和 `doi_status='failed'` 进入统一失败重试；重试仍从该次投递最早未完成步骤开始。
 - **边界**：只改判，不合并文献行；不提供元数据人工编辑；人工改判后仍受元数据门禁、版本规则和唯一约束约束。
 - **验收**：AC-106-1 人工改判后能继续处理且不重复建行；AC-106-2 `needs_review` 不出现在失败队列；AC-106-3 未通过元数据门禁时不能靠改判绕过建文献。
-- **关联**：[FLOW-01](#flow-01)、[FLOW-08](#flow-08)；[`intake`](data-design.md#data-intake)、[`failures`](data-design.md#data-failures)；接口：[入库与判重](interface-design.md#api-group-intake)。
+- **关联**：[FLOW-01](#flow-01)、[FLOW-08](#flow-08)；[`intake`](../02-设计/data-design.md#data-intake)、[`failures`](../02-设计/data-design.md#data-failures)；接口：[入库与判重](../02-设计/interface-design.md#api-group-intake)。
 
 ### 4.2 归档与提取
 
@@ -290,7 +290,7 @@ flowchart LR
 - **规则**：每篇文献一个 `paper_id`，沿用数据设计的标题、`title_key`、类型、DOI/PMID/arXiv 唯一标识、作者、年份、期刊字段。`slug` 由建行时的类型和作者/年份规则生成，唯一且建行后冻结；重名加序号，正式版不占带后缀的预印本名字。支持人工标记 `retracted_at`。文献只增不删。
 - **异常/边界**：作者缺失/机构作者时按数据设计规则生成 slug；同一强标识唯一约束冲突按判重命中处理；metadata-only 文献（无原件）允许存在，但不提取、不建卡。
 - **验收**：AC-201-1 slug 符合规则且建行后不因字段修正改变；AC-201-2 唯一标识冲突不产生两行；AC-201-3 无文件的文献不被删除，也不会进入卡片生成。
-- **关联**：[FLOW-01](#flow-01)；[`papers`](data-design.md#data-papers)；接口：[文献与文件](interface-design.md#api-group-papers)。
+- **关联**：[FLOW-01](#flow-01)；[`papers`](../02-设计/data-design.md#data-papers)；接口：[文献与文件](../02-设计/interface-design.md#api-group-papers)。
 
 <a id="fr-202"></a>
 #### FR-202 原件与派生文件归档
@@ -299,7 +299,7 @@ flowchart LR
 - **清理与备份**：可按 `extraction_id` 清理失败的派生文件；原件不清理。备份只备原件，派生文件不备；卡片正文不写入文件。`checks` 使用的最新 PDF 取同篇 `stored_at` 最新的原件。
 - **异常/边界**：写文件中途失败不能登记为可用的完整文件；同名不同内容不能覆盖；派生文件不得挂到错误版本。
 - **验收**：AC-202-1 完整文件才进入提取输入；AC-202-2 同角色多文件不覆盖；AC-202-3 失败提取的派生文件可按 `extraction_id` 清理；AC-202-4 已存在文献可补传原件且不重复建行。
-- **关联**：[FLOW-01](#flow-01)、[FLOW-02](#flow-02)；[`files`](data-design.md#data-files)；接口：[文献与文件](interface-design.md#api-group-papers)。
+- **关联**：[FLOW-01](#flow-01)、[FLOW-02](#flow-02)；[`files`](../02-设计/data-design.md#data-files)；接口：[文献与文件](../02-设计/interface-design.md#api-group-papers)。
 
 <a id="fr-203"></a>
 #### FR-203 提取全文与图表
@@ -307,21 +307,21 @@ flowchart LR
 - **规则**：对当前版本且没有被阻塞的文献，以最新成功 PDF 为输入，每次尝试新建一条 `extractions` 记录并记录主引擎、表格引擎、引擎版本；状态从 `running` 到 `ok`/`failed`。成功时必须写正文 `text_file_id`；引擎可产出坐标时写 `layout_file_id`；图表写入 `assets` 并在同一次事务中登记 `files`，`kind` 与文件角色一致、按原文阅读顺序排列。当前提取结果取同篇最新一条 `ok` 且正文非空的记录。
 - **重试与失败**：失败或超时的提取写失败队列；可重试或切换引擎（含 OCR 处理扫描件）。旧提取记录保留以便比较，派生文件按提取 ID 隔离。提取成功推进 `papers.stage` 到 `extracted`。
 - **验收**：AC-203-1 同一文献多次提取各留一行且当前结果正确；AC-203-2 成功提取正文存在，图表清单与文件一一对应；AC-203-3 失败提取不覆盖旧成功提取；AC-203-4 提取异常或超时会进入失败队列并可重试。
-- **关联**：[FLOW-02](#flow-02)；[`extractions`](data-design.md#data-extractions)、[`files`](data-design.md#data-files)；接口：[文献与文件](interface-design.md#api-group-papers)。
+- **关联**：[FLOW-02](#flow-02)；[`extractions`](../02-设计/data-design.md#data-extractions)、[`files`](../02-设计/data-design.md#data-files)；接口：[文献与文件](../02-设计/interface-design.md#api-group-papers)。
 
 <a id="fr-204"></a>
 #### FR-204 提取资格与版本阻塞
 
 - **规则**：只对当前版本提取；非当前版本、以及该文献存在未结或已驳回的 `reviews(kind=version)` 的，不提取、不建卡，停在 `archived`；只有版本工单通过后才允许提取。没有 PDF 的文献不提取，也不视为“卡住”。提取成功后自动进入卡片生成。
 - **验收**：AC-204-1 非当前版本不会新增提取记录；AC-204-2 版本工单未结/驳回时新版本停在 `archived`；AC-204-3 通过后自动开始提取；AC-204-4 仅元数据、无 PDF 的文献不会产生空提取或无限重试。
-- **关联**：[FLOW-02](#flow-02)、[FLOW-04](#flow-04)；[`papers`](data-design.md#data-papers)、[`extractions`](data-design.md#data-extractions)、[`reviews`](data-design.md#data-reviews)；[FR-105](#fr-105)、[FR-404](#fr-404)。
+- **关联**：[FLOW-02](#flow-02)、[FLOW-04](#flow-04)；[`papers`](../02-设计/data-design.md#data-papers)、[`extractions`](../02-设计/data-design.md#data-extractions)、[`reviews`](../02-设计/data-design.md#data-reviews)；[FR-105](#fr-105)、[FR-404](#fr-404)。
 
 <a id="fr-205"></a>
 #### FR-205 撤稿
 
 - **规则**：由人工写入 `retracted_at`，不删除文献、文件、卡片或失败记录。撤稿后，该文献的所有卡片从检索结果中排除，也不再进入新的索引构建；系统按增量构建刷新当前索引，查询侧同时按未撤稿谓词过滤，避免索引滞后造成返回。撤稿不自动发生，系统不提供自动检测。
 - **验收**：AC-205-1 撤稿后立即不在检索结果中返回；AC-205-2 下一版索引不含其卡片；AC-205-3 历史卡片、锚点和文件仍保留；AC-205-4 未撤稿文献不受影响。
-- **关联**：[FLOW-02](#flow-02)、[FLOW-05](#flow-05)、[FLOW-06](#flow-06)；[`papers`](data-design.md#data-papers)、[`index_builds`](data-design.md#data-index_builds)；接口：[文献与文件](interface-design.md#api-group-papers)。
+- **关联**：[FLOW-02](#flow-02)、[FLOW-05](#flow-05)、[FLOW-06](#flow-06)；[`papers`](../02-设计/data-design.md#data-papers)、[`index_builds`](../02-设计/data-design.md#data-index_builds)；接口：[文献与文件](../02-设计/interface-design.md#api-group-papers)。
 
 ### 4.3 卡片与锚点
 
@@ -331,7 +331,7 @@ flowchart LR
 - **规则**：对当前提取结果生成当前版本的 `en`、`zh` 语言卡片，二者依据同一次 `source_extraction_id`、互不派生；卡片包含标题、一句话摘要和四节固定正文（背景、方法、结果、结论）。记录使用的模型和正文 `source_hash`（与对应 `text` 文件的 SHA-256 同算法）。成功时状态写 `ok` 并把文献推进到 `carded`；失败写 `failed` 并进入失败队列。生成卡片时由模型给出标签并由系统按 FR-302 写入文献标签。
 - **异常/边界**：两个语言独立生成和重试，一种语言失败不影响另一种；旧版本或非当前版本不得生成卡片；同一文献族不得同时出现两个版本的 `ok` 卡片；卡片生成超时按失败处理。
 - **验收**：AC-301-1 en/zh 均引用同一提取且正文具备固定节；AC-301-2 两语言互不覆盖；AC-301-3 成功后 `stage=carded` 且 `source_hash` 与文件哈希一致；AC-301-4 失败不把卡片标记为 `ok`，可重试。
-- **关联**：[FLOW-02](#flow-02)、[FLOW-03](#flow-03)；[`cards`](data-design.md#data-cards)、[`extractions`](data-design.md#data-extractions)；接口：[提取与卡片](interface-design.md#api-group-cards)。
+- **关联**：[FLOW-02](#flow-02)、[FLOW-03](#flow-03)；[`cards`](../02-设计/data-design.md#data-cards)、[`extractions`](../02-设计/data-design.md#data-extractions)；接口：[提取与卡片](../02-设计/interface-design.md#api-group-cards)。
 
 <a id="fr-302"></a>
 #### FR-302 卡片版本、过期与标签
@@ -339,7 +339,7 @@ flowchart LR
 - **规则**：同一 `paper_id`+`lang` 重写时版本号递增；新的 `ok` 卡片生效后旧 `ok` 卡片置 `superseded`，历史保留。文本哈希变化使 `source_hash` 不匹配，旧卡不可索引并排队重写；一种语言的重写不影响另一种语言。版本替换通过后旧版本所有语言的 `ok` 卡片均置 `superseded`。
 - **标签规则**：模型在写卡片时根据摘要生成 3–5 个自由标签；同时对照 `clb-config.yaml` 的 `domains`，内容命中时把命中的领域词条作为第二类标签加入；两类合并去重后写入 `papers.tags`。只做大小写/空白/分隔符等基本规范化，不以其中任何一类为白名单。`tags` 为空时写入，后续成功卡片可以补写；非空后不被覆盖。领域标签条数由实际命中决定，因此总标签数可能超过 5。
 - **验收**：AC-302-1 卡片重写产生新版本并正确置旧卡 `superseded`；AC-302-2 过期卡不满足索引条件；AC-302-3 两语言版本互不影响；AC-302-4 空标签被后续成功卡片补写、非空标签保持不变；AC-302-5 自由标签 3–5 个且命中 `domains` 时出现对应领域标签。
-- **关联**：[FLOW-02](#flow-02)、[FLOW-05](#flow-05)；[`cards`](data-design.md#data-cards)、[`papers`](data-design.md#data-papers)；接口：[提取与卡片](interface-design.md#api-group-cards)。
+- **关联**：[FLOW-02](#flow-02)、[FLOW-05](#flow-05)；[`cards`](../02-设计/data-design.md#data-cards)、[`papers`](../02-设计/data-design.md#data-papers)；接口：[提取与卡片](../02-设计/interface-design.md#api-group-cards)。
 
 <a id="fr-303"></a>
 #### FR-303 引用锚点
@@ -347,7 +347,7 @@ flowchart LR
 - **规则**：卡片段落中与原文有出处价值的内容（具体数字、引用性结论、图表说明）建立锚点。`kind` 为 `text` 或 `number`；锚点记录 `block_id`、来源 PDF 文件、页码、坐标（有则记）、原文片段和状态。一个段落可引用多个锚点，`body_json` 的 `refs` 指向对应锚点；卡片中的数值以 `number` 锚点的 `value`/`unit` 为准。
 - **状态**：新建锚点为 `extracted`；通过校验写 `verified`，未通过写 `disputed`；未校验保持 `extracted`。图片/表格坐标锚点本期不实现。
 - **验收**：AC-303-1 每条 `number` 锚点有可核对的原文片段；AC-303-2 点击锚点可定位到 PDF 页（有坐标时高亮）；AC-303-3 多锚点引用与段落关系正确；AC-303-4 不要求逐句建锚点，未建锚点的文本不强行校验。
-- **关联**：[FLOW-03](#flow-03)、[FLOW-06](#flow-06)；[`anchors`](data-design.md#data-anchors)、[`cards`](data-design.md#data-cards)；接口：[提取与卡片](interface-design.md#api-group-cards)。
+- **关联**：[FLOW-03](#flow-03)、[FLOW-06](#flow-06)；[`anchors`](../02-设计/data-design.md#data-anchors)、[`cards`](../02-设计/data-design.md#data-cards)；接口：[提取与卡片](../02-设计/interface-design.md#api-group-cards)。
 
 ### 4.4 校验与复核
 
@@ -357,7 +357,7 @@ flowchart LR
 - **规则**：对需要上架的卡片，校验其全部锚点：取卡片段落文本和按锚点定位的原文文本，分别保存快照，调用模型判定一致/不一致/证据不足并记录模型、来源、理由和时间。同一锚点允许多轮校验，状态与结论取 `at` 最新的记录，历史不删。没有锚点的卡片不需要校验。
 - **失败处理**：模型调用本身失败（超时、限流、执行错误）不写 `checks`，进入 `failures` 重试。自动校验覆盖锚点，不覆盖未建锚点的卡片句子；这一限制在界面或导出中标明。
 - **验收**：AC-401-1 每个锚点有对应校验记录和两侧快照；AC-401-2 同一锚点多轮校验取最新结论；AC-401-3 调用失败写失败队列而不写假结论；AC-401-4 无锚点卡片不被判为校验失败。
-- **关联**：[FLOW-03](#flow-03)；[`checks`](data-design.md#data-checks)、[`anchors`](data-design.md#data-anchors)；接口：[校验与复核](interface-design.md#api-group-review)；[FR-303](#fr-303)。
+- **关联**：[FLOW-03](#flow-03)；[`checks`](../02-设计/data-design.md#data-checks)、[`anchors`](../02-设计/data-design.md#data-anchors)；接口：[校验与复核](../02-设计/interface-design.md#api-group-review)；[FR-303](#fr-303)。
 
 <a id="fr-402"></a>
 #### FR-402 校验结论处理
@@ -365,7 +365,7 @@ flowchart LR
 - **规则**：`pass` → 锚点 `verified`；`fail` → 锚点 `disputed` 并触发同语言卡片重写；`uncertain` → 锚点保持 `extracted`，为每个存疑锚点开一张 `kind=card` 的复核工单。卡片所有锚点为 `verified` 时，可推进到 `checked`。重写后的新卡片重新建锚点并重新校验，旧卡按 FR-302 处理。
 - **人工裁决**：复核者查看工单关联的 `checks` 快照，不重新取文本；通过时补写一条 `source=human` 的 `checks` 记录并置锚点 `verified`，驳回时补写 `source=human` 记录并置 `disputed`，随后触发重写。
 - **验收**：AC-402-1 三种结论分别产生正确锚点状态与后续动作；AC-402-2 每个不确定锚点生成一张工单；AC-402-3 人工裁决留存 `source=human` 记录；AC-402-4 所有锚点通过后 `stage` 可到 `checked`。
-- **关联**：[FLOW-03](#flow-03)；[`checks`](data-design.md#data-checks)、[`anchors`](data-design.md#data-anchors)、[`reviews`](data-design.md#data-reviews)；接口：[校验与复核](interface-design.md#api-group-review)。
+- **关联**：[FLOW-03](#flow-03)；[`checks`](../02-设计/data-design.md#data-checks)、[`anchors`](../02-设计/data-design.md#data-anchors)、[`reviews`](../02-设计/data-design.md#data-reviews)；接口：[校验与复核](../02-设计/interface-design.md#api-group-review)。
 
 <a id="fr-403"></a>
 #### FR-403 人工复核工单
@@ -374,7 +374,7 @@ flowchart LR
 - **开始处理**：复核者可将 `pending` 工单领取为 `in_review`，记录 `reviewer`；之后提交通过或驳回。
 - **进度**：`reviewed` 阶段只在该篇存在工单且全部结单后推进；无工单的篇目跳过。`fail` 不经过工单，直接进入重写。
 - **验收**：AC-403-1 每张卡片工单关联正确的 `checks`；AC-403-2 通过/驳回更新工单、锚点和后续状态；AC-403-3 未结单卡片不进入索引；AC-403-4 无工单卡片正常索引且不会被显示为未复核；AC-403-5 `pending` 工单可以领取为 `in_review` 并记录复核人。
-- **关联**：[FLOW-03](#flow-03)；[`reviews`](data-design.md#data-reviews)、[`checks`](data-design.md#data-checks)；接口：[校验与复核](interface-design.md#api-group-review)。
+- **关联**：[FLOW-03](#flow-03)；[`reviews`](../02-设计/data-design.md#data-reviews)、[`checks`](../02-设计/data-design.md#data-checks)；接口：[校验与复核](../02-设计/interface-design.md#api-group-review)。
 
 <a id="fr-404"></a>
 #### FR-404 版本替换复核
@@ -382,7 +382,7 @@ flowchart LR
 - **规则**：新版本被判定为当前版本，且旧版本已有 `ok` 卡片时，新版本停在 `archived`，为旧版本每张 `ok` 语言卡片开一张 `kind=version` 工单（同一新版本的一组工单由一次人工决策处理）；工单关联的 `paper_id` 为新版本、`card_id` 为对应旧卡。待决期间新版本不提取、不建卡，旧版本卡片按未结工单规则不可索引。
 - **人工决定**：通过 → 旧版本所有 `ok` 语言卡片置 `superseded`，关闭该组工单，允许新版本继续提取、生成卡片并进入后续流程。驳回 → 关闭该组工单，新版本保持 `archived`，保留旧版本卡片。正式版先到、预印本后到时，后到者不是当前版本，不触发本流程。
 - **验收**：AC-404-1 旧版本有卡片时只开版本工单、不生成新版本卡片；AC-404-2 通过后旧版本卡片全部 `superseded` 且新版本可继续；AC-404-3 驳回后新旧版本状态不变；AC-404-4 正式版先到时无版本工单。
-- **关联**：[FLOW-04](#flow-04)；[`reviews`](data-design.md#data-reviews)、[`cards`](data-design.md#data-cards)、[`papers`](data-design.md#data-papers)；接口：[校验与复核](interface-design.md#api-group-review)。
+- **关联**：[FLOW-04](#flow-04)；[`reviews`](../02-设计/data-design.md#data-reviews)、[`cards`](../02-设计/data-design.md#data-cards)、[`papers`](../02-设计/data-design.md#data-papers)；接口：[校验与复核](../02-设计/interface-design.md#api-group-review)。
 
 ### 4.5 项目、索引与问答
 
@@ -391,14 +391,14 @@ flowchart LR
 
 - **规则**：支持创建、修改名称/说明、停用项目。`active=0` 的项目不参与检索筛选；项目不物理删除。项目不含成员/权限信息。
 - **验收**：AC-501-1 新建项目可被检索筛选选中；AC-501-2 停用后不再参与筛选；AC-501-3 项目名唯一。
-- **关联**：[FLOW-06](#flow-06)；[`projects`](data-design.md#data-projects)；接口：[项目](interface-design.md#api-group-projects)。
+- **关联**：[FLOW-06](#flow-06)；[`projects`](../02-设计/data-design.md#data-projects)；接口：[项目](../02-设计/interface-design.md#api-group-projects)。
 
 <a id="fr-502"></a>
 #### FR-502 项目与文献关联
 
 - **规则**：项目和文献是多对多关系；关联带角色 `core`/`reference`/`to_read`。取消关联时把 `active` 置 0，不删行；同一项目+文献保持一行的约束。重新关联恢复该行。
 - **验收**：AC-502-1 同一文献可属于多个项目；AC-502-2 取消关联后历史行保留且不再参与筛选；AC-502-3 重新关联不会产生重复关联行。
-- **关联**：[FLOW-06](#flow-06)；[`projects`](data-design.md#data-projects)、[`project_papers`](data-design.md#data-project_papers)；接口：[项目](interface-design.md#api-group-projects)。
+- **关联**：[FLOW-06](#flow-06)；[`projects`](../02-设计/data-design.md#data-projects)、[`project_papers`](../02-设计/data-design.md#data-project_papers)；接口：[项目](../02-设计/interface-design.md#api-group-projects)。
 
 <a id="fr-503"></a>
 #### FR-503 索引构建与当前索引
@@ -407,14 +407,14 @@ flowchart LR
 - **增量规则**：增量/单篇先复制当前构建中仍有效的向量，再重算新增或变更分块；模型或配置哈希变化必须走全量构建。同一 target 同时不并行运行多个构建。构建失败/超时写 `ok=0` 和失败阶段，不能替换当前构建。
 - **调度**：默认每 5 分钟扫描一次：无当前构建且有可索引卡片时发起全量；当前构建配置与当前配置一致且有新增/变更/移除卡片或分块时发起增量。模型/配置变化由人工发起全量。当前构建指针和构建记录的关系后续在数据设计中补字段。
 - **验收**：AC-503-1 新构建成功后成为当前，失败不改变当前；AC-503-2 可指定旧成功构建回退并立即用于检索；AC-503-3 每个集合是完整快照，增量不丢有效向量；AC-503-4 模型/配置变化只能通过全量构建切换；AC-503-5 同一 target 不并行构建。
-- **关联**：[FLOW-05](#flow-05)；[`index_builds`](data-design.md#data-index_builds)、[`card_vectors`](data-design.md#data-card_vectors)；接口：[索引](interface-design.md#api-group-index)；[FR-504](#fr-504)、[FR-505](#fr-505)。
+- **关联**：[FLOW-05](#flow-05)；[`index_builds`](../02-设计/data-design.md#data-index_builds)、[`card_vectors`](../02-设计/data-design.md#data-card_vectors)；接口：[索引](../02-设计/interface-design.md#api-group-index)；[FR-504](#fr-504)、[FR-505](#fr-505)。
 
 <a id="fr-504"></a>
 #### FR-504 可索引判定、分块与过期
 
 - **规则**：按 3.5 节六项条件判断；无锚点视为通过，复核是可选的，未开过工单不构成阻塞。构建时为卡片正文生成 `card_chunks`（按段落，段落过长时分块，保留 `block_id`、`seq`、`tokens` 数、文本和 `content_hash`），把分块映射为当前构建下的向量。分块文本只来自卡片正文，不来自 PDF 原文。`source_hash` 过期、卡片被替代、文献被撤稿或版本变旧时，旧卡不再满足资格；查询侧仍按谓词二次过滤。
 - **验收**：AC-504-1 满足条件（含无锚点/无工单）的卡片能进入索引；AC-504-2 过期、被替代、撤稿/非当前版本的卡片不能进入或返回；AC-504-3 分块能回指 `block_id`；AC-504-4 无锚点卡片索引不被误拦截。
-- **关联**：[FLOW-05](#flow-05)、[FLOW-06](#flow-06)；[`card_chunks`](data-design.md#data-card_chunks)、[`card_vectors`](data-design.md#data-card_vectors)、[`reviews`](data-design.md#data-reviews)；接口：[索引](interface-design.md#api-group-index)；[FR-303](#fr-303)、[FR-503](#fr-503)。
+- **关联**：[FLOW-05](#flow-05)、[FLOW-06](#flow-06)；[`card_chunks`](../02-设计/data-design.md#data-card_chunks)、[`card_vectors`](../02-设计/data-design.md#data-card_vectors)、[`reviews`](../02-设计/data-design.md#data-reviews)；接口：[索引](../02-设计/interface-design.md#api-group-index)；[FR-303](#fr-303)、[FR-503](#fr-503)。
 
 <a id="fr-505"></a>
 #### FR-505 检索与问答
@@ -422,14 +422,14 @@ flowchart LR
 - **规则**：检索与问答使用当前构建，范围只包含满足 3.5 节谓词的卡片。支持按项目、`tags`、`stage` 过滤：同字段多值取任一（OR），不同字段之间取同时满足（AND）。命中先向量检索再经过资格二次过滤，不得返回索引滞后的失效卡片。返回结果包含卡片、分块、命中分数和可用的锚点出处；问答答案必须能引用到本次命中的卡片/段落，模型名、问题、答案、过滤条件、命中结果和所用构建写入 `chat_log`。无命中时不编造答案。没有可用当前构建时返回明确的“尚无可用索引”。
 - **会话**：每次问答生成/沿用 `session_id`，按会话可回放历史；问答记录不删除。检索接口只返回命中，不生成回答时是否记录日志在接口文档明确。
 - **验收**：AC-505-1 过滤条件正确组合；AC-505-2 撤稿/过期/非当前版本卡片不会返回；AC-505-3 问答回答提供卡片出处，且 `chat_log.index_build_id` 指向实际构建；AC-505-4 无命中不凭空生造答案。
-- **关联**：[FLOW-06](#flow-06)；[`chat_log`](data-design.md#data-chat_log)、[`index_builds`](data-design.md#data-index_builds)；接口：[检索与问答](interface-design.md#api-group-qa)；[FR-503](#fr-503)、[FR-504](#fr-504)。
+- **关联**：[FLOW-06](#flow-06)；[`chat_log`](../02-设计/data-design.md#data-chat_log)、[`index_builds`](../02-设计/data-design.md#data-index_builds)；接口：[检索与问答](../02-设计/interface-design.md#api-group-qa)；[FR-503](#fr-503)、[FR-504](#fr-504)。
 
 <a id="fr-506"></a>
 #### FR-506 阅读与出处定位
 
 - **规则**：知识卡片列表每篇文献只展示当前版本的一张卡片；打开后默认展示可用语言，可在中/英版本间切换。点击卡片段落中的锚点标记，应跳到对应 PDF 页，并在坐标存在时高亮 `source_rect`；问答答案中的引用同样可跳到对应卡片块和原文页。旧版本卡片不在卡片列表展示。
 - **验收**：AC-506-1 卡片列表一个文献族只有一张卡片；AC-506-2 中英切换显示对应语言卡片；AC-506-3 锚点可定位到正确 PDF 页（有坐标时高亮）；AC-506-4 撤稿卡片不显示。
-- **关联**：[FLOW-06](#flow-06)；[`cards`](data-design.md#data-cards)、[`anchors`](data-design.md#data-anchors)；接口：[检索与问答](interface-design.md#api-group-qa)、[文献与文件](interface-design.md#api-group-papers)。
+- **关联**：[FLOW-06](#flow-06)；[`cards`](../02-设计/data-design.md#data-cards)、[`anchors`](../02-设计/data-design.md#data-anchors)；接口：[检索与问答](../02-设计/interface-design.md#api-group-qa)、[文献与文件](../02-设计/interface-design.md#api-group-papers)。
 
 ### 4.6 订阅
 
@@ -438,14 +438,14 @@ flowchart LR
 
 - **规则**：支持按作者、主题、期刊三种类型创建订阅；每个订阅绑定项目，带启用开关、同步游标、最近成功时间、最近错误。游标只在轮询成功后推进；失败保持原值。订阅停用后不再轮询，但仍保留历史数据。
 - **验收**：AC-601-1 三种订阅类型可创建并绑定项目；AC-601-2 游标和错误字段状态正确；AC-601-3 停用后不参与轮询。
-- **关联**：[FLOW-07](#flow-07)；[`subscriptions`](data-design.md#data-subscriptions)；接口：[订阅](interface-design.md#api-group-subscriptions)。
+- **关联**：[FLOW-07](#flow-07)；[`subscriptions`](../02-设计/data-design.md#data-subscriptions)；接口：[订阅](../02-设计/interface-design.md#api-group-subscriptions)。
 
 <a id="fr-602"></a>
 #### FR-602 订阅轮询与增量发现
 
 - **规则**：按配置周期轮询启用的订阅；发现的新条目以 `channel=by_subscription`、`actor=ai:<sub_id>` 写入 `intake`，再走统一的解析、判重流程。本次轮询全部成功后才推进游标和 `last_ok_at`，并清空 `last_error`；失败时保持游标，写 `last_error` 并进入统一失败队列，以便重放同一区间。一个订阅失败不影响其他订阅。操作员也可手动触发一次同步，语义与定时轮询相同。
 - **验收**：AC-602-1 成功发现会生成正确的 intake 并推进游标；AC-602-2 失败不推进游标且记录错误；AC-602-3 重试可重放未成功区间；AC-602-4 订阅间互不阻塞。
-- **关联**：[FLOW-07](#flow-07)、[FLOW-08](#flow-08)；[`subscriptions`](data-design.md#data-subscriptions)、[`intake`](data-design.md#data-intake)；接口：[订阅](interface-design.md#api-group-subscriptions)。
+- **关联**：[FLOW-07](#flow-07)、[FLOW-08](#flow-08)；[`subscriptions`](../02-设计/data-design.md#data-subscriptions)、[`intake`](../02-设计/data-design.md#data-intake)；接口：[订阅](../02-设计/interface-design.md#api-group-subscriptions)。
 
 ### 4.7 失败、超时与备份
 
@@ -455,21 +455,21 @@ flowchart LR
 - **规则**：所有后台处理模块的失败写入统一 `failures`，记录模块、原表行号、错误摘要、首次失败时间、尝试次数、下次重试时间和解决时间；模块用标识符而非编号。自动重试上限为 **3 次总尝试**（含首次失败）：第 1 次失败后 30 秒重试，第 2 次失败后 2 分钟重试，第 3 次失败后转为待人工，不再自动调度。人工可随时重试未解决项；达到 3 次后只有人工可继续重试；人工重试同样累计 `attempts`，成功后写 `resolved_at`，失败后仍待人工。一次重跑从最早未完成步骤开始，已完成的步骤复用。`reviews` 不重试，等待不是失败。同步问答失败只写 `chat_log` 空回答并返回错误，用户重新提问，不进入 `failures`。
 - **数据设计差异**：数据设计中的 10 分钟退避档在“3 次即转人工”规则下不进入自动调度；该值保留为配置项，后续如提高上限再启用。
 - **验收**：AC-701-1 首次失败 attempts=1 且按规则排程，第 3 次后不再自动重试；AC-701-2 人工重试成功写 `resolved_at`，失败累计次数；AC-701-3 已完成步骤不重复执行；AC-701-4 `reviews` 不进入失败队列；AC-701-5 同步问答失败不进入 `failures`。
-- **关联**：[FLOW-08](#flow-08)；[`failures`](data-design.md#data-failures)；接口：[运维](interface-design.md#api-group-ops)；数据设计的各模块重跑约定。
+- **关联**：[FLOW-08](#flow-08)；[`failures`](../02-设计/data-design.md#data-failures)；接口：[运维](../02-设计/interface-design.md#api-group-ops)；数据设计的各模块重跑约定。
 
 <a id="fr-702"></a>
 #### FR-702 超时、巡检与断点恢复
 
 - **规则**：`extractions.status='running'`、`cards.status='generating'`、`index_builds.finished_at` 为空且超过阈值的任务，由巡检判失败并写入失败队列；`extractions`/`cards` 置 `failed`，`index_builds` 写 `ok=0` 和失败阶段。默认阈值为提取 30 分钟、卡片生成 10 分钟、索引构建 60 分钟。巡检发现“应继续但没在运行”的投递/文献时补建任务：`intake` 已判建行但 `paper_id` 为空、`archived` 有 PDF 且无运行/成功的提取、`extracted` 无生成中/成功卡片、`carded` 有锚点但无校验；只处理当前版本，受版本规则或工单阻塞的文献不算卡住，仅元数据无 PDF 的文献不算卡住。自动巡检、补扫、索引协调和订阅调度不得绕过统一失败重试：发现同一任务已有未解决失败记录时，应交由失败队列处理，不再重复发起。慢任务落地前沿用“写入前复查”，如本行已被判失败、被替代或新尝试先完成，则丢弃旧产物，不覆盖新结果。唯一冲突按已存在处理。
 - **验收**：AC-702-1 超时任务会被判失败并进入失败队列；AC-702-2 补扫只创建缺失任务，不重复已完成步骤；AC-702-3 慢任务迟到不会覆盖新结果；AC-702-4 无 PDF 的元数据记录不会被补扫反复重试。
-- **关联**：[FLOW-08](#flow-08)；[`failures`](data-design.md#data-failures)、[`extractions`](data-design.md#data-extractions)、[`cards`](data-design.md#data-cards)、[`index_builds`](data-design.md#data-index_builds)；接口：[运维](interface-design.md#api-group-ops)。
+- **关联**：[FLOW-08](#flow-08)；[`failures`](../02-设计/data-design.md#data-failures)、[`extractions`](../02-设计/data-design.md#data-extractions)、[`cards`](../02-设计/data-design.md#data-cards)、[`index_builds`](../02-设计/data-design.md#data-index_builds)；接口：[运维](../02-设计/interface-design.md#api-group-ops)。
 
 <a id="fr-703"></a>
 #### FR-703 备份与恢复
 
 - **规则**：备份类型分为 `db`、`files`、`config`；`files` 只备份原件。每条备份记录路径、条数、字节数、起止时间、产物校验和、成功标志；失败记录保留，不覆盖上一次成功。默认每日 02:00（部署本地时间）触发，可由配置修改。恢复时取每种类型最近一条 `ok` 记录：先校验产物 checksum，再按记录恢复数据库/原件/配置；`files` 恢复后按 `sha256` 抽检，不一致的进入失败队列。备份非破坏性，不删除当前已有数据。
 - **验收**：AC-703-1 三类备份均生成正确记录和校验和；AC-703-2 备份失败不覆盖上次成功；AC-703-3 恢复时校验失败能被发现并进入失败队列；AC-703-4 派生文件不在 `files` 备份中。
-- **关联**：[FLOW-09](#flow-09)；[`backups`](data-design.md#data-backups)；接口：[运维](interface-design.md#api-group-ops)。
+- **关联**：[FLOW-09](#flow-09)；[`backups`](../02-设计/data-design.md#data-backups)；接口：[运维](../02-设计/interface-design.md#api-group-ops)。
 
 ## 5 流程与调度
 

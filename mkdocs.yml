@@ -6,13 +6,18 @@ use_directory_urls: false
 
 nav:
   - 首页: index.md
-  - 产品需求: product-requirements.md
-  - 数据与记录: data-design.md
-  - 接口设计: interface-design.md
-  - 工程规范: engineering-standards.md
-  - MVP 开发计划: mvp.md
-  - 集群使用规范: cluster-guide.md
-  - 集群 Agent 说明: cluster-agent-guide.md
+  - 01-需求:
+      - 产品需求: 01-需求/product-requirements.md
+  - 02-设计:
+      - 数据与记录: 02-设计/data-design.md
+      - 接口设计: 02-设计/interface-design.md
+  - 03-工程规范:
+      - 工程规范: 03-工程规范/engineering-standards.md
+  - 04-计划:
+      - MVP 开发计划: 04-计划/mvp.md
+  - 05-运维参考:
+      - 集群使用规范: 05-运维参考/cluster-guide.md
+      - 集群 Agent 说明: 05-运维参考/cluster-agent-guide.md
 
 theme:
   name: material

@@ -1,12 +1,12 @@
 # CLB 数据与记录设计
 
-> 本文档是 CLB 的数据字典正文。业务规则见《[产品需求文档](product-requirements.md)》，协议见《[接口设计文档](interface-design.md)》，实现约定见《[工程规范](engineering-standards.md)》。
+> 本文档是 CLB 的数据字典正文。业务规则见《[产品需求文档](../01-需求/product-requirements.md)》，协议见《[接口设计文档](interface-design.md)》，实现约定见《[工程规范](../03-工程规范/engineering-standards.md)》。
 >
 > 本文只保留字段与数据约束；业务行为见产品需求文档。
 
 > 主键 `paper_id` 贯穿全库。共 **17 张表**。
 > 字段含义后标 `｜` 的，说明**这个值是怎么算出来或判断出来的**。
-> 本文件只写数据与记录；触发、调度、超时阈值等流程细节见《[产品需求文档](product-requirements.md)》第 5 章。
+> 本文件只写数据与记录；触发、调度、超时阈值等流程细节见《[产品需求文档](../01-需求/product-requirements.md)》第 5 章。
 
 ## 通用约定与边界
 
@@ -674,7 +674,7 @@ WHERE c.status = 'ok'
 **断点恢复约定**：
 
 - **先落库再推进**：每一步先写完本模块的数据行，再推进下一步；重跑先查已有产物（`intake.paper_id` 已回填、`files.sha256` 非空、`extractions.text_file_id` 非空、`cards.status='ok'`），有就复用；唯一约束冲突按命中处理。
-- **进行中有超时**：`extractions.status='running'`、`cards.status='generating'`、`index_builds.finished_at` 为空且超过阈值，由巡检判失败（`extractions`/`cards` 置 `failed`，`index_builds` 写 `ok=0` 并记 `note`）并写入本表；阈值与扫描周期见《[产品需求文档](product-requirements.md)》第 5 章和《[工程规范](engineering-standards.md)》。
+- **进行中有超时**：`extractions.status='running'`、`cards.status='generating'`、`index_builds.finished_at` 为空且超过阈值，由巡检判失败（`extractions`/`cards` 置 `failed`，`index_builds` 写 `ok=0` 并记 `note`）并写入本表；阈值与扫描周期见《[产品需求文档](../01-需求/product-requirements.md)》第 5 章和《[工程规范](../03-工程规范/engineering-standards.md)》。
 - **落地前复查**：慢任务结束时若本行已被判失败或被新尝试替代，丢弃产物，不覆盖新结果。
 - **卡住补扫**：按状态找“应继续但没有在跑”的投递与篇——`intake` 已判 `create_paper`/`create_version` 但 `paper_id` 为空；`archived` 有 PDF 且无 `running`/`ok` 的提取；`extracted` 无 `generating`/`ok` 的卡片；`carded` 有锚点但无 `checks`。只扫同族最新版，被版本规则或版本工单挡住的篇不算卡住；仅元数据、无 PDF 的文献不算卡住；提取重跑后正文哈希变化的旧卡（`source_hash` 失配）排队重写。已有未解决失败记录的同一任务由失败队列处理，补扫、索引协调和订阅调度不得重复发起。
 

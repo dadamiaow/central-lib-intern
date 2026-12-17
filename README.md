@@ -6,7 +6,7 @@ CLB 是一个以可核验知识卡片为中心的中央文献库。文档覆盖�
 
 - [文档首页](docs/index.md)
 - 生成后的文档站在 `site/index.html`。
-- 原根目录的 `CLB-数据与记录设计.md` 已迁入 [docs/data-design.md](docs/data-design.md)。
+- 原根目录的 `CLB-数据与记录设计.md` 已迁入 [docs/02-设计/data-design.md](docs/02-设计/data-design.md)。
 - Mermaid 11.17.2 浏览器脚本随文档站本地提供（`docs/javascripts/mermaid.min.js`，MIT 许可），用于离线渲染图。
 
 ## 本地预览

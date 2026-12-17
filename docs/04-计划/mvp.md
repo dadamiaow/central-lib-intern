@@ -2,9 +2,9 @@
 
 > 这不是完整首期的缩略版，而是主链的一条纵向切片。目的：两个人按步骤弄懂每个环节的细节，每一步跑通、验收后再进入下一步。
 >
-> 业务规则以[产品需求文档](product-requirements.md)为准，字段以[数据与记录设计](data-design.md)为准，接口以[接口设计文档](interface-design.md)为准，工程约定以[工程规范](engineering-standards.md)为准。本文件只记录 MVP 的取舍和推进顺序；与主文档有意的差异写在这里，后续再回写主文档。
+> 业务规则以[产品需求文档](../01-需求/product-requirements.md)为准，字段以[数据与记录设计](../02-设计/data-design.md)为准，接口以[接口设计文档](../02-设计/interface-design.md)为准，工程约定以[工程规范](../03-工程规范/engineering-standards.md)为准。本文件只记录 MVP 的取舍和推进顺序；与主文档有意的差异写在这里，后续再回写主文档。
 >
-> 集群与部署约定见[集群使用规范](cluster-guide.md)。
+> 集群与部署约定见[集群使用规范](../05-运维参考/cluster-guide.md)。
 
 ## 1. 目标
 

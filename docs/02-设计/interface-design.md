@@ -1,6 +1,6 @@
 # CLB 接口设计文档
 
-> 本文定义 CLB 的 HTTP 接口契约，供前端、后端和联调使用。业务规则见《[产品需求文档](product-requirements.md)》，字段定义见《[数据与记录设计](data-design.md)》。
+> 本文定义 CLB 的 HTTP 接口契约，供前端、后端和联调使用。业务规则见《[产品需求文档](../01-需求/product-requirements.md)》，字段定义见《[数据与记录设计](data-design.md)》。
 >
 > 接口形态：HTTP/JSON，文件使用 `multipart/form-data`。**不做登录、账号、角色和权限设计**；不提供认证接口。人工操作只在数据设计已有字段时记录 `actor`/`reviewer`。
 >
@@ -230,7 +230,7 @@
 
 ### 3.1 入库与判重（API-1xx）
 
-**相关需求**：[FR-101](product-requirements.md#fr-101)、[FR-102](product-requirements.md#fr-102)、[FR-103](product-requirements.md#fr-103)、[FR-104](product-requirements.md#fr-104)、[FR-106](product-requirements.md#fr-106)
+**相关需求**：[FR-101](../01-需求/product-requirements.md#fr-101)、[FR-102](../01-需求/product-requirements.md#fr-102)、[FR-103](../01-需求/product-requirements.md#fr-103)、[FR-104](../01-需求/product-requirements.md#fr-104)、[FR-106](../01-需求/product-requirements.md#fr-106)
 
 | 编号 | 方法与路径 | 用途 |
 |---|---|---|
@@ -320,7 +320,7 @@
 
 ### 3.2 文献与文件（API-2xx）
 
-**相关需求**：[FR-105](product-requirements.md#fr-105)、[FR-201](product-requirements.md#fr-201)、[FR-202](product-requirements.md#fr-202)、[FR-203](product-requirements.md#fr-203)、[FR-205](product-requirements.md#fr-205)、[FR-506](product-requirements.md#fr-506)
+**相关需求**：[FR-105](../01-需求/product-requirements.md#fr-105)、[FR-201](../01-需求/product-requirements.md#fr-201)、[FR-202](../01-需求/product-requirements.md#fr-202)、[FR-203](../01-需求/product-requirements.md#fr-203)、[FR-205](../01-需求/product-requirements.md#fr-205)、[FR-506](../01-需求/product-requirements.md#fr-506)
 
 | 编号 | 方法与路径 | 用途 |
 |---|---|---|
@@ -390,7 +390,7 @@
 
 ### 3.3 提取与卡片（API-3xx）
 
-**相关需求**：[FR-301](product-requirements.md#fr-301)、[FR-302](product-requirements.md#fr-302)、[FR-303](product-requirements.md#fr-303)
+**相关需求**：[FR-301](../01-需求/product-requirements.md#fr-301)、[FR-302](../01-需求/product-requirements.md#fr-302)、[FR-303](../01-需求/product-requirements.md#fr-303)
 
 | 编号 | 方法与路径 | 用途 |
 |---|---|---|
@@ -421,7 +421,7 @@
 
 ### 3.4 校验与复核（API-4xx）
 
-**相关需求**：[FR-401](product-requirements.md#fr-401)、[FR-402](product-requirements.md#fr-402)、[FR-403](product-requirements.md#fr-403)、[FR-404](product-requirements.md#fr-404)
+**相关需求**：[FR-401](../01-需求/product-requirements.md#fr-401)、[FR-402](../01-需求/product-requirements.md#fr-402)、[FR-403](../01-需求/product-requirements.md#fr-403)、[FR-404](../01-需求/product-requirements.md#fr-404)
 
 | 编号 | 方法与路径 | 用途 |
 |---|---|---|
@@ -478,7 +478,7 @@
 
 ### 3.5 项目（API-5xx）
 
-**相关需求**：[FR-501](product-requirements.md#fr-501)、[FR-502](product-requirements.md#fr-502)
+**相关需求**：[FR-501](../01-需求/product-requirements.md#fr-501)、[FR-502](../01-需求/product-requirements.md#fr-502)
 
 | 编号 | 方法与路径 | 用途 |
 |---|---|---|
@@ -524,7 +524,7 @@
 
 ### 3.6 索引（API-6xx）
 
-**相关需求**：[FR-503](product-requirements.md#fr-503)、[FR-504](product-requirements.md#fr-504)
+**相关需求**：[FR-503](../01-需求/product-requirements.md#fr-503)、[FR-504](../01-需求/product-requirements.md#fr-504)
 
 | 编号 | 方法与路径 | 用途 |
 |---|---|---|
@@ -564,7 +564,7 @@
 
 ### 3.7 阅读、检索与问答（API-7xx）
 
-**相关需求**：[FR-505](product-requirements.md#fr-505)、[FR-506](product-requirements.md#fr-506)
+**相关需求**：[FR-505](../01-需求/product-requirements.md#fr-505)、[FR-506](../01-需求/product-requirements.md#fr-506)
 
 | 编号 | 方法与路径 | 用途 |
 |---|---|---|
@@ -622,7 +622,7 @@
 
 ### 3.8 订阅（API-8xx）
 
-**相关需求**：[FR-601](product-requirements.md#fr-601)、[FR-602](product-requirements.md#fr-602)
+**相关需求**：[FR-601](../01-需求/product-requirements.md#fr-601)、[FR-602](../01-需求/product-requirements.md#fr-602)
 
 | 编号 | 方法与路径 | 用途 |
 |---|---|---|
@@ -659,7 +659,7 @@
 
 ### 3.9 运维（API-9xx）
 
-**相关需求**：[FR-701](product-requirements.md#fr-701)、[FR-702](product-requirements.md#fr-702)、[FR-703](product-requirements.md#fr-703)
+**相关需求**：[FR-701](../01-需求/product-requirements.md#fr-701)、[FR-702](../01-需求/product-requirements.md#fr-702)、[FR-703](../01-需求/product-requirements.md#fr-703)
 
 | 编号 | 方法与路径 | 用途 |
 |---|---|---|

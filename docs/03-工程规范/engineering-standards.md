@@ -1,6 +1,6 @@
 # CLB 工程规范
 
-> 适用范围：CLB 后端 API、后台任务、SQLite/向量库、文件存储、AI 与外部服务适配、测试、CI 和运维。业务规则见《[产品需求文档](product-requirements.md)》，接口契约见《[接口设计文档](interface-design.md)》，字段定义见《[数据与记录设计](data-design.md)》。
+> 适用范围：CLB 后端 API、后台任务、SQLite/向量库、文件存储、AI 与外部服务适配、测试、CI 和运维。业务规则见《[产品需求文档](../01-需求/product-requirements.md)》，接口契约见《[接口设计文档](../02-设计/interface-design.md)》，字段定义见《[数据与记录设计](../02-设计/data-design.md)》。
 >
 > 本期是单机、内部、受信任网络使用的系统，不做登录和权限。前端技术栈与视觉实现不在本规范范围内；前端按接口文档对接。
 
