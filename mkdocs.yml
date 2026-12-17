@@ -1,0 +1,61 @@
+site_name: CLB 文档中心
+site_description: CLB 产品、数据、接口与工程文档
+docs_dir: docs
+site_dir: site
+use_directory_urls: false
+
+nav:
+  - 首页: index.md
+  - 产品需求: product-requirements.md
+  - 数据与记录: data-design.md
+  - 接口设计: interface-design.md
+  - 工程规范: engineering-standards.md
+  - MVP 开发计划: mvp.md
+  - 集群使用规范: cluster-guide.md
+  - 集群 Agent 说明: cluster-agent-guide.md
+
+theme:
+  name: material
+  language: zh
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: 切换到深色模式
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: 切换到浅色模式
+
+markdown_extensions:
+  - toc:
+      permalink: true
+  - tables
+  - fenced_code
+  - attr_list
+  - md_in_html
+  - admonition
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+extra_javascript:
+  - javascripts/mermaid.min.js
