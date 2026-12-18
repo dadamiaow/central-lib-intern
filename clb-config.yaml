@@ -15,3 +15,26 @@ domains:
   - blood-brain-barrier-delivery
   - transferrin-receptor
   - ferroptosis
+
+uploads:
+  max_bytes: 209715200
+  roles: [pdf, supplement, dataset, code]
+
+extraction:
+  provider: mineru
+  base_url: https://mineru.net
+  api_key_env: MINERU_API_KEY
+  model_version: pipeline
+  is_ocr: false
+  enable_formula: true
+  enable_table: true
+  language: en
+  poll_interval_seconds: 5
+  http_timeout_seconds: 60
+
+timeouts:
+  extraction_seconds: 1800
+
+failure:
+  max_auto_attempts: 3
+  backoff_seconds: [30, 120, 600]

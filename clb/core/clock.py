@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 
 def now_utc() -> str:
@@ -14,3 +14,9 @@ def now_utc() -> str:
     # timezone.utc 让结果是"aware"时间；utcnow() 返回 naive 时间且已废弃。
     # strftime 模板精确到秒（自动丢弃微秒），末尾 Z 是字面字符。
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def utc_after(seconds: int) -> str:
+    """返回当前 UTC 时间之后 ``seconds`` 秒的 ISO-8601 文本（用于失败重试排期）。"""
+    moment = datetime.now(UTC) + timedelta(seconds=seconds)
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")

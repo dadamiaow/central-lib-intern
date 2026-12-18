@@ -1,0 +1,108 @@
+"""阶段 1 新增配置段与 .env 载入测试。"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from clb.config import load_env_file, load_settings
+
+
+def _write_config(path: Path, extra: str = "") -> None:
+    path.write_text(
+        """
+database:
+  path: ./data/clb.db
+storage:
+  incoming_root: ./data/incoming
+  raw_root: ./data/raw
+  extracted_root: ./data/extracted
+  vector_root: ./data/vector
+  distilled_root: ./data/distilled
+""".strip()
+        + extra,
+        encoding="utf-8",
+    )
+
+
+def test_stage1_sections_have_defaults_and_parse_values(tmp_path: Path) -> None:
+    cfg = tmp_path / "clb-config.yaml"
+    _write_config(cfg)
+    defaults = load_settings(cfg)
+    assert defaults.uploads.max_bytes == 200 * 1024 * 1024
+    assert defaults.uploads.roles == ["pdf", "supplement", "dataset", "code"]
+    assert defaults.extraction.base_url == "https://mineru.net"
+    assert defaults.extraction.api_key_env == "MINERU_API_KEY"
+    assert defaults.extraction.model_version == "pipeline"
+    assert defaults.extraction.is_ocr is False
+    assert defaults.timeouts.extraction_seconds == 1800
+    assert defaults.failure.max_auto_attempts == 3
+    assert defaults.failure.backoff_seconds == [30, 120, 600]
+
+    _write_config(
+        cfg,
+        """
+uploads:
+  max_bytes: 1024
+  roles: [pdf]
+extraction:
+  base_url: https://example.test
+  api_key_env: TEST_MINERU_KEY
+  model_version: vlm
+  is_ocr: true
+  enable_formula: false
+  enable_table: false
+  language: zh
+  poll_interval_seconds: 1
+  http_timeout_seconds: 10
+timeouts:
+  extraction_seconds: 60
+failure:
+  max_auto_attempts: 2
+  backoff_seconds: [5, 10]
+""",
+    )
+    loaded = load_settings(cfg)
+    assert loaded.uploads.max_bytes == 1024
+    assert loaded.uploads.roles == ["pdf"]
+    assert loaded.extraction.base_url == "https://example.test"
+    assert loaded.extraction.api_key_env == "TEST_MINERU_KEY"
+    assert loaded.extraction.model_version == "vlm"
+    assert loaded.extraction.is_ocr is True
+    assert loaded.extraction.language == "zh"
+    assert loaded.timeouts.extraction_seconds == 60
+    assert loaded.failure.max_auto_attempts == 2
+    assert loaded.failure.backoff_seconds == [5, 10]
+
+
+def test_invalid_upload_limit_is_rejected(tmp_path: Path) -> None:
+    cfg = tmp_path / "clb-config.yaml"
+    _write_config(cfg, "\nuploads:\n  max_bytes: 0\n")
+    with pytest.raises(ValueError, match="invalid config"):
+        load_settings(cfg)
+
+
+def test_repo_config_file_is_valid() -> None:
+    root = Path(__file__).resolve().parents[1]
+    settings = load_settings(root / "clb-config.yaml")
+    assert settings.extraction.provider == "mineru"
+    assert settings.uploads.max_bytes == 209715200
+
+
+def test_load_env_file_does_not_override_existing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        '# comment\nMINERU_API_KEY="from-file"\nexport OTHER_KEY=from-file-2\n',
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("MINERU_API_KEY", raising=False)
+    monkeypatch.setenv("OTHER_KEY", "from-env")
+
+    load_env_file(env_file)
+
+    assert os.environ["MINERU_API_KEY"] == "from-file"
+    assert os.environ["OTHER_KEY"] == "from-env"
