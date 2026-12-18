@@ -191,8 +191,7 @@ MVP 实现边界（只限定范围，不改契约）：
 
 ## 10. 待确认
 
-- MinerU 样本实测已完成（见 4.1）；待定：`is_ocr` 默认取值（文本 PDF 可 false、扫描件 true）、`model_version` 最终默认值、错误码到 `failures` 的映射。Key 已保存在本地 `.env` 的 `MINERU_API_KEY`（不提交）。
-- `by_file` 无 DOI 时的最小元数据提取规则（`title`/`kind`/`year` 的来源与校验方式）。
+- MinerU 结果 zip 的实际文件名与字段（`full.md` / `*_content_list.json` / middle JSON）、bbox 坐标系与 `model_version`/`is_ocr` 取值；先用一篇样本确认，Key 已保存在本地 `.env` 的 `MINERU_API_KEY`（不提交）。
 - Token Plan 的 `LLM_BASE_URL`、确切模型 ID，以及是否支持 JSON schema / `response_format`。
 - 集群 4090 上 Embedding 服务的启动方式与访问地址（SSH 隧道或内网地址）。
 - 最小展示页是否要做、用 Streamlit 还是单页 HTML（不影响主链）。
@@ -203,7 +202,7 @@ MVP 实现边界（只限定范围，不改契约）：
 
 | 周 | 阶段 | A（工程与数据） | B（模型与质量） | 周验收 |
 |---|---|---|---|---|
-| 1 | 阶段 0：骨架与契约 | 仓库骨架、配置、SQLAlchemy 模型与迁移（17 张表）、`/healthz`、最小 API 子集路由 | 三份数据契约样例（`layout.json`、卡片 JSON、命中 JSON）与 DTO | 服务能启动；17 张表按数据设计建好；契约样例过评审 |
+| 1 | 阶段 0：骨架与契约 | 仓库骨架、配置、SQLAlchemy 模型与迁移、`/healthz` | 三份数据契约样例（`layout.json`、卡片 JSON、命中 JSON）与 DTO | 服务能启动；17 张表建好；契约样例过评审 |
 | 2 | 阶段 1：上传与提取 | 上传、判重、文件流接口、MinerU 适配器（上传链接 → PUT → 轮询 → 解包） | `main.md`/`layout.json` 契约、MinerU 样本测试、失败记录 | 同文件传两次只有一行 paper；样本返回并能解析出正确页码/bbox |
 | 3 | 阶段 2a：卡片（fake → 真实 API） | `advance_paper` 推进、卡片查询、failures | LLM 适配器、prompt、卡片 schema、fake LLM | 真实论文产出合法四节卡片；坏 JSON 写失败 |
 | 4 | 阶段 2b：锚点 | 卡片详情/锚点/PDF 文件接口 | evidence 定位算法、`anchors` 写入 | 锚点定位到正确页与 bbox；定位失败即生成失败 |

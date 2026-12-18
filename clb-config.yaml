@@ -1,0 +1,17 @@
+# CLB 非密钥配置（密钥只放 .env / 环境变量，见 .env.example）
+database:
+  path: ./data/clb.db
+
+storage:
+  incoming_root: ./data/incoming
+  raw_root: ./data/raw
+  extracted_root: ./data/extracted
+  vector_root: ./data/vector
+  distilled_root: ./data/distilled
+
+domains:
+  - antibody-design
+  - structure-determination
+  - blood-brain-barrier-delivery
+  - transferrin-receptor
+  - ferroptosis

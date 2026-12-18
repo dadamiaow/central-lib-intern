@@ -77,44 +77,48 @@ flowchart LR
 ## 4 仓库结构
 
 ```text
-clb/
-  main.py                 # FastAPI app；lifespan 启动调度器/执行器
-  config.py               # 配置模型与加载
-  core/
-    ids.py                # ULID、归一化等
-    clock.py              # UTC 时钟（测试可替换）
-    errors.py             # 内部异常
-    logging.py            # JSON 日志
-    locks.py              # in-flight 注册表等
-  api/
-    deps.py
-    schemas.py            # Pydantic 请求/响应 DTO，不直接暴露 ORM
-    routers/
-      intake.py papers.py extractions.py cards.py checks_reviews.py
-      projects.py index.py knowledge.py chat.py subscriptions.py ops.py
-  domain/                 # 业务服务，一个模块一份，不把业务逻辑写进路由
-    intake.py papers.py files.py extractions.py cards.py anchors.py
-    checks.py reviews.py projects.py indexing.py chat.py
-    subscriptions.py failures.py backups.py
-  adapters/
-    metadata/             # CrossRef / PubMed / arXiv
-    llm.py embeddings.py
-    extractors/           # MinerU API 适配器（本地 PyMuPDF 可选兜底）
-    subscription_sources.py
-    storage.py
-  db/
-    engine.py             # SQLite 连接、PRAGMA、向量库连接
-    models.py             # SQLAlchemy 模型
-    sessions.py
-    vector.py             # sqlite-vec 建表/查询
-    migrations/           # Alembic
-  workers/
-    scheduler.py tasks.py recovery.py registry.py
-  prompts/                # 提示词模板（版本随 Git）
+central-lib/               # 仓库根目录
+  clb/                     # Python 包
+    main.py                 # FastAPI app；lifespan 启动调度器/执行器
+    config.py               # 配置模型与加载
+    core/
+      ids.py                # ULID、归一化等
+      clock.py              # UTC 时钟（测试可替换）
+      errors.py             # 内部异常
+      logging.py            # JSON 日志
+      locks.py              # in-flight 注册表等
+    api/
+      deps.py
+      schemas.py            # Pydantic 请求/响应 DTO，不直接暴露 ORM
+      routers/
+        intake.py papers.py extractions.py cards.py checks_reviews.py
+        projects.py index.py knowledge.py chat.py subscriptions.py ops.py
+    domain/                 # 业务服务，一个模块一份，不把业务逻辑写进路由
+      intake.py papers.py files.py extractions.py cards.py anchors.py
+      checks.py reviews.py projects.py indexing.py chat.py
+      subscriptions.py failures.py backups.py
+    adapters/
+      metadata/             # CrossRef / PubMed / arXiv
+      llm.py embeddings.py
+      extractors/           # MinerU API 适配器（本地 PyMuPDF 可选兜底）
+      subscription_sources.py
+      storage.py
+    db/
+      engine.py             # SQLite 连接、PRAGMA、向量库连接
+      models.py             # SQLAlchemy 模型
+      sessions.py
+      revision.py           # 启动时迁移版本检查
+      vector.py             # sqlite-vec 建表/查询
+      migrations/           # Alembic
+    workers/
+      scheduler.py tasks.py recovery.py registry.py
+    prompts/                # 提示词模板（版本随 Git）
+  alembic.ini
   tests/
   docs/
-  clb-config.yaml         # 非密钥配置
+  clb-config.yaml           # 非密钥配置
   pyproject.toml
+  uv.lock
 ```
 
 规则：

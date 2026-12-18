@@ -41,3 +41,24 @@ mkdocs build --strict
 ```
 
 文档源在 `docs/`，`mkdocs.yml` 是站点配置，`site/` 是生成结果，不手工编辑。
+
+## 后端开发（阶段 0）
+
+需要 Python 3.12+ 和 uv：
+
+```powershell
+uv sync --dev
+uv run alembic upgrade head
+uv run uvicorn clb.main:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+服务启动时会检查数据库迁移版本是否为最新；未迁移会拒绝启动并提示执行 `alembic upgrade head`。配置默认读取仓库根目录的 `clb-config.yaml`（可用环境变量 `CLB_CONFIG` 指定其他路径）；密钥只放 `.env`，参考 `.env.example`。
+
+常用检查：
+
+```powershell
+uv run pytest -q
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy clb
+```
