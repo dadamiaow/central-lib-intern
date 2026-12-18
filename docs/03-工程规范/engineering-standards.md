@@ -25,7 +25,7 @@
 | 调度 | APScheduler，进程内调度；不接外部队列表 |
 | 后台执行 | `concurrent.futures.ThreadPoolExecutor`，与 HTTP 线程池分开 |
 | 外部 HTTP | httpx，显式超时 |
-| PDF | PyMuPDF（正文）、pdfplumber（表格）、GROBID（可配置）、OCR 适配器 |
+| PDF | MinerU 精准解析 API（正文、版式坐标、表格/公式、OCR，MVP 默认）；本地 PyMuPDF 可选兜底 |
 | 模型 | 卡片/校验/问答/嵌入均走适配器，具体供应商由配置决定 |
 | 测试 | pytest；API 用 FastAPI TestClient/ASGI transport |
 | 质量工具 | Ruff、mypy |
@@ -99,7 +99,7 @@ clb/
   adapters/
     metadata/             # CrossRef / PubMed / arXiv
     llm.py embeddings.py
-    extractors/           # PyMuPDF / pdfplumber / GROBID / OCR
+    extractors/           # MinerU API 适配器（本地 PyMuPDF 可选兜底）
     subscription_sources.py
     storage.py
   db/
@@ -152,10 +152,13 @@ uploads:
   roles: [pdf, supplement, dataset, code]
 
 engines:
-  text: pymupdf
-  table: pdfplumber
-  grobid_url: null
-  ocr: tesseract
+  mineru:
+    base_url: "https://mineru.net"
+    api_key_env: MINERU_API_KEY
+    model_version: "pipeline"      # 以 MinerU 文档为准
+    is_ocr: false
+    enable_formula: true
+    enable_table: true
 
 worker:
   max_concurrent_tasks: 4
@@ -283,7 +286,7 @@ external:
 
 ## 9 AI 与外部集成
 
-- 所有模型、元数据、订阅源通过适配器调用；业务层不依赖具体供应商 SDK。适配器只做一次调用尝试，不隐藏重试；失败交给任务/失败队列。同步问答和搜索的超时需显式设置。
+- 所有模型、PDF 解析（MinerU）、元数据、订阅源通过适配器调用；业务层不依赖具体供应商 SDK。适配器只做一次调用尝试，不隐藏重试；失败交给任务/失败队列。同步问答和搜索的超时需显式设置。
 - 模型调用与外部 HTTP 的默认超时必须低于对应任务超时；超时/限流/格式错误按失败处理，不写半成品状态为成功。
 - 卡片生成输出必须有结构校验：`title`、`tldr`、四节 `blocks`；自由标签 3–5 个；`domain_tags` 只能来自配置 `domains` 且由服务端再校验；`sections[].blocks[].evidence` 转成锚点时需核对原文引用，无法定位的候选不能默默作为已核验内容写入。
 - 卡片生成与检查必须记录实际模型/版本；索引记录嵌入模型/版本/维度/config_hash。提示词模板在 `prompts/` 中随 Git 版本管理。
@@ -346,7 +349,7 @@ external:
 - 备份产物登记 `backups`，写条数、大小、校验和和结果；失败记录保留，不覆盖上次成功。备份文件权限仅服务/运维账号可读。
 - 恢复必须按工程规范提供的受控维护流程停机执行：取对应类型最近一条 `ok` 记录，先校验 checksum，再恢复；文件按 `sha256` 抽检，不一致的写失败队列。恢复后先跑健康检查和索引校验，再恢复调度器。
 - 索引构建失败、文件写入失败、巡检/补扫和人工重试的结果都要能在接口或运维查询中查到；不另建通用事件日志。
-- 本期的 OCR 引擎、GROBID 是否启用、模型提供方、订阅数据源由部署配置确定，但这些外部服务的版本和配置必须记录到对应业务记录或日志中。
+- 本期的 PDF 解析引擎（MinerU 的 `model_version`/`is_ocr` 等参数）、模型提供方、订阅数据源由部署配置确定，但这些外部服务的版本和配置必须记录到对应业务记录或日志中。
 
 ## 15 安全与隐私
 
@@ -377,7 +380,7 @@ external:
 ## 17 待确认与后续
 
 1. 前端技术栈和页面实现不在本次技术基线内，需另行约定。
-2. 实际 OCR 引擎及中文语言包、GROBID 是否部署、模型供应商/模型名、订阅源数据提供方由部署阶段确定。
+2. MinerU 的 `model_version`、`is_ocr` 等参数、模型供应商/模型名、订阅源数据提供方由部署阶段确定。
 3. 是否需要打包成容器或由 systemd 管理、反向代理和 TLS 方案，需结合部署环境确定。
 4. NFR 的规模/性能目标（PRD 第 6 章）为首期暂定，需要业务确认。
 5. 数据设计为 `distilled_root` 的流程图保留了目录，但没有生成规则和展示接口；PRD 已列为待确认，确认前不生成。

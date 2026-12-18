@@ -8,7 +8,7 @@
 
 ## 1. 目标
 
-上传一篇有文本层的 PDF → 提取正文与页码坐标 → 生成中文知识卡片和原文锚点 → 自动校验锚点 → 卡片向量化 → 检索并带出处问答。
+上传一篇 PDF → 用 MinerU API 提取正文、页码与坐标 → 生成中文知识卡片和原文锚点 → 自动校验锚点 → 卡片向量化 → 检索并带出处问答。
 
 完成标准：能用 1–2 篇真实论文从上传走到带出处的问答，每一步在数据库里都能查到产物。
 
@@ -17,7 +17,7 @@
 **做（主链）**
 
 - 上传 PDF、按 `sha256` 判重、建 `papers`
-- PyMuPDF 提取正文、每页文字与坐标
+- MinerU API 提取正文、页码坐标与图片（`main.md`、`pages.json`）
 - LLM 生成中文卡片（固定四节 + evidence 引文）
 - 用 evidence 在原文定位，建 `anchors`
 - LLM 逐锚点校验（`pass` / `fail`）
@@ -31,7 +31,7 @@
 - 自动重试退避、超时巡检、复杂断点恢复（MVP 只做失败记录 + 人工重试）
 - 增量构建、索引回退、备份恢复、撤稿、人工改判
 - 英文卡片（表结构保留 `lang`）
-- VLM / OCR（扫描件直接提示不支持）、图表/表格抽取
+- 自建 VLM / OCR 模型（PDF 解析统一交给 MinerU API，按需传 `is_ocr`）、图表/表格的锚点与展示
 - 完整前端页面（先用 FastAPI `/docs` 联调，最后按需加最小只读页）
 
 ## 3. 技术选型
@@ -40,7 +40,7 @@
 |---|---|---|
 | 语言/框架 | Python 3.12、FastAPI、Pydantic v2 | 与工程规范一致 |
 | 数据库 | SQLite + SQLAlchemy 2 + Alembic | 单文件，直接看表调试 |
-| PDF | PyMuPDF | 一次拿到正文与坐标；不接 GROBID/OCR |
+| PDF 解析 | MinerU 精准解析 API v4（`mineru.net`） | 云端返回 Markdown + 带页码/坐标的 JSON；本地文件走预签名上传 → 轮询 → 下载 zip；Key 只放环境变量 `MINERU_API_KEY` |
 | 向量库 | sqlite-vec（本地 `vector_root/vectors.sqlite`） | 向量不进远程集群 |
 | 调度 | APScheduler + ThreadPoolExecutor | 进程内，扫描表状态推进 |
 | 外部调用 | httpx | 显式超时，失败写 `failures` |
@@ -56,9 +56,12 @@
 |---|---|---|
 | 卡片生成 / 自动校验 / 问答 | DeepSeek V4.1 Flash 1214（阿里 Token Plan API） | 外部 HTTPS API |
 | 索引与查询向量化 | Qwen3-Embedding-0.6B（1024 维） | 集群单张 4090（vLLM/TEI；也可先跑 CPU） |
-| 扫描件 / 图表 | 不做 | — |
+| PDF 解析（正文/版式/坐标/OCR） | MinerU 精准解析 API（v4，默认 `pipeline`） | `mineru.net` 云端 API（`MINERU_API_KEY`） |
 
-- LLM 走 OpenAI 兼容 `/chat/completions` 的适配器 `adapters/llm.py`；Key 只放环境变量，`.env` 不入库，提供 `.env.example`。
+- LLM 走 OpenAI 兼容 `/chat/completions` 的适配器 `adapters/llm.py`；MinerU 走 `adapters/extractors/mineru.py`。Key 只放环境变量，`.env` 不入库（已在 `.gitignore`），提供 `.env.example`。
+- MinerU 调用流程（本地文件）：`POST /api/v4/file-urls/batch` 申请上传链接 → `PUT` 原文件 → 轮询 `GET /api/v4/extract-results/batch/{batch_id}` 直到 `done` → 下载 `full_zip_url`。MVP 一次只提交一篇，失败/超时写 `failures`。
+- 结果 zip：取 Markdown（如 `full.md`）存为 `main.md`；取含 `page_idx` 与 `bbox` 的 `*_content_list.json`（或 layout/middle JSON）归一化为 `pages.json`；图片可一并保存但不做图表锚点。**实际文件名、字段和 bbox 坐标系先用一篇样本跑出来确认**再定契约；`bbox` 原样记录并注明坐标系（content_list 常见为 0–1000 归一化）。
+- MinerU 限制（以在线文档为准）：单文件约 200 MB / 200 页、有每日页数额度；`is_ocr`、`enable_formula`、`enable_table`、`language`、`model_version` 由配置传入。
 - 模型名、`base_url`、超时都进 `clb-config.yaml`；实际模型名写入 `cards.model`、`checks.model`、`chat_log.model`。
 - 卡片生成要求结构化 JSON：优先用接口的 `response_format`/JSON schema，拿到文本后一律过 Pydantic 校验；校验失败按失败处理。
 - 换 Embedding 模型、维度、instruction 或切块参数必须全量重建索引；换 LLM 不需要。
@@ -92,7 +95,31 @@ models:
     name: Qwen3-Embedding-0.6B
     version: "..."
     dim: 1024
+
+extraction:
+  provider: mineru
+  base_url: "https://mineru.net"
+  api_key_env: MINERU_API_KEY
+  model_version: "pipeline"   # 以 MinerU 文档为准
+  is_ocr: false
+  enable_formula: true
+  enable_table: true
 ```
+
+## 4.1 领域适配：抗体设计文献
+
+`work/raw` 的 6 篇样本都是 TfR1/抗体相关（18–31 页，图表和补充材料很多），提前定好这些做法：
+
+- **`pages.json` 存带类型的块**：每块至少含 `page`、`block_id`、`type`（text/title/table/image/equation/caption）、`text`、`bbox`、`caption`、`asset_ref`、`source_ref`；同时保留 MinerU 原始 `*_content_list.json`/middle JSON，不要只留归一化版本。
+- **按块引用**：卡片生成把带 `block_id` 的块交给模型，`evidence` 返回 `source_block_id + quote`；服务端在该块内核对引文，定位不到即失败。比“只给 quote 再全文搜索”更能扛连字符、上下标和同义词。
+- **图表资产先存后用**：MinerU 返回的图片、表格内容/图片、图注全部落到 `extracted_root/<slug>/<extraction_id>/` 并登记 `extractions.assets`（`kind=figure|table`、`page`、`caption`、`file_id`）。MVP 不展示、不建图表锚点，但不要丢；`anchors.kind` 以后扩 `table`/`figure`，指向 `asset_id + page + bbox`，`quote` 用图注/表头。
+- **术语表**：新增 `glossary.yaml`（`canonical`、`display`、`aliases`、`kind`），先放 TfR1/TFRC/CD71、KD、EC50、SPR、BLI、FcRn、BBB、ADC/AOC 等；用于卡片 prompt 统一译名、tags 别名归并、查询扩展。`clb-config.yaml` 的 `domains` 扩到抗体设计相关词（antibody-design、blood-brain-barrier-delivery、transferrin-receptor、ferroptosis 等）。原文 `quote` 不改写。
+- **抗体证据约定**：数字证据带 `value`、`unit`、`quote`，尽量带 `assay`（SPR/BLI/ELISA）和 `species`（human/mouse/cyno）；保留原文数值与单位，不做换算；校验规则写明数值/单位/构念/物种不一致即 `fail`；MVP `uncertain` 按 `fail`；结果节应覆盖主要图表的定量结论，而不只是摘要。
+- **分块与检索**：卡片保留原始英文术语/缩写并带中文说明；按段落/章节切块并记 `section`；查询前做别名扩展；hybrid 关键词/标签检索、图注分块后置。
+- **小评测集**：从 6 篇中选 2–3 篇（机制类、抗体 PK/递送类、AOC 类各一），人工标注每篇 3–5 个关键数字/结论及页码/图号，后续每次改 prompt/切块都用它回归：锚点定位率、校验正确率、引用命中率。
+- **数据与配额**：`work/` 原始 PDF 不进 Git（已加入 `.gitignore`）；MinerU 结果 zip、JSON、图片落盘复用；6 篇约 130 页，避免重复提交同一篇。
+- **样本实测（2026-12-18，`03-2026-malecova-aoc1020-fshd.pdf`，17 页，`pipeline` + `is_ocr=true`）**：约 20 秒完成；zip 含 `full.md`、`*_content_list.json`（210 块：text 142、chart 26、image 3、header 18、page_number 16、list 3 等）、`layout.json`、`images/`。`content_list` 的 `bbox` 是 0–1000 归一化（每轴独立，实际 PDF 宽度/高度分别缩放），`layout.json` 的 `bbox` 是 PDF 点（page_size 612×792）；`pages.json` 统一换算到 PDF 点或明确标注坐标系。chart/image 的 caption 字段可能是空列表，需要按同页邻近 text 块回填。预签名上传 URL 的 PUT 必须显式带空 `Content-Type`，否则返回 403 `SignatureDoesNotMatch`。样例产物在 `work/mineru-sample/`（不入库）。
+- **如果求稳先跑通（MVP 保底简化）**：提取只保留 `content_list` 中 `type in {text, title, list}` 的块（跳过 header/footer/page_number/page_footnote、chart、image 和参考文献）；`bbox` 用 `layout.json` 的 `page_size` 从 0–1000 换算成 PDF 点；图片、表格、图注只把原始文件留在 extraction 目录，不在 MVP 登记 `assets`、不做图表锚点、不做图注配对。术语表先放 10 个核心词或直接写进 prompt，不作为阶段 1 的阻塞项；评测集在链路跑通后再补。
 
 ## 5. MVP 数据表
 
@@ -106,6 +133,7 @@ MVP 简化点（与主文档的差异）：
 
 - 上传直接产生 `papers` 行，不单独记 `intake`。
 - 校验结论只有 `pass` / `fail`；模型返回 `uncertain` 时按 `fail` 处理并写明 reason。
+- `extractions.engine='mineru'`；`text_file_id` 指向 `main.md`，`layout_file_id` 指向归一化后的 `pages.json`（由 MinerU content_list 生成）；结果 zip 里的图片先保留文件，不做图表锚点。
 - `index_builds` 只做 `full` 全量重建；字段保留，回退与增量后补。
 - 可索引条件简化为：`cards.status='ok'`、所有锚点 `verified`（无锚点视为通过）、`source_hash` 与正文文件一致。版本、撤稿、复核工单条件等做对应功能时再加。
 
@@ -114,7 +142,7 @@ MVP 简化点（与主文档的差异）：
 | # | 步骤 | 做什么 | 要弄懂的点 | 验收 |
 |---|---|---|---|---|
 | 1 | 上传 | 保存 PDF、算 `sha256`；已存在则返回已有文献，否则建 `paper` | 原子写文件（临时文件 → rename）、幂等 | 同一文件传两次只有一行 paper |
-| 2 | 提取 | PyMuPDF 逐页取文字与 bbox，写 `main.md`、`pages.json` 和一条 extraction | PDF 文本层、坐标、扫描件判断 | 无文字层的 PDF 明确失败，不产生假结果 |
+| 2 | 提取 | 调 MinerU API（申请上传链接 → PUT → 轮询任务 → 下载并解压 zip），保存 `main.md`、`pages.json`（页码 + bbox）和图片，写一条 extraction | 异步任务 API、预签名上传、轮询状态、zip 字段、坐标系 | 成功产出 `main.md` + `pages.json`；MinerU 返回失败/超时写 `failures`，不产生假结果 |
 | 3 | 卡片 | 调 LLM 生成固定结构 JSON：标题、一句话摘要、四节、每段 evidence | 提示词契约、JSON 校验、模型记录 | 输出通过 Pydantic，四节齐全 |
 | 4 | 锚点 | 用 `evidence.quote` 在 `pages.json` 定位页码与 bbox，写 `anchors` | 文本归一化与匹配、“先证据后结论” | 定位不到即本次生成失败，不静默丢 evidence |
 | 5 | 校验 | 逐锚点让 LLM 比较卡片段落与原文片段，写 `checks`，更新锚点状态 | 判定失败 ≠ 调用失败 | `fail` 的卡片不可索引；调用失败写 `failures` |
@@ -125,7 +153,7 @@ MVP 简化点（与主文档的差异）：
 
 | 人 | 负责 | 交付 |
 |---|---|---|
-| A | 基础骨架、数据库、文件存储、上传与提取、向量索引与检索 | 可运行的 API 与可查的数据表 |
+| A | 基础骨架、数据库、文件存储、上传与提取（MinerU 适配器）、向量索引与检索 | 可运行的 API 与可查的数据表 |
 | B | LLM 适配器、卡片生成、锚点定位、自动校验、问答与 `chat_log` | 可运行的卡片链路 |
 
 约定：
@@ -138,7 +166,7 @@ MVP 简化点（与主文档的差异）：
 ## 8. 推进节奏
 
 - **阶段 0**：骨架 + 配置 + 数据库迁移 + `/healthz`；能启动、能建表。
-- **阶段 1**：上传与提取；重复上传不产生重复 paper，`pages.json` 坐标正确。
+- **阶段 1**：上传与提取（MinerU API）；重复上传不产生重复 paper，`pages.json` 的页码和 bbox 与 PDF 对应。
 - **阶段 2**：卡片 + 锚点；先用 fake LLM 调通结构，再接真实 API，锚点能对上 PDF 页。
 - **阶段 3**：校验 + 失败记录 + 人工重试；`fail` 的卡片不可索引。
 - **阶段 4**：切块 + Embedding + sqlite-vec + 检索 + 问答；带引用、无命中不编造。
@@ -158,6 +186,7 @@ MVP 简化点（与主文档的差异）：
 
 ## 10. 待确认
 
+- MinerU 结果 zip 的实际文件名与字段（`full.md` / `*_content_list.json` / middle JSON）、bbox 坐标系与 `model_version`/`is_ocr` 取值；先用一篇样本确认，Key 已保存在本地 `.env` 的 `MINERU_API_KEY`（不提交）。
 - Token Plan 的 `LLM_BASE_URL`、确切模型 ID，以及是否支持 JSON schema / `response_format`。
 - 集群 4090 上 Embedding 服务的启动方式与访问地址（SSH 隧道或内网地址）。
 - 最小展示页是否要做、用 Streamlit 还是单页 HTML（不影响主链）。
@@ -169,7 +198,7 @@ MVP 简化点（与主文档的差异）：
 | 周 | 阶段 | A（工程与数据） | B（模型与质量） | 周验收 |
 |---|---|---|---|---|
 | 1 | 阶段 0：骨架与契约 | 仓库骨架、配置、SQLAlchemy 模型与迁移、`/healthz` | 三份数据契约样例（`pages.json`、卡片 JSON、命中 JSON）与 DTO | 服务能启动；11 张表建好；契约样例过评审 |
-| 2 | 阶段 1：上传与提取 | 上传、判重、文件流接口 | PyMuPDF 提取、`pages.json`、失败记录 | 同文件传两次只有一行 paper；bbox 正确；扫描件明确失败 |
+| 2 | 阶段 1：上传与提取 | 上传、判重、文件流接口、MinerU 适配器（上传链接 → PUT → 轮询 → 解包） | `main.md`/`pages.json` 契约、MinerU 样本测试、失败记录 | 同文件传两次只有一行 paper；样本返回并能解析出正确页码/bbox |
 | 3 | 阶段 2a：卡片（fake → 真实 API） | `advance_paper` 推进、卡片查询、failures | LLM 适配器、prompt、卡片 schema、fake LLM | 真实论文产出合法四节卡片；坏 JSON 写失败 |
 | 4 | 阶段 2b：锚点 | 卡片详情/锚点/PDF 文件接口 | evidence 定位算法、`anchors` 写入 | 锚点定位到正确页与 bbox；定位失败即生成失败 |
 | 5 | 阶段 3：校验与重试 | 人工重试接口、可索引条件 | 逐锚点校验 prompt、`checks`、锚点状态 | pass/fail 正确；fail 卡不可索引；调用失败可重试 |

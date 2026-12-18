@@ -271,9 +271,9 @@ vector_root/                                向量索引
 | `id` | 提取编号｜系统生成 |
 | `paper_id` | 所属文献｜指向 `papers` |
 | `source_file_id` | 被提取的文件｜指向 `files` 中 `role=pdf`、`sha256` 非空的行 |
-| `engine` | 主引擎：pymupdf（文本）/ pdfplumber（表格）/ grobid（结构化）/ ocr（扫描件）｜负责正文抽取，一次提取只记一个 |
-| `table_engine` | 表格引擎｜负责表格抽取，通常为 pdfplumber；未单独抽取表格时为空 |
-| `engine_version` | 引擎版本｜写入时取当前安装版本或配置锁定版本 |
+| `engine` | 主引擎：mineru（云端精准解析，MVP 默认）/ pymupdf（文本）/ pdfplumber（表格）/ grobid（结构化）/ ocr（扫描件）｜负责正文抽取，一次提取只记一个 |
+| `table_engine` | 表格引擎｜MinerU 内部已处理时为空；本地单独抽取时通常为 pdfplumber；未单独抽取表格时为空 |
+| `engine_version` | 引擎版本｜MinerU 写配置的 `model_version`（或响应中的版本）；本地引擎写安装版本 |
 | `pages` | 页数｜从 PDF 结构读出，成功时写入 |
 | `text_file_id` | 正文 Markdown｜指向 `files` 中 `role=text` 的行；成功时必填，进行中或失败为 NULL |
 | `layout_file_id` | 版式坐标 JSON｜指向 `files` 中 `role=layout` 的行，保存每行文字的页码与 PDF 坐标；引擎能输出坐标时成功必填，否则为 NULL |

@@ -8,4 +8,7 @@ __pycache__/
 site/
 data/
 backups/
+work/
 .env
+.env.*
+!.env.example
