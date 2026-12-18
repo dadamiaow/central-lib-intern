@@ -93,3 +93,100 @@ class FakeExtractor:
         if self.result is None:
             raise AssertionError("FakeExtractor needs a result or an error")
         return self.result
+
+
+SAMPLE_CARD_OUTPUT: dict[str, object] = {
+    "title": "TfR1 抗体结合研究",
+    "tldr": "该文报道了 TfR1 抗体结合及 2026 年发表信息。",
+    "sections": {
+        "background": {
+            "blocks": [
+                {
+                    "text": "TfR1 是转铁蛋白受体。",
+                    "evidence": [
+                        {
+                            "kind": "text",
+                            "quote": "TfR1 antibody binding",
+                            "source_block_id": "p1-b1",
+                        }
+                    ],
+                }
+            ]
+        },
+        "methods": {
+            "blocks": [
+                {
+                    "text": "研究发表于 2026 年。",
+                    "evidence": [
+                        {
+                            "kind": "number",
+                            "quote": "Published 2026",
+                            "source_block_id": "p1-b2",
+                            "value": 2026,
+                            "unit": "year",
+                        }
+                    ],
+                }
+            ]
+        },
+        "results": {
+            "blocks": [
+                {
+                    "text": "列表包含两个条目。",
+                    "evidence": [
+                        {
+                            "kind": "text",
+                            "quote": "one item two item",
+                            "source_block_id": "p1-b3",
+                        }
+                    ],
+                }
+            ]
+        },
+        "conclusion": {
+            "blocks": [
+                {
+                    "text": "第二页给出了段落内容。",
+                    "evidence": [
+                        {
+                            "kind": "text",
+                            "quote": "Second page paragraph.",
+                            "source_block_id": "p2-b1",
+                        }
+                    ],
+                }
+            ]
+        },
+    },
+    "tags": ["TfR1", "抗体", "布局测试"],
+    "domain_tags": ["transferrin-receptor"],
+}
+
+
+def make_card_output(**overrides: object) -> dict[str, object]:
+    """返回深拷贝的合法卡片输出，便于测试按需覆盖字段。"""
+    import copy
+
+    data = copy.deepcopy(SAMPLE_CARD_OUTPUT)
+    data.update(overrides)
+    return data
+
+
+class FakeLLM:
+    """固定返回卡片 JSON 或固定抛错的 LLM 替身。"""
+
+    def __init__(
+        self,
+        response: dict[str, object] | None = None,
+        *,
+        error: Exception | None = None,
+    ) -> None:
+        self.response = response if response is not None else make_card_output()
+        self.error = error
+        self.calls: list[tuple[str, str]] = []
+
+    def generate_card(self, *, system: str, user: str) -> dict[str, object]:
+        self.calls.append((system, user))
+        if self.error is not None:
+            raise self.error
+        return self.response

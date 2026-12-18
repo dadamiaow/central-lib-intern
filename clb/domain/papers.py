@@ -138,3 +138,11 @@ def advance_stage(session: Session, paper: Paper, target: str) -> None:
     if target_index > current_index:
         paper.stage = target
         paper.updated_at = now_utc()
+
+
+def fill_tags_if_empty(session: Session, paper: Paper, tags: list[str]) -> None:
+    """tags 为空时由成功卡片写入；非空后不再覆盖。"""
+    if not tags or paper.tags:
+        return
+    paper.tags = list(tags)
+    paper.updated_at = now_utc()

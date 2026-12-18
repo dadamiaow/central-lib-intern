@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
-from support import SAMPLE_PDF_BYTES, FakeExtractor
+from support import SAMPLE_PDF_BYTES, FakeExtractor, FakeLLM
 
 from clb.adapters.extractors.base import ExtractResult
 from clb.config import Settings, UploadSettings
@@ -80,9 +80,10 @@ def test_upload_pdf_runs_full_flow_and_api104_returns_intake(
     sample_pdf_bytes: bytes,
     sample_zip_bytes: bytes,
     sample_result: ExtractResult,
+    fake_llm: FakeLLM,
 ) -> None:
     extractor = FakeExtractor(sample_result)
-    with TestClient(create_app(settings, extractor=extractor)) as client:
+    with TestClient(create_app(settings, extractor=extractor, llm=fake_llm)) as client:
         response = _post_file(client)
         assert response.status_code == 202
         payload = response.json()
@@ -90,6 +91,7 @@ def test_upload_pdf_runs_full_flow_and_api104_returns_intake(
         file_sha256 = payload["file_sha256"]
         assert len(intake_id) == 26
         assert file_sha256 == hashlib.sha256(sample_pdf_bytes).hexdigest()
+        assert len(fake_llm.calls) == 1
 
         detail_response = client.get(f"/api/v1/intakes/{intake_id}")
         assert detail_response.status_code == 200
@@ -135,7 +137,7 @@ def test_upload_pdf_runs_full_flow_and_api104_returns_intake(
         assert intake.paper_id == detail["paper_id"]
         paper = session.get(Paper, intake.paper_id)
         assert paper is not None
-        assert paper.stage == "extracted"
+        assert paper.stage == "carded"
         assert paper.title == "TfR1 antibody binding"
         assert paper.title_key == "tfr1 antibody binding"
         assert paper.kind == "paper"
@@ -195,7 +197,7 @@ def test_duplicate_upload_marks_duplicate_without_new_paper(
     sample_result: ExtractResult,
 ) -> None:
     extractor = FakeExtractor(sample_result)
-    with TestClient(create_app(settings, extractor=extractor)) as client:
+    with TestClient(create_app(settings, extractor=extractor, llm=FakeLLM())) as client:
         first = _post_file(client)
         second = _post_file(client)
         assert first.status_code == 202
@@ -234,7 +236,7 @@ def test_extractor_failure_records_failure_and_manual_retry_resumes(
     sample_result: ExtractResult,
 ) -> None:
     failing = FakeExtractor(error=RuntimeError("MinerU unavailable"))
-    with TestClient(create_app(settings, extractor=failing)) as client:
+    with TestClient(create_app(settings, extractor=failing, llm=FakeLLM())) as client:
         response = _post_file(client)
         assert response.status_code == 202
         intake_id = response.json()["intake_id"]
@@ -308,7 +310,7 @@ def test_incomplete_metadata_does_not_create_paper_or_fake_extraction(
         engine="mineru",
     )
     extractor = FakeExtractor(no_year)
-    with TestClient(create_app(settings, extractor=extractor)) as client:
+    with TestClient(create_app(settings, extractor=extractor, llm=FakeLLM())) as client:
         response = _post_file(client)
         assert response.status_code == 202
         intake_id = response.json()["intake_id"]
@@ -338,7 +340,7 @@ def test_legal_non_pdf_role_is_accepted_but_records_failure(
     sample_result: ExtractResult,
 ) -> None:
     extractor = FakeExtractor(sample_result)
-    with TestClient(create_app(settings, extractor=extractor)) as client:
+    with TestClient(create_app(settings, extractor=extractor, llm=FakeLLM())) as client:
         response = client.post(
             "/api/v1/intake/file",
             files={"file": ("notes.txt", b"hello", "text/plain")},
@@ -380,7 +382,11 @@ def test_upload_validation_errors_use_error_structure(
     expected_code: str,
 ) -> None:
     with TestClient(
-        create_app(settings, extractor=FakeExtractor(error=RuntimeError("unused")))
+        create_app(
+            settings,
+            extractor=FakeExtractor(error=RuntimeError("unused")),
+            llm=FakeLLM(),
+        )
     ) as client:
         response = _post_file(
             client,
@@ -408,7 +414,11 @@ def test_upload_too_large_returns_413_and_cleans_up(
 ) -> None:
     small_settings = settings.model_copy(update={"uploads": UploadSettings(max_bytes=10)})
     with TestClient(
-        create_app(small_settings, extractor=FakeExtractor(error=RuntimeError("unused")))
+        create_app(
+            small_settings,
+            extractor=FakeExtractor(error=RuntimeError("unused")),
+            llm=FakeLLM(),
+        )
     ) as client:
         response = _post_file(client)
 
@@ -423,7 +433,11 @@ def test_get_unknown_intake_returns_error_structure(
     settings: Settings,
 ) -> None:
     with TestClient(
-        create_app(settings, extractor=FakeExtractor(error=RuntimeError("unused")))
+        create_app(
+            settings,
+            extractor=FakeExtractor(error=RuntimeError("unused")),
+            llm=FakeLLM(),
+        )
     ) as client:
         response = client.get("/api/v1/intakes/01J00000000000000000000000")
 

@@ -32,3 +32,45 @@ class IntakeResponse(BaseModel):
     decision: str | None
     dedup_by: str | None
     paper_id: str | None
+
+
+class AnchorResponse(BaseModel):
+    """Anchor 对象：字段与 anchors 表一致。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    anchor_id: str
+    card_id: str
+    block_id: str
+    kind: str
+    value: float | None
+    unit: str | None
+    source_file_id: str
+    source_page: int
+    source_rect: list[float] | None
+    quote: str
+    state: str
+
+
+class CardSummary(BaseModel):
+    card_id: str
+    paper_id: str
+    lang: str
+    version: int
+    status: str
+    title: str | None
+    tldr: str | None
+    source_extraction_id: str
+    created_at: str
+    review_status: str
+    indexable: bool
+
+
+class CardDetail(CardSummary):
+    body_json: dict[str, Any] | None
+    anchors: list[AnchorResponse]
+
+
+class CardListResponse(BaseModel):
+    items: list[CardSummary]
+    next_cursor: str | None = None

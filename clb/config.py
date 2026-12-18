@@ -95,6 +95,44 @@ class FailureSettings(BaseModel):
         return value
 
 
+class CardModelSettings(BaseModel):
+    """卡片生成 LLM 配置（支持 OpenAI 兼容与 Anthropic Messages 协议）。
+
+    密钥由 api_key_env 指向的环境变量提供；protocol 差异隔离在 adapters/llm.py。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = "openai-compatible"
+    base_url: str = "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1"
+    api_key_env: str = "LLM_API_KEY"
+    name: str = "qwen3.8-flash"
+    version: str = "3.8"
+    max_tokens: int = 4096
+    timeout_seconds: float = 600.0
+    json_mode: bool = True
+
+    @field_validator("max_tokens")
+    @classmethod
+    def _positive_max_tokens(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("models.card.max_tokens must be positive")
+        return value
+
+    @field_validator("timeout_seconds")
+    @classmethod
+    def _positive_model_timeout(cls, value: float) -> float:
+        if value <= 0:
+            raise ValueError("models.card.timeout_seconds must be positive")
+        return value
+
+
+class ModelsSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    card: CardModelSettings = Field(default_factory=CardModelSettings)
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -103,6 +141,7 @@ class Settings(BaseModel):
     domains: list[str] = Field(default_factory=list)
     uploads: UploadSettings = Field(default_factory=UploadSettings)
     extraction: ExtractionSettings = Field(default_factory=ExtractionSettings)
+    models: ModelsSettings = Field(default_factory=ModelsSettings)
     timeouts: TimeoutSettings = Field(default_factory=TimeoutSettings)
     failure: FailureSettings = Field(default_factory=FailureSettings)
 

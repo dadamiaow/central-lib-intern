@@ -40,6 +40,15 @@ def test_stage1_sections_have_defaults_and_parse_values(tmp_path: Path) -> None:
     assert defaults.timeouts.extraction_seconds == 1800
     assert defaults.failure.max_auto_attempts == 3
     assert defaults.failure.backoff_seconds == [30, 120, 600]
+    assert defaults.models.card.provider == "openai-compatible"
+    assert (
+        defaults.models.card.base_url
+        == "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1"
+    )
+    assert defaults.models.card.api_key_env == "LLM_API_KEY"
+    assert defaults.models.card.name == "qwen3.8-flash"
+    assert defaults.models.card.timeout_seconds == 600
+    assert defaults.models.card.json_mode is True
 
     _write_config(
         cfg,
@@ -57,6 +66,16 @@ extraction:
   language: zh
   poll_interval_seconds: 1
   http_timeout_seconds: 10
+models:
+  card:
+    provider: anthropic
+    base_url: https://llm.test/apps/anthropic
+    api_key_env: TEST_LLM_KEY
+    name: test-model
+    version: "1"
+    max_tokens: 2048
+    timeout_seconds: 30
+    json_mode: false
 timeouts:
   extraction_seconds: 60
 failure:
@@ -72,6 +91,13 @@ failure:
     assert loaded.extraction.model_version == "vlm"
     assert loaded.extraction.is_ocr is True
     assert loaded.extraction.language == "zh"
+    assert loaded.models.card.provider == "anthropic"
+    assert loaded.models.card.base_url == "https://llm.test/apps/anthropic"
+    assert loaded.models.card.api_key_env == "TEST_LLM_KEY"
+    assert loaded.models.card.name == "test-model"
+    assert loaded.models.card.max_tokens == 2048
+    assert loaded.models.card.timeout_seconds == 30
+    assert loaded.models.card.json_mode is False
     assert loaded.timeouts.extraction_seconds == 60
     assert loaded.failure.max_auto_attempts == 2
     assert loaded.failure.backoff_seconds == [5, 10]
@@ -89,6 +115,9 @@ def test_repo_config_file_is_valid() -> None:
     settings = load_settings(root / "clb-config.yaml")
     assert settings.extraction.provider == "mineru"
     assert settings.uploads.max_bytes == 209715200
+    assert settings.models.card.provider == "openai-compatible"
+    assert settings.models.card.api_key_env == "LLM_API_KEY"
+    assert settings.models.card.name == "qwen3.8-flash"
 
 
 def test_load_env_file_does_not_override_existing(

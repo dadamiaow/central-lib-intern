@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from clb.adapters.extractors.base import Extractor, ExtractResult
+from clb.adapters.llm import LLMClient
 from clb.adapters.storage import (
     StagedTemp,
     copy_file_atomic_new,
@@ -33,6 +34,7 @@ from clb.core.clock import now_utc
 from clb.core.errors import invalid_argument, not_found, unsupported_file_type
 from clb.core.ids import new_id
 from clb.db.models import Extraction, File, Intake, Paper
+from clb.domain import cards as cards_domain
 from clb.domain import extractions as extractions_domain
 from clb.domain import failures as failures_domain
 from clb.domain import files as files_domain
@@ -651,3 +653,20 @@ def advance_intake(
             intake_id,
             failures_domain.summarize_error(exc),
         )
+
+
+def run_intake_processing(
+    session_factory: SessionFactory,
+    settings: Settings,
+    intake_id: str,
+    extractor: Extractor,
+    llm: LLMClient,
+) -> None:
+    """后台任务入口：先推进收件/提取；提取成功后继续推进卡片生成。"""
+    advance_intake(session_factory, settings, intake_id, extractor)
+    with session_factory() as session:
+        intake = session.get(Intake, intake_id)
+        if intake is None or intake.decision != "create_paper" or intake.paper_id is None:
+            return
+        paper_id = intake.paper_id
+    cards_domain.advance_paper(session_factory, settings, paper_id, llm)

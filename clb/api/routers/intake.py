@@ -8,7 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 
 from clb.api.schemas import IntakeFileResponse, IntakeResponse
 from clb.config import Settings
-from clb.domain.intake import advance_intake, create_file_intake, get_intake
+from clb.domain.intake import create_file_intake, get_intake, run_intake_processing
 
 router = APIRouter(prefix="/api/v1")
 
@@ -40,11 +40,12 @@ def intake_file(
         file.file.close()
 
     background_tasks.add_task(
-        advance_intake,
+        run_intake_processing,
         request.app.state.session_factory,
         settings,
         intake_id,
         request.app.state.extractor,
+        request.app.state.llm,
     )
     return IntakeFileResponse(intake_id=intake_id, file_sha256=file_sha256)
 

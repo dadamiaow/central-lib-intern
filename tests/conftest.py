@@ -10,7 +10,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
-from support import SAMPLE_PDF_BYTES, build_sample_zip_bytes
+from support import SAMPLE_PDF_BYTES, FakeLLM, build_sample_zip_bytes, make_card_output
 
 from clb.adapters.extractors.base import ExtractResult
 from clb.adapters.extractors.mineru import parse_mineru_zip
@@ -39,6 +39,7 @@ def settings(migrated_db_path: Path, tmp_path: Path) -> Settings:
             vector_root=tmp_path / "data" / "vector",
             distilled_root=tmp_path / "data" / "distilled",
         ),
+        domains=["antibody-design", "transferrin-receptor"],
     )
 
 
@@ -69,3 +70,13 @@ def sample_zip_bytes() -> bytes:
 @pytest.fixture
 def sample_result(sample_zip_bytes: bytes) -> ExtractResult:
     return parse_mineru_zip(sample_zip_bytes)
+
+
+@pytest.fixture
+def sample_card_output() -> dict[str, object]:
+    return make_card_output()
+
+
+@pytest.fixture
+def fake_llm(sample_card_output: dict[str, object]) -> FakeLLM:
+    return FakeLLM(sample_card_output)

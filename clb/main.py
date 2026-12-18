@@ -16,6 +16,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from clb.adapters.extractors.base import Extractor
 from clb.adapters.extractors.mineru import MineruExtractor
+from clb.adapters.llm import LLMClient, create_llm_client
+from clb.api.routers.cards import router as cards_router
 from clb.api.routers.health import router as health_router
 from clb.api.routers.intake import router as intake_router
 from clb.config import Settings, ensure_storage_dirs, load_env_file, load_settings
@@ -95,6 +97,7 @@ def _register_error_handlers(app: FastAPI) -> None:
 def create_app(
     settings: Settings | None = None,
     extractor: Extractor | None = None,
+    llm: LLMClient | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -107,6 +110,7 @@ def create_app(
         app.state.engine = engine
         app.state.session_factory = make_session_factory(engine)
         app.state.extractor = extractor or MineruExtractor(effective)
+        app.state.llm = llm or create_llm_client(effective.models.card)
         try:
             yield
         finally:
@@ -116,6 +120,7 @@ def create_app(
     _register_error_handlers(app)
     app.include_router(health_router)
     app.include_router(intake_router)
+    app.include_router(cards_router)
     return app
 
 
