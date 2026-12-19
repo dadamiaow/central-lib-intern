@@ -71,10 +71,11 @@ def build_card_prompt(
 1. 只能引用下方原文块中出现的 source_block_id；找不到依据就不要写该证据。
 2. quote 必须逐字出现在对应原文块中（保留原文的数字、单位、大小写与标点），不得改写、翻译、拼接跨块内容或省略到无法定位。
 3. 数字证据（kind=number）必须给出 value（数值）和 unit（单位，按原文保留、不做换算）；assay、species 有则填，没有则省略或填 null。
-4. 每个有具体数字或引用性结论的段落至少提供一条 evidence；纯概括段落可以用空数组 []。
-5. 四节 background、methods、results、conclusion 必须全部出现且只出现这四节，每节至少包含一个 block。
-6. tags 为 3–5 个自由标签；domain_tags 只能从上方允许的领域标签中选择，内容没有命中时输出 []。
-7. 只输出 JSON 对象本身，不要输出任何额外说明或 Markdown 代码围栏。
+4. 卡片段落按主题或论证组织，可以综合多个原文块；不要为了每个原文块单独拆段。同一段落引用多个原文块时，在 evidence 中给出多条证据，每条各自指定一个 source_block_id 和该块内的逐字 quote，不得把多个原文块的文字拼成一条 evidence。
+5. 每个有具体数字或引用性结论的段落至少提供一条 evidence；纯概括段落可以用空数组 []。标题和 tldr 不输出 evidence。
+6. 四节 background、methods、results、conclusion 必须全部出现且只出现这四节，每节至少包含一个 block。
+7. tags 为 3–5 个自由标签；domain_tags 只能从上方允许的领域标签中选择，内容没有命中时输出 []。
+8. 只输出 JSON 对象本身，不要输出任何额外说明或 Markdown 代码围栏。
 
 以下为论文原文块（格式为 [block_id] 文本）：
 {source_blocks}"""

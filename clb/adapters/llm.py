@@ -30,6 +30,8 @@ class LLMClient(Protocol):
 
     def generate_card(self, *, system: str, user: str) -> dict[str, Any]: ...
 
+    def check_anchor(self, *, system: str, user: str) -> dict[str, Any]: ...
+
 
 def _parse_json_object(text: str) -> dict[str, Any]:
     """解析模型返回的 JSON 对象；容忍被 ```json 代码块包裹的情况。"""
@@ -169,6 +171,12 @@ class AnthropicLLMClient:
         return f"{base}/v1/messages"
 
     def generate_card(self, *, system: str, user: str) -> dict[str, Any]:
+        return self._complete(system=system, user=user)
+
+    def check_anchor(self, *, system: str, user: str) -> dict[str, Any]:
+        return self._complete(system=system, user=user)
+
+    def _complete(self, *, system: str, user: str) -> dict[str, Any]:
         key = _api_key(self._settings)
         payload: dict[str, Any] = {
             "model": self._settings.name,
@@ -216,6 +224,12 @@ class OpenAICompatibleLLMClient:
         return f"{base}/v1/chat/completions"
 
     def generate_card(self, *, system: str, user: str) -> dict[str, Any]:
+        return self._complete(system=system, user=user)
+
+    def check_anchor(self, *, system: str, user: str) -> dict[str, Any]:
+        return self._complete(system=system, user=user)
+
+    def _complete(self, *, system: str, user: str) -> dict[str, Any]:
         key = _api_key(self._settings)
         payload: dict[str, Any] = {
             "model": self._settings.name,

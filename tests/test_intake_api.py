@@ -137,7 +137,7 @@ def test_upload_pdf_runs_full_flow_and_api104_returns_intake(
         assert intake.paper_id == detail["paper_id"]
         paper = session.get(Paper, intake.paper_id)
         assert paper is not None
-        assert paper.stage == "carded"
+        assert paper.stage == "checked"
         assert paper.title == "TfR1 antibody binding"
         assert paper.title_key == "tfr1 antibody binding"
         assert paper.kind == "paper"

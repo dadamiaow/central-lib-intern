@@ -88,8 +88,8 @@ def test_upload_generates_card_with_anchors_and_api_303_304(
         assert summary["title"] == "TfR1 抗体结合研究"
         assert summary["tldr"] == "该文报道了 TfR1 抗体结合及 2026 年发表信息。"
         assert summary["review_status"] == "none"
-        # 锚点尚未校验（state=extracted），按 PRD 3.5 暂不可索引。
-        assert summary["indexable"] is False
+        # 卡片生成后自动校验通过（锚点 verified），按 PRD 3.5 可索引。
+        assert summary["indexable"] is True
 
         card_id = summary["card_id"]
         detail_response = client.get(f"/api/v1/cards/{card_id}")
@@ -120,7 +120,7 @@ def test_upload_generates_card_with_anchors_and_api_303_304(
     assert len(anchors) == 4
     assert [anchor["block_id"] for anchor in anchors] == ["b1", "b2", "b3", "b4"]
     assert [anchor["kind"] for anchor in anchors] == ["text", "number", "text", "text"]
-    assert [anchor["state"] for anchor in anchors] == ["extracted"] * 4
+    assert [anchor["state"] for anchor in anchors] == ["verified"] * 4
     for block, anchor in zip(body_blocks, anchors, strict=True):
         assert block["refs"] == [anchor["anchor_id"]]
         assert anchor["card_id"] == card_id
@@ -145,7 +145,7 @@ def test_upload_generates_card_with_anchors_and_api_303_304(
 
     with session_factory() as session:
         paper = session.get(Paper, paper_id)
-        assert paper.stage == "carded"
+        assert paper.stage == "checked"
         assert paper.tags == ["tfr1", "抗体", "布局测试", "transferrin-receptor"]
 
         cards = session.scalars(select(Card)).all()
@@ -351,7 +351,7 @@ def test_advance_paper_is_idempotent_and_retry_creates_new_ok_version(
         assert all(anchor.card_id == cards[1].card_id for anchor in anchors)
         assert _card_failures(session)[0].resolved_at is not None
         paper = session.get(Paper, paper_id)
-        assert paper.stage == "carded"
+        assert paper.stage == "checked"
 
     calls_before = len(good_llm.calls)
     advance_paper(session_factory, settings, paper_id, good_llm)

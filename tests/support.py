@@ -180,13 +180,37 @@ class FakeLLM:
         response: dict[str, object] | None = None,
         *,
         error: Exception | None = None,
+        check_response: dict[str, object] | None = None,
+        check_responses: list[dict[str, object] | Exception] | None = None,
+        check_error: Exception | None = None,
     ) -> None:
         self.response = response if response is not None else make_card_output()
         self.error = error
+        self.check_response: dict[str, object] = (
+            check_response
+            if check_response is not None
+            else {"verdict": "pass", "reason": "与原文一致"}
+        )
+        self.check_responses = check_responses
+        self.check_error = check_error
         self.calls: list[tuple[str, str]] = []
+        self.check_calls: list[tuple[str, str]] = []
 
     def generate_card(self, *, system: str, user: str) -> dict[str, object]:
         self.calls.append((system, user))
         if self.error is not None:
             raise self.error
         return self.response
+
+    def check_anchor(self, *, system: str, user: str) -> dict[str, object]:
+        self.check_calls.append((system, user))
+        if self.check_responses is not None:
+            item = self.check_responses[
+                min(len(self.check_calls) - 1, len(self.check_responses) - 1)
+            ]
+            if isinstance(item, Exception):
+                raise item
+            return item
+        if self.check_error is not None:
+            raise self.check_error
+        return self.check_response

@@ -113,10 +113,10 @@ extraction:
 `work/raw` 的 6 篇样本都是 TfR1/抗体相关（18–31 页，图表和补充材料很多），提前定好这些做法：
 
 - **`layout.json` 存带类型的块**：每块至少含 `page`、`block_id`、`type`（text/title/table/image/equation/caption）、`text`、`bbox`、`caption`、`asset_ref`、`source_ref`；同时保留 MinerU 原始 `*_content_list.json`/middle JSON，不要只留归一化版本。
-- **按块引用**：卡片生成把带 `block_id` 的块交给模型，`evidence` 返回 `source_block_id + quote`；服务端在该块内核对引文，定位不到即失败。比“只给 quote 再全文搜索”更能扛连字符、上下标和同义词。
+- **按块引用**：卡片生成把带 `block_id` 的块交给模型，`evidence` 返回 `source_block_id + quote`；服务端在该块内核对引文，定位不到即失败。比“只给 quote 再全文搜索”更能扛连字符、上下标和同义词。卡片段落按主题或论证组织，可以综合多个原文块；同一段落引用多个原文块时给多条 evidence、每条各自生成锚点，不按原文块把段落拆碎。
 - **图表资产先存后用**：MinerU 返回的图片、表格内容/图片、图注全部落到 `extracted_root/<slug>/<extraction_id>/` 并登记 `extractions.assets`（`kind=figure|table`、`page`、`caption`、`file_id`）。MVP 不展示、不建图表锚点，但不要丢；`anchors.kind` 以后扩 `table`/`figure`，指向 `asset_id + page + bbox`，`quote` 用图注/表头。
 - **术语表**：新增 `glossary.yaml`（`canonical`、`display`、`aliases`、`kind`），先放 TfR1/TFRC/CD71、KD、EC50、SPR、BLI、FcRn、BBB、ADC/AOC 等；用于卡片 prompt 统一译名、tags 别名归并、查询扩展。`clb-config.yaml` 的 `domains` 扩到抗体设计相关词（antibody-design、blood-brain-barrier-delivery、transferrin-receptor、ferroptosis 等）。原文 `quote` 不改写。
-- **抗体证据约定**：数字证据带 `value`、`unit`、`quote`，尽量带 `assay`（SPR/BLI/ELISA）和 `species`（human/mouse/cyno）；保留原文数值与单位，不做换算；校验规则写明数值/单位/构念/物种不一致即 `fail`；MVP `uncertain` 按 `fail`；结果节应覆盖主要图表的定量结论，而不只是摘要。
+- **抗体证据约定**：数字证据带 `value`、`unit`、`quote`，尽量带 `assay`（SPR/BLI/ELISA）和 `species`（human/mouse/cyno）；保留原文数值与单位，不做换算；校验规则写明数值/单位/构念/物种不一致即 `fail`；`uncertain` 保持三态、按 FR-401 只校验锚点对应陈述；结果节应覆盖主要图表的定量结论，而不只是摘要。
 - **分块与检索**：卡片保留原始英文术语/缩写并带中文说明；按段落/章节切块并记 `section`；查询前做别名扩展；hybrid 关键词/标签检索、图注分块后置。
 - **小评测集**：从 6 篇中选 2–3 篇（机制类、抗体 PK/递送类、AOC 类各一），人工标注每篇 3–5 个关键数字/结论及页码/图号，后续每次改 prompt/切块都用它回归：锚点定位率、校验正确率、引用命中率。
 - **数据与配额**：`work/` 原始 PDF 不进 Git（已加入 `.gitignore`）；MinerU 结果 zip、JSON、图片落盘复用；6 篇约 130 页，避免重复提交同一篇。
@@ -150,7 +150,7 @@ MVP 实现边界（只限定范围，不改契约）：
 | 2 | 提取 | 调 MinerU API（申请上传链接 → PUT → 轮询任务 → 下载并解压 zip），保存 `main.md`、`layout.json`（页码 + bbox）和图片，写一条 extraction | 异步任务 API、预签名上传、轮询状态、zip 字段、坐标系 | 成功产出 `main.md` + `layout.json`；MinerU 返回失败/超时写 `failures`，不产生假结果 |
 | 3 | 卡片 | 调 LLM 生成固定结构 JSON：标题、一句话摘要、四节、每段 evidence | 提示词契约、JSON 校验、模型记录 | 输出通过 Pydantic，四节齐全 |
 | 4 | 锚点 | 用 `evidence.quote` 在 `layout.json` 定位页码与 bbox，写 `anchors` | 文本归一化与匹配、“先证据后结论” | 定位不到即本次生成失败，不静默丢 evidence |
-| 5 | 校验 | 逐锚点让 LLM 比较卡片段落与原文片段，写 `checks`，更新锚点状态 | 判定失败 ≠ 调用失败 | `fail` 的卡片不可索引；调用失败写 `failures` |
+| 5 | 校验 | 逐锚点让 LLM 只核对与锚点对应的卡片陈述与原文片段（段落可综合多个原文块），写 `checks`，更新锚点状态 | 判定范围与失败区分 | `fail` 的卡片不可索引；调用失败写 `failures` |
 | 6 | 索引 | 卡片段落切块 → 写 `card_chunks` → 调 Embedding → 写 sqlite-vec | 向量相似度、维度与归一化 | 不满足可索引条件的卡片不进索引 |
 | 7 | 检索问答 | 问题向量化 → top-k → 二次过滤 → LLM 只基于命中块作答并给引用 → 写 `chat_log` | 检索与生成分工、引用约束 | 无命中固定回复；引用只落在命中块 |
 

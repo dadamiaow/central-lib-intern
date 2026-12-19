@@ -18,8 +18,10 @@ from clb.adapters.extractors.base import Extractor
 from clb.adapters.extractors.mineru import MineruExtractor
 from clb.adapters.llm import LLMClient, create_llm_client
 from clb.api.routers.cards import router as cards_router
+from clb.api.routers.checks import router as checks_router
 from clb.api.routers.health import router as health_router
 from clb.api.routers.intake import router as intake_router
+from clb.api.routers.ops import router as ops_router
 from clb.config import Settings, ensure_storage_dirs, load_env_file, load_settings
 from clb.core.errors import AppError
 from clb.db.engine import create_db_engine
@@ -121,6 +123,8 @@ def create_app(
     app.include_router(health_router)
     app.include_router(intake_router)
     app.include_router(cards_router)
+    app.include_router(checks_router)
+    app.include_router(ops_router)
     return app
 
 

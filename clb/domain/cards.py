@@ -22,6 +22,7 @@ from clb.config import Settings
 from clb.core.clock import now_utc
 from clb.core.ids import new_id
 from clb.db.models import Anchor, Card, Extraction, File, Paper, Review
+from clb.domain import checks as checks_domain
 from clb.domain import failures as failures_domain
 from clb.domain import papers as papers_domain
 from clb.domain.anchors import build_card_body_and_anchors
@@ -237,12 +238,12 @@ def _persist_card_success(
     merged_tags: list[str],
     body_json: dict[str, Any],
     anchors: list[Anchor],
-) -> None:
+) -> bool:
     with session_factory() as session:
         card = session.get(Card, card_id)
         if card is None or card.status != "generating":
             # 写入前复查：若已被判失败或替换，丢弃旧结果。
-            return
+            return False
         for anchor in anchors:
             session.add(anchor)
         card.title = output.title
@@ -269,6 +270,7 @@ def _persist_card_success(
 
         _resolve_card_failures(session, context.paper_id, card_id)
         session.commit()
+        return True
 
 
 def _fail_card(
@@ -356,6 +358,8 @@ def advance_paper(
         and latest.source_extraction_id == context.extraction_id
         and latest.source_hash == source_hash
     ):
+        # 卡片已完成；幂等重跑仍继续推进可能未完成的校验。
+        checks_domain.advance_checks(session_factory, settings, latest.card_id, llm)
         return
 
     try:
@@ -375,6 +379,7 @@ def advance_paper(
         )
         return
 
+    card_ok = False
     try:
         if hash_error is not None:
             raise hash_error
@@ -394,7 +399,7 @@ def advance_paper(
             layout=layout,
             sections=output.sections,
         )
-        _persist_card_success(
+        card_ok = _persist_card_success(
             session_factory,
             settings,
             card_id,
@@ -408,6 +413,10 @@ def advance_paper(
         _fail_card(session_factory, settings, card_id, _format_validation_error(exc))
     except Exception as exc:  # noqa: BLE001 任务边界：统一写 failures，无假 ok 卡片
         _fail_card(session_factory, settings, card_id, failures_domain.summarize_error(exc))
+
+    if card_ok:
+        # 卡片生成成功后自动进入校验；校验内部失败只写 failures，不影响卡片状态。
+        checks_domain.advance_checks(session_factory, settings, card_id, llm)
 
 
 def compute_review_status(session: Session, card_id: str) -> str:

@@ -74,3 +74,44 @@ class CardDetail(CardSummary):
 class CardListResponse(BaseModel):
     items: list[CardSummary]
     next_cursor: str | None = None
+
+
+class CheckResponse(BaseModel):
+    """Check 对象：字段与 checks 表一致。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    anchor_id: str
+    card_text: str
+    source_text: str
+    model: str | None
+    verdict: str
+    source: str
+    reason: str | None
+    at: str
+
+
+class CheckListResponse(BaseModel):
+    items: list[CheckResponse]
+    next_cursor: str | None = None
+
+
+class FailureResponse(BaseModel):
+    """Failure 对象：字段与 failures 表一致。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    module: str
+    ref_id: str
+    error: str
+    first_seen_at: str
+    attempts: int
+    next_retry_at: str | None
+    resolved_at: str | None
+
+
+class FailureListResponse(BaseModel):
+    items: list[FailureResponse]
+    next_cursor: str | None = None
