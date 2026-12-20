@@ -109,5 +109,6 @@ def retry_failure(
         failure_id,
         request.app.state.extractor,
         request.app.state.llm,
+        request.app.state.embedder,
     )
     return response

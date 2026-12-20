@@ -7,11 +7,18 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 
 class DatabaseSettings(BaseModel):
@@ -72,12 +79,13 @@ class TimeoutSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     extraction_seconds: float = 1800.0
+    index_build_seconds: float = 3600.0
 
-    @field_validator("extraction_seconds")
+    @field_validator("extraction_seconds", "index_build_seconds")
     @classmethod
     def _positive_timeout(cls, value: float) -> float:
         if value <= 0:
-            raise ValueError("timeouts.extraction_seconds must be positive")
+            raise ValueError("timeouts must be positive")
         return value
 
 
@@ -108,7 +116,7 @@ class CardModelSettings(BaseModel):
     api_key_env: str = "LLM_API_KEY"
     name: str = "qwen3.8-flash"
     version: str = "3.8"
-    max_tokens: int = 4096
+    max_tokens: int = 8192
     timeout_seconds: float = 600.0
     json_mode: bool = True
 
@@ -127,10 +135,89 @@ class CardModelSettings(BaseModel):
         return value
 
 
+class EmbedModelSettings(BaseModel):
+    """Embedding 服务配置（默认按 vLLM 的 OpenAI 兼容 /v1/embeddings 调用）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = "vllm"
+    base_url: str = "http://127.0.0.1:8001/v1"
+    api_key_env: str | None = None
+    name: str = "Qwen3-Embedding-0.6B"
+    version: str = "0.6B"
+    dim: int = 1024
+    batch_size: int = 16
+    timeout_seconds: float = 60.0
+
+    @field_validator("provider", "base_url", "name", "version")
+    @classmethod
+    def _non_empty_text(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("models.embed text fields must not be empty")
+        return stripped
+
+    @field_validator("api_key_env")
+    @classmethod
+    def _normalize_api_key_env(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
+    @field_validator("dim", "batch_size")
+    @classmethod
+    def _positive_int(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("models.embed dim/batch_size must be positive")
+        return value
+
+    @field_validator("timeout_seconds")
+    @classmethod
+    def _positive_timeout(cls, value: float) -> float:
+        if value <= 0:
+            raise ValueError("models.embed.timeout_seconds must be positive")
+        return value
+
+
+class SearchSettings(BaseModel):
+    """切块与检索参数；切块参数变化会计入 config_hash，必须全量重建。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    chunk_max_tokens: int = 512
+    chunk_overlap_tokens: int = 64
+    top_k_default: int = 8
+    top_k_max: int = 50
+
+    @field_validator("chunk_max_tokens", "top_k_default", "top_k_max")
+    @classmethod
+    def _positive_int(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("search token/top-k settings must be positive")
+        return value
+
+    @field_validator("chunk_overlap_tokens")
+    @classmethod
+    def _non_negative_overlap(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("search.chunk_overlap_tokens must be >= 0")
+        return value
+
+    @model_validator(mode="after")
+    def _consistent_limits(self) -> SearchSettings:
+        if self.chunk_overlap_tokens >= self.chunk_max_tokens:
+            raise ValueError("search.chunk_overlap_tokens must be < chunk_max_tokens")
+        if self.top_k_default > self.top_k_max:
+            raise ValueError("search.top_k_default must be <= top_k_max")
+        return self
+
+
 class ModelsSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     card: CardModelSettings = Field(default_factory=CardModelSettings)
+    embed: EmbedModelSettings = Field(default_factory=EmbedModelSettings)
 
 
 class Settings(BaseModel):
@@ -142,6 +229,7 @@ class Settings(BaseModel):
     uploads: UploadSettings = Field(default_factory=UploadSettings)
     extraction: ExtractionSettings = Field(default_factory=ExtractionSettings)
     models: ModelsSettings = Field(default_factory=ModelsSettings)
+    search: SearchSettings = Field(default_factory=SearchSettings)
     timeouts: TimeoutSettings = Field(default_factory=TimeoutSettings)
     failure: FailureSettings = Field(default_factory=FailureSettings)
 
@@ -186,16 +274,43 @@ def _resolve(base: Path, path: Path) -> Path:
     return path if path.is_absolute() else (base / path).resolve()
 
 
+_ENV_PLACEHOLDER_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _expand_env_placeholders(value: Any) -> Any:
+    """递归展开配置中的 ${VAR} 占位符；缺少环境变量时给出明确错误。"""
+    if isinstance(value, str):
+
+        def replace(match: re.Match[str]) -> str:
+            name = match.group(1)
+            if name not in os.environ:
+                raise ValueError(f"environment variable {name} is not set")
+            return os.environ[name]
+
+        return _ENV_PLACEHOLDER_RE.sub(replace, value)
+    if isinstance(value, list):
+        return [_expand_env_placeholders(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _expand_env_placeholders(item) for key, item in value.items()}
+    return value
+
+
 def load_settings(path: Path | None = None) -> Settings:
     cfg_path = path or config_path()
     if not cfg_path.exists():
         raise FileNotFoundError(f"config file not found: {cfg_path}")
 
-    data: Any = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    raw_data: Any = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
     try:
+        data = _expand_env_placeholders(raw_data)
         settings = Settings.model_validate(data)
-    except ValidationError as exc:
+    except ValueError as exc:
         raise ValueError(f"invalid config {cfg_path}: {exc}") from exc
+
+    # 部署时可用 EMBED_BASE_URL 覆盖配置里的默认地址（SSH 隧道/内网地址切换）。
+    embed_base_url = os.environ.get("EMBED_BASE_URL", "").strip()
+    if embed_base_url:
+        settings.models.embed.base_url = embed_base_url
 
     base = cfg_path.parent
     settings.database.path = _resolve(base, settings.database.path)

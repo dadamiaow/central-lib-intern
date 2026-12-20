@@ -39,12 +39,28 @@ models:
     api_key_env: LLM_API_KEY
     name: qwen3.8-flash
     version: "3.8"
-    max_tokens: 4096
+    max_tokens: 8192
     timeout_seconds: 600
     json_mode: true
+  embed:
+    provider: vllm
+    base_url: http://127.0.0.1:8001/v1
+    api_key_env: null
+    name: Qwen3-Embedding-0.6B
+    version: "0.6B"
+    dim: 1024
+    batch_size: 16
+    timeout_seconds: 60
+
+search:
+  chunk_max_tokens: 512
+  chunk_overlap_tokens: 64
+  top_k_default: 8
+  top_k_max: 50
 
 timeouts:
   extraction_seconds: 1800
+  index_build_seconds: 3600
 
 failure:
   max_auto_attempts: 3

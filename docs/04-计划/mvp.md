@@ -94,9 +94,18 @@ models:
   embed:
     provider: vllm
     base_url: "${EMBED_BASE_URL}"
+    api_key_env: null
     name: Qwen3-Embedding-0.6B
-    version: "..."
+    version: "0.6B"
     dim: 1024
+    batch_size: 16
+    timeout_seconds: 60
+
+search:
+  chunk_max_tokens: 512
+  chunk_overlap_tokens: 64
+  top_k_default: 8
+  top_k_max: 50
 
 extraction:
   provider: mineru

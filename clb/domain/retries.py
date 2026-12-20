@@ -10,6 +10,7 @@ import threading
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from clb.adapters.embeddings import Embedder
 from clb.adapters.extractors.base import Extractor
 from clb.adapters.llm import LLMClient
 from clb.config import Settings
@@ -17,6 +18,7 @@ from clb.core.clock import now_utc
 from clb.db.models import Anchor, Card, Failure, Paper
 from clb.domain import cards as cards_domain
 from clb.domain import checks as checks_domain
+from clb.domain import indexing as indexing_domain
 from clb.domain import intake as intake_domain
 
 SessionFactory = sessionmaker[Session]
@@ -51,6 +53,7 @@ def execute_retry(
     failure_id: str,
     extractor: Extractor,
     llm: LLMClient,
+    embedder: Embedder | None = None,
 ) -> None:
     """后台执行一次人工重试；结束后清理 in-flight 标记并收尾失败记录。"""
     try:
@@ -86,6 +89,8 @@ def execute_retry(
                 cards_domain.advance_paper(session_factory, settings, paper_id, llm)
         elif module == "intake":
             intake_domain.run_intake_processing(session_factory, settings, ref_id, extractor, llm)
+        elif module == "index_builds" and embedder is not None:
+            indexing_domain.retry_failed_index_build(session_factory, settings, ref_id, embedder)
 
         with session_factory() as session:
             row = session.get(Failure, failure_id)

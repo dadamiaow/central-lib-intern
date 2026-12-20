@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class IntakeFileResponse(BaseModel):
@@ -114,4 +114,42 @@ class FailureResponse(BaseModel):
 
 class FailureListResponse(BaseModel):
     items: list[FailureResponse]
+    next_cursor: str | None = None
+
+
+class IndexBuildCreateRequest(BaseModel):
+    """API-603 请求体；MVP 只实现 scope=full。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    scope: Literal["full", "incremental", "paper"] = Field(default="full")
+    paper_id: str | None = None
+
+
+class IndexBuildCreateResponse(BaseModel):
+    index_build_id: str
+
+
+class IndexBuildResponse(BaseModel):
+    """IndexBuild 对象：同表字段 + 由 ok 推导的 state。"""
+
+    id: str
+    target: str
+    is_current: bool
+    scope: str
+    collection: str
+    embed_model: str
+    embed_version: str
+    embedding_dim: int
+    config_hash: str
+    started_at: str
+    finished_at: str | None
+    docs: int | None
+    ok: bool | None
+    note: str | None
+    state: str
+
+
+class IndexBuildListResponse(BaseModel):
+    items: list[IndexBuildResponse]
     next_cursor: str | None = None

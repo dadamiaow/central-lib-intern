@@ -14,12 +14,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from clb.adapters.embeddings import Embedder, create_embedder
 from clb.adapters.extractors.base import Extractor
 from clb.adapters.extractors.mineru import MineruExtractor
 from clb.adapters.llm import LLMClient, create_llm_client
 from clb.api.routers.cards import router as cards_router
 from clb.api.routers.checks import router as checks_router
 from clb.api.routers.health import router as health_router
+from clb.api.routers.index_builds import router as index_builds_router
 from clb.api.routers.intake import router as intake_router
 from clb.api.routers.ops import router as ops_router
 from clb.config import Settings, ensure_storage_dirs, load_env_file, load_settings
@@ -27,6 +29,8 @@ from clb.core.errors import AppError
 from clb.db.engine import create_db_engine
 from clb.db.revision import ensure_db_at_head
 from clb.db.sessions import make_session_factory
+from clb.db.vector import verify_vector_store
+from clb.domain.indexing import recover_interrupted_builds
 
 
 def _error_response(
@@ -100,6 +104,7 @@ def create_app(
     settings: Settings | None = None,
     extractor: Extractor | None = None,
     llm: LLMClient | None = None,
+    embedder: Embedder | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -108,11 +113,15 @@ def create_app(
         ensure_storage_dirs(effective)
         engine = create_db_engine(effective)
         ensure_db_at_head(engine)
+        session_factory = make_session_factory(engine)
+        verify_vector_store(effective)
+        recover_interrupted_builds(session_factory, effective)
         app.state.settings = effective
         app.state.engine = engine
-        app.state.session_factory = make_session_factory(engine)
+        app.state.session_factory = session_factory
         app.state.extractor = extractor or MineruExtractor(effective)
         app.state.llm = llm or create_llm_client(effective.models.card)
+        app.state.embedder = embedder or create_embedder(effective.models.embed)
         try:
             yield
         finally:
@@ -125,6 +134,7 @@ def create_app(
     app.include_router(cards_router)
     app.include_router(checks_router)
     app.include_router(ops_router)
+    app.include_router(index_builds_router)
     return app
 
 

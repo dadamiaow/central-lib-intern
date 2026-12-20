@@ -118,6 +118,12 @@ def test_repo_config_file_is_valid() -> None:
     assert settings.models.card.provider == "openai-compatible"
     assert settings.models.card.api_key_env == "LLM_API_KEY"
     assert settings.models.card.name == "qwen3.8-flash"
+    assert settings.models.embed.provider == "vllm"
+    assert settings.models.embed.name == "Qwen3-Embedding-0.6B"
+    assert settings.models.embed.dim == 1024
+    assert settings.models.embed.batch_size == 16
+    assert settings.search.chunk_max_tokens == 512
+    assert settings.search.chunk_overlap_tokens == 64
 
 
 def test_load_env_file_does_not_override_existing(

@@ -18,6 +18,7 @@ dependencies = [
     "python-ulid>=3.0",
     "httpx>=0.28",
     "python-multipart>=0.0.9",
+    "sqlite-vec>=0.1.9",
 ]
 
 [project.optional-dependencies]
