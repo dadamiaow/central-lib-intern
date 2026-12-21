@@ -139,9 +139,9 @@ def test_upload_generates_card_with_anchors_and_api_303_304(
     assert len(fake_llm.calls) == 1
     system_prompt, user_prompt = fake_llm.calls[0]
     assert "JSON" in system_prompt
-    assert "[p1-b1] TfR1 antibody binding" in user_prompt
-    assert "[p1-b2] Published 2026 in Journal of Tests." in user_prompt
-    assert "[p2-b1] Second page paragraph." in user_prompt
+    assert "[p1-b1] (title) TfR1 antibody binding" in user_prompt
+    assert "[p1-b2] (text) Published 2026 in Journal of Tests." in user_prompt
+    assert "[p2-b1] (text) Second page paragraph." in user_prompt
     assert "transferrin-receptor" in user_prompt
 
     with session_factory() as session:

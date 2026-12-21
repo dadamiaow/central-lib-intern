@@ -16,9 +16,11 @@ from clb.adapters.extractors.mineru import (
     MineruError,
     MineruExtractor,
     MineruParseError,
+    normalize_content_list,
     parse_mineru_zip,
 )
 from clb.config import Settings, TimeoutSettings
+from clb.domain.metadata import extract_minimal_metadata
 
 
 def _make_zip(files: dict[str, str | bytes]) -> bytes:
@@ -59,6 +61,76 @@ def test_parse_mineru_zip_normalizes_text_title_list_and_bbox(sample_zip_bytes: 
     second_page = blocks[3]
     assert second_page["page"] == 2
     assert second_page["bbox"] == [153.0, 198.0, 306.0, 396.0]
+
+
+def _normalize_text_item(text: str, *, text_level: int | None = None) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "type": "text",
+        "text": text,
+        "bbox": [100, 100, 900, 120],
+        "page_idx": 0,
+    }
+    if text_level is not None:
+        item["text_level"] = text_level
+    blocks = normalize_content_list([item], {"0": [612, 792]}, "a_content_list.json")
+    assert len(blocks) == 1
+    return blocks[0]
+
+
+def test_title_heuristic_warns_without_overwriting_parser_type() -> None:
+    clean = _normalize_text_item("PK analysis of the mouse PK data", text_level=1)
+    assert clean["type"] == "title"
+    assert "type_warning" not in clean
+
+    no_text_level = _normalize_text_item("Results")
+    assert no_text_level["type"] == "text"
+    assert "type_warning" not in no_text_level
+
+    boundary = _normalize_text_item("x" * 160, text_level=1)
+    assert boundary["type"] == "title"
+    assert "type_warning" not in boundary
+
+    suspicious_texts = [
+        "Short body sentence was mislabeled by the parser.",
+        "Is this a body question?",
+        "中文正文句子。",
+        "这是问号结尾的正文？",
+        'A quoted sentence."',
+        "A parenthetical statement.)",
+        "A sentence with markup.<sup>12</sup>",
+        "省略号结尾……",
+        "x" * 161,
+    ]
+    for text in suspicious_texts:
+        block = _normalize_text_item(text, text_level=1)
+        assert block["type"] == "title"
+        assert block.get("type_warning") == "title_looks_like_body", text
+
+
+def test_title_warning_does_not_break_metadata_title_extraction() -> None:
+    content_list = [
+        {
+            "type": "text",
+            "text_level": 1,
+            "text": "A long genuine title ending with a period.",
+            "bbox": [100, 100, 900, 120],
+            "page_idx": 0,
+        }
+    ]
+    layout = json.dumps({"pdf_info": [{"page_idx": 0, "page_size": [612, 792]}]})
+    result = parse_mineru_zip(
+        _make_zip(
+            {
+                "full.md": "# Abstract\n",
+                "a_content_list.json": json.dumps(content_list),
+                "layout.json": layout,
+            }
+        )
+    )
+    assert result.layout["blocks"][0]["type"] == "title"
+    assert result.layout["blocks"][0]["type_warning"] == "title_looks_like_body"
+    minimal = extract_minimal_metadata(result)
+    assert minimal.metadata_json["title"] == "A long genuine title ending with a period."
 
 
 def test_parse_mineru_zip_rejects_missing_or_invalid_parts() -> None:

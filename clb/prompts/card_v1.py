@@ -30,9 +30,15 @@ def _format_blocks(layout: dict[str, Any]) -> str:
             continue
         block_id = block.get("block_id")
         text = block.get("text")
+        block_type = block.get("type")
+        block_warning = block.get("type_warning")
         if isinstance(block_id, str) and block_id and isinstance(text, str) and text.strip():
-            # 保持 [block_id] 文本 的格式，模型只能引用这里出现的 block_id。
-            lines.append(f"[{block_id}] {text}")
+            # 附带解析器块类型作为提示；模型必须按 quote 实际所在块引用，不能把类型当硬约束。
+            type_label = block_type.strip() if isinstance(block_type, str) else ""
+            if isinstance(block_warning, str) and block_warning.strip():
+                type_label = f"{type_label}，类型可疑" if type_label else "类型可疑"
+            type_tag = f" ({type_label})" if type_label else ""
+            lines.append(f"[{block_id}]{type_tag} {text}")
     return "\n\n".join(lines)
 
 
@@ -70,13 +76,15 @@ def build_card_prompt(
 硬性要求：
 1. 只能引用下方原文块中出现的 source_block_id；找不到依据就不要写该证据。
 2. quote 必须逐字出现在对应原文块中（保留原文的数字、单位、大小写与标点），不得改写、翻译、拼接跨块内容或省略到无法定位。
-3. 数字证据（kind=number）必须给出 value（数值）和 unit（单位，按原文保留、不做换算）；assay、species 有则填，没有则省略或填 null。
-4. 卡片段落按主题或论证组织，可以综合多个原文块；不要为了每个原文块单独拆段。同一段落引用多个原文块时，在 evidence 中给出多条证据，每条各自指定一个 source_block_id 和该块内的逐字 quote，不得把多个原文块的文字拼成一条 evidence。
-5. 每个有具体数字或引用性结论的段落至少提供一条 evidence；纯概括段落可以用空数组 []。标题和 tldr 不输出 evidence。
-6. 四节 background、methods、results、conclusion 必须全部出现且只出现这四节，每节至少包含一个 block。
-7. tags 为 3–5 个自由标签；domain_tags 只能从上方允许的领域标签中选择，内容没有命中时输出 []。
-8. 只输出 JSON 对象本身，不要输出任何额外说明或 Markdown 代码围栏。
+3. source_block_id 必须与 quote 实际所在的块一致。块后面的 (title)/(text)/(list) 只是解析器给出的类型提示，可能有误；标有“类型可疑”的块尤其要以块内文本为准。判断依据是 quote 是否逐字出现在该块文本中。不要仅因为类型标签不同就改选其他块，也不要把一个块的引文挂到另一个块。
+4. 数字证据（kind=number）必须给出 value（数值）和 unit（单位，按原文保留、不做换算）；assay、species 有则填，没有则省略或填 null。
+5. 卡片段落按主题或论证组织，可以综合多个原文块；不要为了每个原文块单独拆段。同一段落引用多个原文块时，在 evidence 中给出多条证据，每条各自指定一个 source_block_id 和该块内的逐字 quote，不得把多个原文块的文字拼成一条 evidence。
+6. 每条 evidence 必须直接支撑所在段落正文中实际写出的陈述；不要给正文没有提到的数字、单位或原文块挂 evidence。kind=number 的 value 和 unit 必须在段落正文中明确写出（例如正文写“25 mmol/L”，evidence 才能填 value=25、unit=mmol/L）。
+7. 每个有具体数字或引用性结论的段落至少提供一条 evidence；纯概括段落可以用空数组 []。标题和 tldr 不输出 evidence。
+8. 四节 background、methods、results、conclusion 必须全部出现且只出现这四节，每节至少包含一个 block。
+9. tags 为 3–5 个自由标签；domain_tags 只能从上方允许的领域标签中选择，内容没有命中时输出 []。
+10. 只输出 JSON 对象本身，不要输出任何额外说明或 Markdown 代码围栏。
 
-以下为论文原文块（格式为 [block_id] 文本）：
+以下为论文原文块（格式为 [block_id] (块类型) 文本；块类型来自解析器，仅供参考，可能不准确）：
 {source_blocks}"""
     return CardPrompt(system=SYSTEM_PROMPT, user=user)

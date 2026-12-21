@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import time
 import zipfile
 from collections.abc import Callable
@@ -119,6 +120,31 @@ def _read_page_sizes(archive: zipfile.ZipFile, layout_name: str) -> dict[str, li
     return page_sizes
 
 
+TITLE_MAX_CHARS = 160
+_TITLE_BAD_ENDINGS = (".", "。", ";", "；", "!", "！", "?", "？", "…")
+_TITLE_TRAILING_CLOSERS = "\"'”’)]}）】」』"
+_SUP_TAG_RE = re.compile(r"<sup\b[^>]*>.*?</sup>", re.IGNORECASE)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _looks_like_heading(text: str) -> bool:
+    """保守判断 MinerU 标记了 text_level 的块是否真的像标题。
+
+    text_level 只是解析器启发式，正文段落也可能被误标；过长或以句末标点
+    结尾的块附加 type_warning 诊断，但保留原始 type，避免影响 metadata
+    的标题提取。原始 content_list 仍保存在结果 zip 中可回溯。
+    """
+    stripped = " ".join(text.split())
+    if not stripped or len(stripped) > TITLE_MAX_CHARS:
+        return False
+    visible = _HTML_TAG_RE.sub("", _SUP_TAG_RE.sub("", stripped)).strip()
+    while visible and visible[-1] in _TITLE_TRAILING_CLOSERS:
+        visible = visible[:-1].rstrip()
+    if not visible:
+        return False
+    return not visible.endswith(_TITLE_BAD_ENDINGS)
+
+
 def normalize_content_list(
     content_list: list[Any],
     page_sizes: dict[str, list[float]],
@@ -126,9 +152,10 @@ def normalize_content_list(
 ) -> list[dict[str, Any]]:
     """把 MinerU content_list 归一化为 layout.json 块列表。
 
-    MVP 只保留 text（带 text_level 的算 title）与 list；跳过页眉页脚、
-    页码、脚注、图片、图表与参考文献列表。bbox 从 0–1000 归一化坐标
-    按页尺寸换算成 PDF 点。
+    MVP 只保留 text/title 与 list；text 带 text_level 时保留 title 类型，
+    但若文本过长或以句末标点结尾，附加 ``type_warning`` 作为解析器误标
+    诊断（不直接失败，不改变类型）。跳过页眉页脚、页码、脚注、图片、图表
+    与参考文献列表。bbox 从 0–1000 归一化坐标按页尺寸换算成 PDF 点。
     """
     blocks: list[dict[str, Any]] = []
     counters: dict[int, int] = {}
@@ -180,18 +207,19 @@ def normalize_content_list(
             round(bbox[2] * width / 1000.0, 2),
             round(bbox[3] * height / 1000.0, 2),
         ]
-        blocks.append(
-            {
-                "block_id": f"p{page}-b{counters[page]}",
-                "page": page,
-                "type": block_type,
-                "text": text,
-                "bbox": bbox_pdf,
-                "caption": None,
-                "asset_ref": None,
-                "source_ref": f"{content_list_name}#{index}",
-            }
-        )
+        block: dict[str, Any] = {
+            "block_id": f"p{page}-b{counters[page]}",
+            "page": page,
+            "type": block_type,
+            "text": text,
+            "bbox": bbox_pdf,
+            "caption": None,
+            "asset_ref": None,
+            "source_ref": f"{content_list_name}#{index}",
+        }
+        if block_type == "title" and not _looks_like_heading(text):
+            block["type_warning"] = "title_looks_like_body"
+        blocks.append(block)
     return blocks
 
 

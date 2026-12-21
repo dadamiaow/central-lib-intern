@@ -1,0 +1,134 @@
+{
+  "description": "离线 prompt / 锚点回归用例。布局块 p13-b7、p13-b8、p2-b5、p12-b3、p12-b11 及卡片段落/证据取自阶段 5 真实论文 05-2026-noguchi-tfr-mog-brain-retention 的真实提取和运行结果；misclassified_body_text 不是 MinerU 实际误标，而是取真实 p13-b8 正文并人为添加 text_level=1 模拟误标。",
+  "layout_blocks": [
+    {
+      "block_id": "p13-b7",
+      "page": 13,
+      "type": "title",
+      "text": "PK analysis of the mouse PK data",
+      "bbox": [
+        67.83,
+        628.85,
+        227.88,
+        640.74
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "d992452c-a85c-4a56-9898-59ea574baa04_content_list.json#132"
+    },
+    {
+      "block_id": "p13-b8",
+      "page": 13,
+      "type": "text",
+      "text": "Since the long-term PK study employed destructive sampling (one animal per time point), average concentrations were calculated from six individual animals at each time point to generate the concentration-time profiles. The concentration-time profiles of the antibodies in plasma and brain were analyzed by non-compartment model using Phoenix WinNonlin (ver. 8.3, Certara, United States) to reveal the AUC, clearance, the volume of distribution $\\mathrm { ( V _ { d } ) }$ , and half-life. The brain/plasma ratio was calculated by dividing the antibody concentrations in brain by those in plasma. The percent of injected dose per gram of brain tissue (%ID/g) was calculated by dividing the concentrations in brain by dose amount.",
+      "bbox": [
+        66.64,
+        647.88,
+        525.98,
+        739.87
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "d992452c-a85c-4a56-9898-59ea574baa04_content_list.json#133"
+    },
+    {
+      "block_id": "p2-b5",
+      "page": 2,
+      "type": "text",
+      "text": "To demonstrate the effect of binding to TfR and MOG on the plasma and brain pharmacokinetics (PK), a bivalent anti-keyhole limpet hemocyanin antibody (Bi KLH, negative control IgG), a bivalent anti-MOG antibody (Bi MOG), an anti-KLH antibody fused with an anti-TfR Fab at the C-terminus (Bi KLH/TfR), and an anti-MOG antibody fused with an anti-TfR Fab at the C-terminus (Bi MOG/TfR) were administered intravenously to mice and their concentrations in plasma and brain were measured. The binding affinity for each target, measured by surface plasmon resonance (SPR), is shown in Table 1, and the corresponding sensorgrams are provided in Supplementary Figure S1. The plasma PK profiles of the antibodies are shown in Figure 2a. Similar PK profiles in plasma were observed for both Bi KLH and Bi MOG antibodies. In contrast, Bi KLH/TfR and Bi MOG/TfR antibodies showed lower concentrations starting from day 1 and were eliminated much faster than Bi KLH and Bi MOG antibodies. As shown in Table 2, the clearance and the volume of distribution $\\mathrm { ( V _ { d } ) }$ of Bi KLH/TfR and Bi MOG/TfR antibodies were more than 10-fold higher than those of Bi KLH and Bi MOG antibodies. These results suggest that antibodies with the anti-TfR domain decreased from plasma rapidly due to uptake and degradation via systemically expressed TfR.",
+      "bbox": [
+        67.83,
+        712.91,
+        524.79,
+        739.87
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "d992452c-a85c-4a56-9898-59ea574baa04_content_list.json#23"
+    },
+    {
+      "block_id": "p12-b3",
+      "page": 12,
+      "type": "text",
+      "text": "Bispecific antibodies with anti-TfR were made using controlled Fab-Arm Exchange,<sup>30</sup> where parental homodimers were produced, mixed in equal molar ratios, reconstituted with 25 mmol/L 2-MEA, and dialyzed to remove 2-MEA. Bispecific antibodies targeting IGF-1 R were prepared as VHH/Fab bispecifics via knobs-into-holes engineering, introducing holes mutation into CH3 regions of the anti-IGF-1 R or irrelevant VHH-Fc antibody, and knobs mutation into anti-KLH or anti-MOG antibody; three respective plasmids were used.",
+      "bbox": [
+        67.83,
+        186.35,
+        525.98,
+        263.28
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "d992452c-a85c-4a56-9898-59ea574baa04_content_list.json#113"
+    },
+    {
+      "block_id": "p12-b11",
+      "page": 12,
+      "type": "text",
+      "text": "The antibodies were administered in mice intravenously at a dose of 2 mg/kg. Blood was collected at each time point, and plasma was obtained by centrifugation (12000 rpm, 4°C, 5 min). After blood sampling, phosphate-buffered saline (PBS) was perfused from the heart by inserting a catheter to remove blood, and then brain was collected. 50 mg of the minced whole brain was dissolved by PBS containing NP-40 alternative detergent (Millipore, 492,018-50MLCN) and Complete Mini Protease Inhibitor Cocktail (Roche, 11,836,153,001) with 5 mm stainless beads and was homogenized with a TissueLyser (Qiagen, Germany). After rotation at 4°C for 60 min, samples were centrifuged (15000 rpm, 4°C, 20 min) and the supernatant was collected. To correct obtained antibody concentrations based on the recovery of antibodyspiked control samples, antibody-spiked brain samples were processed in parallel using the same procedure.",
+      "bbox": [
+        67.83,
+        699.43,
+        524.79,
+        739.87
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "d992452c-a85c-4a56-9898-59ea574baa04_content_list.json#121"
+    }
+  ],
+  "cases": {
+    "title_body_confusion": {
+      "wrong_source_block_id": "p13-b7",
+      "correct_source_block_id": "p13-b8",
+      "quote": "The brain/plasma ratio was calculated by dividing the antibody concentrations in brain by those in plasma."
+    },
+    "misclassified_body_text": {
+      "content_list_item": {
+        "type": "text",
+        "text_level": 1,
+        "text": "Since the long-term PK study employed destructive sampling (one animal per time point), average concentrations were calculated from six individual animals at each time point to generate the concentration-time profiles. The concentration-time profiles of the antibodies in plasma and brain were analyzed by non-compartment model using Phoenix WinNonlin (ver. 8.3, Certara, United States) to reveal the AUC, clearance, the volume of distribution $\\mathrm { ( V _ { d } ) }$ , and half-life. The brain/plasma ratio was calculated by dividing the antibody concentrations in brain by those in plasma. The percent of injected dose per gram of brain tissue (%ID/g) was calculated by dividing the concentrations in brain by dose amount.",
+        "bbox": [
+          112,
+          817,
+          884,
+          933
+        ],
+        "page_idx": 12
+      },
+      "page_size": [
+        612,
+        792
+      ],
+      "expected_type": "title",
+      "expected_warning": "title_looks_like_body"
+    },
+    "multi_anchor_paragraph": {
+      "card_text": "本研究以负控、MOG/TfR 及相应双抗为对象；小鼠尾静脉给药 2 mg/kg；结合亲和力以 SPR 评估，抗体浓度以 ECL-IA 检测。",
+      "evidence": [
+        {
+          "kind": "text",
+          "quote": "a bivalent anti-keyhole limpet hemocyanin antibody (Bi KLH, negative control IgG), a bivalent anti-MOG antibody (Bi MOG), an anti-KLH antibody fused with an anti-TfR Fab at the C-terminus (Bi KLH/TfR), and an anti-MOG antibody fused with an anti-TfR Fab at the C-terminus (Bi MOG/TfR) were administered intravenously to mice and their concentrations in plasma and brain were measured.",
+          "source_block_id": "p2-b5"
+        },
+        {
+          "kind": "number",
+          "quote": "The antibodies were administered in mice intravenously at a dose of 2 mg/kg.",
+          "source_block_id": "p12-b11",
+          "value": 2,
+          "unit": "mg/kg"
+        }
+      ]
+    },
+    "unmentioned_number_evidence": {
+      "card_text": "本研究以负控、MOG/TfR 及相应双抗为对象；小鼠尾静脉给药 2 mg/kg；结合亲和力以 SPR 评估，抗体浓度以 ECL-IA 检测。",
+      "evidence": {
+        "kind": "number",
+        "quote": "reconstituted with 25 mmol/L 2-MEA",
+        "source_block_id": "p12-b3",
+        "value": 25,
+        "unit": "mmol/L"
+      }
+    }
+  }
+}

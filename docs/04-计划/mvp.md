@@ -121,16 +121,17 @@ extraction:
 
 `work/raw` 的 6 篇样本都是 TfR1/抗体相关（18–31 页，图表和补充材料很多），提前定好这些做法：
 
-- **`layout.json` 存带类型的块**：每块至少含 `page`、`block_id`、`type`（text/title/table/image/equation/caption）、`text`、`bbox`、`caption`、`asset_ref`、`source_ref`；同时保留 MinerU 原始 `*_content_list.json`/middle JSON，不要只留归一化版本。
+- **`layout.json` 存带类型的块**：每块至少含 `page`、`block_id`、`type`（text/title/table/image/equation/caption）、`text`、`bbox`、`caption`、`asset_ref`、`source_ref`；同时保留 MinerU 原始 `*_content_list.json`/middle JSON，不要只留归一化版本。块类型保留 MinerU 原始判断（`text_level` 记为 `title`，供 metadata 标题提取等使用），但只当作提示，不能当作硬约束：若 `title` 块过长（>160 字符）或以句末标点（`.。;；!！?？…`，忽略末尾闭合引号/括号和 MinerU 行内标签）结尾，附加 `type_warning='title_looks_like_body'` 作为诊断，不直接失败也不改 `type`；卡片 prompt 显示“类型可疑”，以 quote 实际所在块为准。
 - **按块引用**：卡片生成把带 `block_id` 的块交给模型，`evidence` 返回 `source_block_id + quote`；服务端在该块内核对引文，定位不到即失败。比“只给 quote 再全文搜索”更能扛连字符、上下标和同义词。卡片段落按主题或论证组织，可以综合多个原文块；同一段落引用多个原文块时给多条 evidence、每条各自生成锚点，不按原文块把段落拆碎。
 - **图表资产先存后用**：MinerU 返回的图片、表格内容/图片、图注全部落到 `extracted_root/<slug>/<extraction_id>/` 并登记 `extractions.assets`（`kind=figure|table`、`page`、`caption`、`file_id`）。MVP 不展示、不建图表锚点，但不要丢；`anchors.kind` 以后扩 `table`/`figure`，指向 `asset_id + page + bbox`，`quote` 用图注/表头。
 - **术语表**：新增 `glossary.yaml`（`canonical`、`display`、`aliases`、`kind`），先放 TfR1/TFRC/CD71、KD、EC50、SPR、BLI、FcRn、BBB、ADC/AOC 等；用于卡片 prompt 统一译名、tags 别名归并、查询扩展。`clb-config.yaml` 的 `domains` 扩到抗体设计相关词（antibody-design、blood-brain-barrier-delivery、transferrin-receptor、ferroptosis 等）。原文 `quote` 不改写。
 - **抗体证据约定**：数字证据带 `value`、`unit`、`quote`，尽量带 `assay`（SPR/BLI/ELISA）和 `species`（human/mouse/cyno）；保留原文数值与单位，不做换算；校验规则写明数值/单位/构念/物种不一致即 `fail`；`uncertain` 保持三态、按 FR-401 只校验锚点对应陈述；结果节应覆盖主要图表的定量结论，而不只是摘要。
 - **分块与检索**：卡片保留原始英文术语/缩写并带中文说明；按段落/章节切块并记 `section`；查询前做别名扩展；hybrid 关键词/标签检索、图注分块后置。
-- **小评测集**：从 6 篇中选 2–3 篇（机制类、抗体 PK/递送类、AOC 类各一），人工标注每篇 3–5 个关键数字/结论及页码/图号，后续每次改 prompt/切块都用它回归：锚点定位率、校验正确率、引用命中率。
+- **小评测集**：从 6 篇中选 2–3 篇（机制类、抗体 PK/递送类、AOC 类各一），人工标注每篇 3–5 个关键数字/结论及页码/图号，后续每次改 prompt/切块都用它回归：锚点定位率、校验正确率、引用命中率。阶段 5 真实数据暴露的问题已固化为四类离线回归用例（`tests/fixtures/prompt_regression.json` + `tests/test_prompt_regressions.py`）：标题/正文混淆、真实正文加 `text_level=1` 模拟误标、段落多锚点、正文未写数字证据；其中误标用例明确是构造输入，其余布局块、卡片段落和证据取自真实提取/运行结果。
+- **改 prompt 后的固定回归清单**：1）运行 `tests/test_prompts.py` 和 `tests/test_prompt_regressions.py`；2）不要覆盖 `data/`，在临时配置/数据库中用两篇已入库论文的布局重跑 card/check 样本；3）人工抽查标题/正文块引用、同段多锚点的校验范围、数字证据是否在卡片正文与原文中都出现；4）确认 anchors 全部 verified 且没有未解释的 `uncertain`/`fail`，并记录抽查结果。
 - **数据与配额**：`work/` 原始 PDF 不进 Git（已加入 `.gitignore`）；MinerU 结果 zip、JSON、图片落盘复用；6 篇约 130 页，避免重复提交同一篇。
 - **样本实测（2026-12-18，`03-2026-malecova-aoc1020-fshd.pdf`，17 页，`pipeline` + `is_ocr=true`）**：约 20 秒完成；zip 含 `full.md`、`*_content_list.json`（210 块：text 142、chart 26、image 3、header 18、page_number 16、list 3 等）、MinerU 原始 `layout.json`、`images/`。MinerU 原始 `layout.json` 的 `bbox` 是 PDF 点（page_size 612×792），`content_list` 的 `bbox` 是 0–1000 归一化（每轴独立）；MVP 输出的 `layout.json` 用页尺寸把 bbox 换算成 PDF 点。chart/image 的 caption 字段可能是空列表，需要按同页邻近 text 块回填。预签名上传 URL 的 PUT 必须显式带空 `Content-Type`，否则返回 403 `SignatureDoesNotMatch`。样例产物在 `work/mineru-sample/`（不入库）。
-- **MVP 实现子集**：`layout.json` 块的字段保留完整契约（`type`/`caption`/`asset_ref` 等），实现时先只产出和使用 `type in {text, title, list}` 的块（跳过 header/footer/page_number/page_footnote、chart、image 和参考文献）；原始 zip/JSON 与 images 放在 extraction 目录的 `mineru/` 子目录备查，MVP 暂不登记 `assets`、不做图表锚点、不做图注配对。术语表先放 10 个核心词或直接写进 prompt，不作为阶段 1 的阻塞项；评测集在链路跑通后再补。
+- **MVP 实现子集**：`layout.json` 块的字段保留完整契约（`type`/`caption`/`asset_ref` 等），实现时先只产出和使用 `type in {text, title, list}` 的块（跳过 header/footer/page_number/page_footnote、chart、image 和参考文献）；原始 zip/JSON 与 images 放在 extraction 目录的 `mineru/` 子目录备查，MVP 暂不登记 `assets`、不做图表锚点、不做图注配对。术语表先放 10 个核心词或直接写进 prompt，不作为阶段 1 的阻塞项；离线 prompt 回归用例已在阶段 5 补齐，真实模型评测集后续再补。
 
 ## 5. MVP 数据表与实现边界
 
@@ -185,6 +186,8 @@ MVP 实现边界（只限定范围，不改契约）：
 - **阶段 3**：校验 + 失败记录 + 人工重试；`fail` 的卡片不可索引。
 - **阶段 4**：切块 + Embedding + sqlite-vec + 检索 + 问答；带引用、无命中不编造。
 - **阶段 5**：用 2 篇不同论文走完整链路，整理最小展示（如需要）并冻结 MVP。
+
+进展（2026-12-21）：阶段 0–4b 已完成并合并到 `main`；阶段 5 的两篇真实论文（`03-2026-malecova-aoc1020-fshd.pdf`、`05-2026-noguchi-tfr-mog-brain-retention.pdf`）已完成上传、提取、卡片、校验、全量索引、检索和带引用问答验收；README 已更新并完成干净环境启动/迁移复核，待最终确认后冻结 MVP。
 
 不设期限，每阶段验收通过再往下；卡住时先记录问题和现状，不绕过去堆代码。
 

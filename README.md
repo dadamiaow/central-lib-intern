@@ -42,19 +42,44 @@ mkdocs build --strict
 
 文档源在 `docs/`，`mkdocs.yml` 是站点配置，`site/` 是生成结果，不手工编辑。
 
-## 后端开发（阶段 0）
+## 后端快速开始（MVP）
 
-需要 Python 3.12+ 和 uv：
+需要 Python 3.12+ 和 uv。MVP 已跑通：上传 PDF → MinerU 提取 → 卡片与锚点 → 自动校验 → 向量索引 → 检索与带引用问答。
+
+### 1. 安装与配置
 
 ```powershell
 uv sync --dev
+Copy-Item .env.example .env
+# 编辑 .env，填入 MINERU_API_KEY、LLM_API_KEY 等密钥（不要提交 .env）
+```
+
+配置默认读取仓库根目录的 `clb-config.yaml`（可用环境变量 `CLB_CONFIG` 指定其他路径）；密钥只从环境变量或 `.env` 读取。关键外部服务：
+
+- **MinerU**：`extraction` 段，密钥环境变量 `MINERU_API_KEY`；
+- **LLM**：`models.card` 段，密钥环境变量 `LLM_API_KEY`；
+- **Embedding**：`models.embed` 段，默认 `http://127.0.0.1:8001/v1`，调用 OpenAI 兼容的 `/v1/embeddings`。启动一个 Qwen3-Embedding-0.6B 服务并把 `EMBED_BASE_URL` 指向它即可；集群部署与 Slurm 作业规则见 `docs/05-运维参考/cluster-agent-guide.md`（不要把推理服务直接跑在登录节点）。
+
+### 2. 迁移与启动
+
+```powershell
 uv run alembic upgrade head
 uv run uvicorn clb.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-服务启动时会检查数据库迁移版本是否为最新；未迁移会拒绝启动并提示执行 `alembic upgrade head`。配置默认读取仓库根目录的 `clb-config.yaml`（可用环境变量 `CLB_CONFIG` 指定其他路径）；密钥只放 `.env`，参考 `.env.example`。
+服务启动时会检查数据库迁移版本是否为最新；未迁移会拒绝启动并提示执行 `alembic upgrade head`。启动后打开 `http://127.0.0.1:8000/docs` 联调。
 
-常用检查：
+### 3. 最小调用流程
+
+1. `POST /api/v1/intake/file`：上传 PDF（multipart `file` 和必填 `actor`，`role` 可选）；返回 `202` 和 `intake_id`。
+2. 轮询 `GET /api/v1/intakes/{intake_id}`，直到 `decision` 非空：`create_paper` 或 `duplicate` 可拿 `paper_id` 继续（duplicate 表示复用已有论文）；`incomplete_metadata` 或 `failed` 停止并查看 `GET /api/v1/failures`。返回 `decision=create_paper` 时提取已经完成，后台继续持久化提取结果、卡片生成和自动校验。
+3. `GET /api/v1/papers/{paper_id}/cards`：确认卡片 `status=ok` 且 `indexable=true`；必要时查看 `GET /api/v1/failures` 并调用 `POST /api/v1/failures/{failure_id}/retry`。
+4. 确认 Embedding 服务可用后调用 `POST /api/v1/index-builds`，请求体 `{"scope": "full"}`；轮询 `GET /api/v1/index-builds/{index_build_id}` 直到 `state` 为 `succeeded` 或 `failed`（失败时查看 `failures`），成功后再用 `GET /api/v1/index-builds/current` 确认当前构建。
+5. `POST /api/v1/search` 做向量检索；`POST /api/v1/qa` 做带引用问答；`GET /api/v1/chat-logs` 查看问答记录和会话历史。
+
+MVP 只开放 `scope=full` 的全量索引构建；增量构建和索引回退在后续批次实现。
+
+### 4. 常用检查
 
 ```powershell
 uv run pytest -q
