@@ -183,6 +183,9 @@ class FakeLLM:
         check_response: dict[str, object] | None = None,
         check_responses: list[dict[str, object] | Exception] | None = None,
         check_error: Exception | None = None,
+        qa_response: dict[str, object] | None = None,
+        qa_responses: list[dict[str, object] | Exception] | None = None,
+        qa_error: Exception | None = None,
     ) -> None:
         self.response = response if response is not None else make_card_output()
         self.error = error
@@ -193,8 +196,14 @@ class FakeLLM:
         )
         self.check_responses = check_responses
         self.check_error = check_error
+        self.qa_response: dict[str, object] = (
+            qa_response if qa_response is not None else {"answer": "测试回答", "citations": []}
+        )
+        self.qa_responses = qa_responses
+        self.qa_error = qa_error
         self.calls: list[tuple[str, str]] = []
         self.check_calls: list[tuple[str, str]] = []
+        self.qa_calls: list[tuple[str, str]] = []
 
     def generate_card(self, *, system: str, user: str) -> dict[str, object]:
         self.calls.append((system, user))
@@ -214,3 +223,14 @@ class FakeLLM:
         if self.check_error is not None:
             raise self.check_error
         return self.check_response
+
+    def answer_question(self, *, system: str, user: str) -> dict[str, object]:
+        self.qa_calls.append((system, user))
+        if self.qa_responses is not None:
+            item = self.qa_responses[min(len(self.qa_calls) - 1, len(self.qa_responses) - 1)]
+            if isinstance(item, Exception):
+                raise item
+            return item
+        if self.qa_error is not None:
+            raise self.qa_error
+        return self.qa_response

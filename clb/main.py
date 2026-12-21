@@ -24,6 +24,7 @@ from clb.api.routers.health import router as health_router
 from clb.api.routers.index_builds import router as index_builds_router
 from clb.api.routers.intake import router as intake_router
 from clb.api.routers.ops import router as ops_router
+from clb.api.routers.search import router as search_router
 from clb.config import Settings, ensure_storage_dirs, load_env_file, load_settings
 from clb.core.errors import AppError
 from clb.db.engine import create_db_engine
@@ -135,6 +136,7 @@ def create_app(
     app.include_router(checks_router)
     app.include_router(ops_router)
     app.include_router(index_builds_router)
+    app.include_router(search_router)
     return app
 
 

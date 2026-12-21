@@ -431,47 +431,122 @@ def compute_review_status(session: Session, card_id: str) -> str:
     return "approved"
 
 
+def _version_rank(item: Paper) -> tuple[int, int]:
+    """版本优先级：正式论文优先于预印本，其次看年份。"""
+    return (1 if item.kind == "paper" else 0, item.year)
+
+
+def _current_version_paper_ids(session: Session, papers: dict[str, Paper]) -> set[str]:
+    """批量判断版本族当前版本，避免逐卡查询造成 N+1。"""
+    if not papers:
+        return set()
+    roots = {paper.parent_id or paper.paper_id for paper in papers.values()}
+    families: dict[str, list[Paper]] = {}
+    rows = session.scalars(
+        select(Paper).where(or_(Paper.paper_id.in_(roots), Paper.parent_id.in_(roots)))
+    ).all()
+    for item in rows:
+        if item.paper_id in roots:
+            families.setdefault(item.paper_id, []).append(item)
+        if item.parent_id is not None and item.parent_id in roots:
+            families.setdefault(item.parent_id, []).append(item)
+
+    current: set[str] = set()
+    for paper in papers.values():
+        root = paper.parent_id or paper.paper_id
+        family = families.get(root, [])
+        if len(family) <= 1:
+            current.add(paper.paper_id)
+            continue
+        best = max(_version_rank(item) for item in family)
+        if (
+            _version_rank(paper) == best
+            and sum(1 for item in family if _version_rank(item) == best) == 1
+        ):
+            current.add(paper.paper_id)
+    return current
+
+
 def _is_current_version(session: Session, paper: Paper) -> bool:
     """按版本规则推导是否同族当前版本：kind=paper 优先，其次 year；唯一最新才算。"""
-    root_id = paper.parent_id or paper.paper_id
-    family = session.scalars(
-        select(Paper).where(or_(Paper.paper_id == root_id, Paper.parent_id == root_id))
-    ).all()
-    if len(family) <= 1:
-        return True
+    return paper.paper_id in _current_version_paper_ids(session, {paper.paper_id: paper})
 
-    def rank(item: Paper) -> tuple[int, int]:
-        return (1 if item.kind == "paper" else 0, item.year)
 
-    best = max(rank(item) for item in family)
-    return rank(paper) == best and sum(1 for item in family if rank(item) == best) == 1
+def compute_indexable_many(session: Session, cards: list[Card]) -> set[str]:
+    """批量版本的可索引谓词判断；返回满足 PRD 3.5 六条谓词的 card_id 集合。"""
+    if not cards:
+        return set()
+    cards_by_id = {card.card_id: card for card in cards}
+    candidate_cards = [card for card in cards_by_id.values() if card.status == "ok"]
+    if not candidate_cards:
+        return set()
+
+    candidate_ids = [card.card_id for card in candidate_cards]
+    bad_anchor_ids = set(
+        session.scalars(
+            select(Anchor.card_id).where(
+                Anchor.card_id.in_(candidate_ids),
+                Anchor.state != "verified",
+            )
+        ).all()
+    )
+    open_review_ids = set(
+        session.scalars(
+            select(Review.card_id).where(
+                Review.card_id.in_(candidate_ids),
+                Review.status.in_(("pending", "in_review")),
+            )
+        ).all()
+    )
+
+    paper_ids = {card.paper_id for card in candidate_cards}
+    papers = {
+        paper.paper_id: paper
+        for paper in session.scalars(select(Paper).where(Paper.paper_id.in_(paper_ids))).all()
+    }
+    extraction_ids = {card.source_extraction_id for card in candidate_cards}
+    extractions = {
+        extraction.id: extraction
+        for extraction in session.scalars(
+            select(Extraction).where(Extraction.id.in_(extraction_ids))
+        ).all()
+    }
+    text_file_ids = {
+        extraction.text_file_id
+        for extraction in extractions.values()
+        if extraction.text_file_id is not None
+    }
+    files = (
+        {
+            text_file.file_id: text_file
+            for text_file in session.scalars(
+                select(File).where(File.file_id.in_(text_file_ids))
+            ).all()
+        }
+        if text_file_ids
+        else {}
+    )
+    current_paper_ids = _current_version_paper_ids(session, papers)
+
+    eligible: set[str] = set()
+    for card in candidate_cards:
+        if card.card_id in bad_anchor_ids or card.card_id in open_review_ids:
+            continue
+        paper = papers.get(card.paper_id)
+        if paper is None or paper.retracted_at is not None:
+            continue
+        if card.paper_id not in current_paper_ids:
+            continue
+        extraction = extractions.get(card.source_extraction_id)
+        if extraction is None or extraction.text_file_id is None:
+            continue
+        text_file = files.get(extraction.text_file_id)
+        if text_file is None or text_file.sha256 is None or card.source_hash != text_file.sha256:
+            continue
+        eligible.add(card.card_id)
+    return eligible
 
 
 def compute_indexable(session: Session, card: Card) -> bool:
     """按 PRD 3.5 的六条谓词计算卡片当前是否可进入索引。"""
-    if card.status != "ok":
-        return False
-    has_bad_anchor = session.scalar(
-        select(Anchor.anchor_id)
-        .where(Anchor.card_id == card.card_id, Anchor.state != "verified")
-        .limit(1)
-    )
-    if has_bad_anchor is not None:
-        return False
-    has_open_review = session.scalar(
-        select(Review.review_id)
-        .where(Review.card_id == card.card_id, Review.status.in_(("pending", "in_review")))
-        .limit(1)
-    )
-    if has_open_review is not None:
-        return False
-    paper = session.get(Paper, card.paper_id)
-    if paper is None or paper.retracted_at is not None:
-        return False
-    extraction = session.get(Extraction, card.source_extraction_id)
-    if extraction is None or extraction.text_file_id is None:
-        return False
-    text_file = session.get(File, extraction.text_file_id)
-    if text_file is None or text_file.sha256 is None or card.source_hash != text_file.sha256:
-        return False
-    return _is_current_version(session, paper)
+    return card.card_id in compute_indexable_many(session, [card])

@@ -174,10 +174,12 @@ def create_embedder(
 
 
 def deterministic_vector(text: str, dim: int = 1024) -> list[float]:
-    """测试用确定性向量：同一文本始终返回同一组浮点数。"""
+    """测试用确定性单位向量：同一文本始终返回同一组经过 L2 归一化的浮点数。"""
     seed = int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big")
     rng = random.Random(seed)
-    return [rng.uniform(-1.0, 1.0) for _ in range(dim)]
+    values = [rng.uniform(-1.0, 1.0) for _ in range(dim)]
+    norm = math.sqrt(sum(value * value for value in values))
+    return [value / norm for value in values]
 
 
 class FakeEmbedder:

@@ -153,3 +153,100 @@ class IndexBuildResponse(BaseModel):
 class IndexBuildListResponse(BaseModel):
     items: list[IndexBuildResponse]
     next_cursor: str | None = None
+
+
+class SearchFiltersRequest(BaseModel):
+    """检索过滤条件；同字段内 OR，不同字段之间 AND。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    stage: str | None = None
+
+
+class SearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str
+    filters: SearchFiltersRequest = Field(default_factory=SearchFiltersRequest)
+    top_k: int | None = None
+
+
+class SearchHitResponse(BaseModel):
+    chunk_id: str
+    card_id: str
+    paper_id: str
+    lang: str
+    block_id: str
+    score: float
+    text: str
+    review_status: str
+    anchors: list[AnchorResponse]
+
+
+class SearchResponse(BaseModel):
+    index_build_id: str
+    hits: list[SearchHitResponse]
+
+
+class QaRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str
+    session_id: str | None = None
+    filters: SearchFiltersRequest = Field(default_factory=SearchFiltersRequest)
+    top_k: int | None = None
+
+
+class QaCitationResponse(BaseModel):
+    chunk_id: str
+    card_id: str
+    paper_id: str
+    block_id: str
+    anchor_ids: list[str]
+
+
+class RetrievalFiltersSnapshot(BaseModel):
+    project_id: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    stage: str | None = None
+
+
+class RetrievalHitSnapshot(BaseModel):
+    chunk_id: str
+    card_id: str
+    score: float
+
+
+class RetrievalSnapshot(BaseModel):
+    filters: RetrievalFiltersSnapshot
+    hits: list[RetrievalHitSnapshot]
+
+
+class QaResponse(BaseModel):
+    chat_log_id: str
+    session_id: str
+    answer: str
+    citations: list[QaCitationResponse]
+    index_build_id: str
+    model: str | None
+    retrieval: RetrievalSnapshot
+
+
+class ChatLogResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    session_id: str
+    question: str
+    answer: str | None
+    retrieval: dict[str, Any] | None
+    index_build_id: str
+    model: str | None
+    at: str
+
+
+class ChatLogListResponse(BaseModel):
+    items: list[ChatLogResponse]
+    next_cursor: str | None = None

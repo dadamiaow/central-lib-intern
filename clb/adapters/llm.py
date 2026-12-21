@@ -32,6 +32,8 @@ class LLMClient(Protocol):
 
     def check_anchor(self, *, system: str, user: str) -> dict[str, Any]: ...
 
+    def answer_question(self, *, system: str, user: str) -> dict[str, Any]: ...
+
 
 def _parse_json_object(text: str) -> dict[str, Any]:
     """解析模型返回的 JSON 对象；容忍被 ```json 代码块包裹的情况。"""
@@ -176,6 +178,9 @@ class AnthropicLLMClient:
     def check_anchor(self, *, system: str, user: str) -> dict[str, Any]:
         return self._complete(system=system, user=user)
 
+    def answer_question(self, *, system: str, user: str) -> dict[str, Any]:
+        return self._complete(system=system, user=user)
+
     def _complete(self, *, system: str, user: str) -> dict[str, Any]:
         key = _api_key(self._settings)
         payload: dict[str, Any] = {
@@ -227,6 +232,9 @@ class OpenAICompatibleLLMClient:
         return self._complete(system=system, user=user)
 
     def check_anchor(self, *, system: str, user: str) -> dict[str, Any]:
+        return self._complete(system=system, user=user)
+
+    def answer_question(self, *, system: str, user: str) -> dict[str, Any]:
         return self._complete(system=system, user=user)
 
     def _complete(self, *, system: str, user: str) -> dict[str, Any]:

@@ -85,6 +85,37 @@ def test_verify_vector_store_creates_database_and_extension(settings: Settings) 
     assert version is not None and str(version[0]).startswith("v")
 
 
+def test_vector_store_knn_orders_and_filters_candidates(tmp_path: Path) -> None:
+    with VectorStore(tmp_path / "vectors.sqlite") as store:
+        store.create_collection("cards_knn", 3)
+        store.insert_vectors(
+            "cards_knn",
+            [
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.5, 0.5, 0.7071],
+                [0.8, 0.6, 0.0],
+            ],
+        )
+
+        neighbors = store.knn("cards_knn", [1.0, 0.0, 0.0], k=3)
+        assert [rowid for rowid, _distance in neighbors] == [1, 4, 3]
+        assert neighbors[0][1] == pytest.approx(0.0, abs=1e-6)
+        assert neighbors[1][1] == pytest.approx(0.6324555, abs=1e-4)
+
+        filtered = store.knn(
+            "cards_knn",
+            [1.0, 0.0, 0.0],
+            k=3,
+            candidate_rowids=[2, 3],
+        )
+        assert {rowid for rowid, _distance in filtered} == {2, 3}
+        assert len(filtered) == 2
+        assert store.knn("cards_knn", [1.0, 0.0, 0.0], k=3, candidate_rowids=[]) == []
+        with pytest.raises(VectorStoreError, match="not found"):
+            store.knn("cards_missing", [1.0, 0.0, 0.0], k=1)
+
+
 def test_vector_store_reports_corrupt_database(tmp_path: Path) -> None:
     path = tmp_path / "vectors.sqlite"
     path.write_bytes(b"not a sqlite database")

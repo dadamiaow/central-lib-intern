@@ -16,8 +16,9 @@ from support import SAMPLE_PDF_BYTES, FakeExtractor, FakeLLM, make_card_output
 from clb.adapters.extractors.base import ExtractResult
 from clb.adapters.llm import LLMError, LLMResponseFormatError
 from clb.config import Settings
+from clb.core.ids import new_id
 from clb.db.models import Anchor, Card, Extraction, Failure, File, Paper
-from clb.domain.cards import advance_paper
+from clb.domain.cards import advance_paper, compute_indexable, compute_indexable_many
 from clb.main import create_app
 
 
@@ -384,6 +385,55 @@ def test_new_ok_card_supersedes_old_ok_card_when_source_hash_changes(
         assert cards[1].status == "ok"
         assert len(session.scalars(select(Anchor)).all()) == 8
         assert cards[1].source_hash != "stale-hash"
+
+
+def test_batched_indexability_selects_current_version_in_family(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    sample_result: ExtractResult,
+    fake_llm: FakeLLM,
+) -> None:
+    _upload(settings, sample_result, fake_llm)
+    with session_factory() as session:
+        root_paper = session.scalars(select(Paper)).one()
+        root_card = session.scalars(select(Card)).one()
+        root_paper.kind = "preprint"
+        root_paper.year = 2026
+
+        version_paper = Paper(
+            paper_id=new_id(),
+            slug=f"{root_paper.slug}-published",
+            title=root_paper.title,
+            title_key=root_paper.title_key,
+            kind="paper",
+            year=2025,
+            stage="carded",
+            parent_id=root_paper.paper_id,
+            added_at="2026-01-01T00:00:00Z",
+            updated_at="2026-01-01T00:00:00Z",
+        )
+        session.add(version_paper)
+        session.flush()
+        version_card = Card(
+            card_id=new_id(),
+            paper_id=version_paper.paper_id,
+            source_extraction_id=root_card.source_extraction_id,
+            lang="zh",
+            version=1,
+            title=root_card.title,
+            tldr=root_card.tldr,
+            body_json=root_card.body_json,
+            source_hash=root_card.source_hash,
+            model=root_card.model,
+            status="ok",
+            created_at="2026-01-01T00:00:00Z",
+        )
+        session.add(version_card)
+        session.commit()
+
+        assert compute_indexable(session, root_card) is False
+        assert compute_indexable(session, version_card) is True
+        assert compute_indexable_many(session, [root_card, version_card]) == {version_card.card_id}
 
 
 def test_multi_evidence_block_gets_multiple_refs_and_anchors(

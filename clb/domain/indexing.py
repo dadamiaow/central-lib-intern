@@ -58,6 +58,7 @@ def compute_config_hash(settings: Settings) -> str:
         "chunking_version": chunking.CHUNKING_VERSION,
         "chunk_max_tokens": settings.search.chunk_max_tokens,
         "chunk_overlap_tokens": settings.search.chunk_overlap_tokens,
+        "embedding_normalization": "l2",
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
@@ -117,8 +118,11 @@ def create_index_build(
 
 
 def _eligible_cards(session: Session) -> list[Card]:
-    cards = session.scalars(select(Card).where(Card.status == "ok").order_by(Card.card_id)).all()
-    return [card for card in cards if cards_domain.compute_indexable(session, card)]
+    cards = list(
+        session.scalars(select(Card).where(Card.status == "ok").order_by(Card.card_id)).all()
+    )
+    eligible_ids = cards_domain.compute_indexable_many(session, cards)
+    return [card for card in cards if card.card_id in eligible_ids]
 
 
 def _prepare_chunks(
@@ -177,7 +181,10 @@ def _embed_chunks(
                 if not math.isfinite(numeric):
                     raise IndexingError("embedding contains a non-finite value")
                 vector.append(numeric)
-            vectors_by_chunk[chunk.chunk_id] = vector
+            norm = math.sqrt(sum(value * value for value in vector))
+            if norm <= 0 or not math.isfinite(norm):
+                raise IndexingError("embedding has zero or invalid norm")
+            vectors_by_chunk[chunk.chunk_id] = [value / norm for value in vector]
     return vectors_by_chunk
 
 
@@ -193,9 +200,7 @@ def _filter_still_eligible(
         card.card_id: card
         for card in session.scalars(select(Card).where(Card.card_id.in_(card_ids))).all()
     }
-    eligible_ids = {
-        card_id for card_id, card in cards.items() if cards_domain.compute_indexable(session, card)
-    }
+    eligible_ids = cards_domain.compute_indexable_many(session, list(cards.values()))
     return [chunk for chunk in chunks if chunk.card_id in eligible_ids]
 
 

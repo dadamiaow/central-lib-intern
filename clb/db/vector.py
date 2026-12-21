@@ -181,3 +181,63 @@ class VectorStore:
         except sqlite3.Error as exc:
             raise VectorStoreError(f"failed to insert vectors into {name}: {exc}") from exc
         return rowids
+
+    def knn(
+        self,
+        collection: str,
+        query_vector: Sequence[float],
+        *,
+        k: int,
+        candidate_rowids: Sequence[int] | None = None,
+    ) -> list[tuple[int, float]]:
+        """在当前构建的集合中做 KNN，返回 ``(rowid, L2 distance)`` 按距离升序。
+
+        ``candidate_rowids`` 非空时只在这些 rowid 内近邻（先过滤再排序）；
+        传入空集合时直接返回空列表，不访问向量表。
+        """
+        name = validate_collection_name(collection)
+        if k <= 0:
+            return []
+        if candidate_rowids is not None and len(candidate_rowids) == 0:
+            return []
+        if not self.collection_exists(name):
+            raise VectorStoreError(f"vector collection not found: {name}")
+        try:
+            query_blob = sqlite_vec.serialize_float32([float(value) for value in query_vector])
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise VectorStoreError(f"invalid query vector: {exc}") from exc
+
+        connection = self.connection
+        try:
+            if candidate_rowids is None:
+                rows = connection.execute(
+                    f'SELECT rowid, distance FROM "{name}" '
+                    "WHERE embedding MATCH ? AND k = ? ORDER BY distance",
+                    (query_blob, k),
+                ).fetchall()
+            else:
+                connection.execute(
+                    "CREATE TEMP TABLE IF NOT EXISTS clb_candidate_rowids "
+                    "(rowid INTEGER PRIMARY KEY)"
+                )
+                connection.execute("DELETE FROM temp.clb_candidate_rowids")
+                connection.executemany(
+                    "INSERT OR IGNORE INTO temp.clb_candidate_rowids(rowid) VALUES (?)",
+                    [(int(rowid),) for rowid in candidate_rowids],
+                )
+                rows = connection.execute(
+                    f'SELECT rowid, distance FROM "{name}" '
+                    "WHERE embedding MATCH ? AND k = ? "
+                    "AND rowid IN (SELECT rowid FROM temp.clb_candidate_rowids) "
+                    "ORDER BY distance",
+                    (query_blob, k),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise VectorStoreError(f"vector query failed on {name}: {exc}") from exc
+        finally:
+            if candidate_rowids is not None:
+                try:
+                    connection.execute("DROP TABLE IF EXISTS temp.clb_candidate_rowids")
+                except sqlite3.Error:
+                    pass
+        return [(int(row[0]), float(row[1])) for row in rows]

@@ -254,6 +254,78 @@ def test_openai_compatible_format_errors(monkeypatch: pytest.MonkeyPatch) -> Non
         run({"choices": [{"message": {"role": "assistant", "content": "not json"}}]})
 
 
+def test_answer_question_uses_chat_protocol_and_returns_json_object(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TEST_LLM_KEY", "test-key")
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": '{"answer": "TfR1 是转铁蛋白受体。", "citations": ["c1"]}',
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = OpenAICompatibleLLMClient(
+        _settings(provider="openai-compatible", base_url="https://llm.test/v1"),
+        transport=httpx.MockTransport(handler),
+    )
+    result = client.answer_question(system="qa system", user="qa user")
+
+    assert result == {"answer": "TfR1 是转铁蛋白受体。", "citations": ["c1"]}
+    request = captured[0]
+    assert str(request.url) == "https://llm.test/v1/chat/completions"
+    payload = json.loads(request.content)
+    assert payload["messages"] == [
+        {"role": "system", "content": "qa system"},
+        {"role": "user", "content": "qa user"},
+    ]
+
+
+def test_answer_question_anthropic_uses_messages_protocol_and_returns_json_object(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TEST_LLM_KEY", "test-key")
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "content": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(
+                            {"answer": "TfR1 是转铁蛋白受体。", "citations": ["c1"]},
+                            ensure_ascii=False,
+                        ),
+                    }
+                ]
+            },
+        )
+
+    client = AnthropicLLMClient(_settings(), transport=httpx.MockTransport(handler))
+    result = client.answer_question(system="qa system", user="qa user")
+
+    assert result == {"answer": "TfR1 是转铁蛋白受体。", "citations": ["c1"]}
+    request = captured[0]
+    assert str(request.url) == "https://llm.test/apps/anthropic/v1/messages"
+    payload = json.loads(request.content)
+    assert payload["system"] == "qa system"
+    assert payload["messages"] == [{"role": "user", "content": "qa user"}]
+
+
 def test_create_llm_client_dispatches_by_provider() -> None:
     assert isinstance(
         create_llm_client(_settings(provider="openai-compatible")),
