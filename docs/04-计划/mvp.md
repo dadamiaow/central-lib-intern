@@ -187,7 +187,17 @@ MVP 实现边界（只限定范围，不改契约）：
 - **阶段 4**：切块 + Embedding + sqlite-vec + 检索 + 问答；带引用、无命中不编造。
 - **阶段 5**：用 2 篇不同论文走完整链路，整理最小展示（如需要）并冻结 MVP。
 
-进展（2026-12-21）：阶段 0–4b 已完成并合并到 `main`；阶段 5 的两篇真实论文（`03-2026-malecova-aoc1020-fshd.pdf`、`05-2026-noguchi-tfr-mog-brain-retention.pdf`）已完成上传、提取、卡片、校验、全量索引、检索和带引用问答验收；README 已更新并完成干净环境启动/迁移复核，待最终确认后冻结 MVP。
+进展（2026-12-21）：阶段 0–5 全部完成，MVP 已冻结。两篇真实论文（`03-2026-malecova-aoc1020-fshd.pdf`、`05-2026-noguchi-tfr-mog-brain-retention.pdf`）已完成上传、提取、卡片、校验、全量索引、检索和带引用问答验收；图表资产登记与既有两篇的离线回填已完成；README 已更新并通过干净环境启动/迁移复核。后续从扩样验证和人工复核闭环开始。
+
+### 阶段 5 验收记录（2026-12-21）
+
+验收对象：`03-2026-malecova-aoc1020-fshd.pdf`、`05-2026-noguchi-tfr-mog-brain-retention.pdf`。
+
+- **提取**：两篇均 `status=ok`、`engine=mineru`、`engine_version=pipeline`、17 页；`main.md`、`layout.json`、`mineru/` 原始 zip/JSON/images 已落盘。图表资产已登记并回填：论文 1 为 29 张 figure，论文 2 为 16 张 figure + 2 张 table，共 47 条，与 `files` 行及磁盘文件一一对应。
+- **卡片与锚点**：论文 1 当前卡片 v2 `ok`（v1 因引文不在对应块失败），39 个锚点全部 `verified`；论文 2 当前卡片 v3 `ok`（v1 锚点定位失败，v2 部分 `uncertain` 后 `superseded`），36 个锚点全部 `verified`。失败/被替代卡片保留作历史记录。
+- **索引与检索问答**：当前构建 `01MAB7VDQ2Y7VFAQK2KXQ1E90G`，`scope=full`，`Qwen3-Embedding-0.6B`（1024 维），19 docs（两篇分别为 9、10 块）；已验证单篇/跨篇检索、过滤、带引用问答、无命中固定回复与 `chat_log`（4 条，其中 1 条无命中）。
+- **工程回归**：`pytest` 159 passed，`ruff check`、`ruff format --check`、`mypy clb` 通过；真实数据 prompt 回归 fixture 与图表资产解析/入库测试已纳入；按 README 完成干净环境安装、迁移与启动复核。
+- **冻结时的已知遗留（不阻塞 MVP）**：人工复核闭环（`reviews` / API-403–406）、增量/单篇索引构建与回退（API-605）、`layout.json` 图表块与 bbox、图注配对、图表锚点/VLM、CI/验收 helper，以及新论文扩样与真实模型评测集。
 
 不设期限，每阶段验收通过再往下；卡住时先记录问题和现状，不绕过去堆代码。
 
