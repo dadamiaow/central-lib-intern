@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from clb.prompts.card_v1 import build_card_prompt
 from clb.prompts.check_v1 import build_check_prompt
 from clb.prompts.qa_v1 import build_qa_prompt
@@ -28,9 +30,26 @@ def test_card_prompt_allows_multi_source_paragraphs() -> None:
     assert "不要为了每个原文块单独拆段" in prompt.user
     assert "在 evidence 中给出多条证据" in prompt.user
     assert "不得把多个原文块的文字拼成一条 evidence" in prompt.user
-    assert "每条 evidence 必须直接支撑所在段落正文中实际写出的陈述" in prompt.user
+    assert "原文块中的 LaTeX、上下标标签（如 <sup>...</sup>）和连字符也按块内文本原样复制" in (
+        prompt.user
+    )
+    assert "一句一事实、一句一证" in prompt.user
+    assert "拆成多句，每句分别配对应的 evidence" in prompt.user
+    assert "不要用一条混合多个事实的句子挂上只覆盖局部的多条证据" in prompt.user
+    assert "每条 evidence 必须对应所在段落正文中实际写出的一句话或明确子句" in prompt.user
+    assert "正文没有提到的原文块、结论、数值或限定不要挂 evidence" in prompt.user
+    assert "输出前逐条自检 evidence 与正文是否一一对应" in prompt.user
+    assert "保留原文的条件、比较方向、比值分子/分母、相关性的两个对象与正负方向" in prompt.user
+    assert "原文说“X/Y 比值与 Z 呈正相关”，不能写成“X 与 Z 比呈正相关”" in prompt.user
     assert "kind=number 的 value 和 unit 必须在段落正文中明确写出" in prompt.user
+    assert "需要多条证据支撑时，按第 6 条拆成多句，不要给同一句挂多条 evidence" in prompt.user
     assert "标题和 tldr 不输出 evidence" in prompt.user
+    assert "目标语言：zh（card_v1 当前只支持中文 zh）" in prompt.user
+
+
+def test_card_prompt_rejects_unsupported_language() -> None:
+    with pytest.raises(ValueError, match="card_v1 currently supports only zh cards"):
+        build_card_prompt({"blocks": []}, [], lang="en")
 
 
 def test_check_prompt_is_anchor_scoped_and_includes_quote() -> None:
