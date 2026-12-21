@@ -77,6 +77,118 @@ def _normalize_text_item(text: str, *, text_level: int | None = None) -> dict[st
     return blocks[0]
 
 
+def test_parse_mineru_zip_extracts_figure_and_table_assets_in_reading_order() -> None:
+    content_list = [
+        {
+            "type": "text",
+            "text": "TfR1 antibody binding",
+            "bbox": [100, 100, 900, 120],
+            "page_idx": 0,
+        },
+        {
+            "type": "image",
+            "img_path": "images/first.jpg",
+            "image_caption": ["Figure 1.", "Overview"],
+            "bbox": [100, 200, 500, 400],
+            "page_idx": 0,
+        },
+        {
+            "type": "chart",
+            "img_path": "images/second.jpg",
+            "chart_caption": [],
+            "bbox": [100, 450, 500, 650],
+            "page_idx": 0,
+        },
+        {
+            "type": "table",
+            "img_path": "images/third.PNG",
+            "table_caption": ["Table 1.", "Binding data"],
+            "table_body": "<table><tr><td>1</td></tr></table>",
+            "bbox": [100, 100, 900, 400],
+            "page_idx": 1,
+        },
+        {
+            "type": "image",
+            "bbox": [100, 500, 200, 600],
+            "page_idx": 1,
+        },
+    ]
+    layout = json.dumps(
+        {
+            "pdf_info": [
+                {"page_idx": 0, "page_size": [612, 792]},
+                {"page_idx": 1, "page_size": [612, 792]},
+            ]
+        }
+    )
+    result = parse_mineru_zip(
+        _make_zip(
+            {
+                "full.md": "# TfR1 antibody binding\n",
+                "a_content_list.json": json.dumps(content_list),
+                "layout.json": layout,
+                "images/first.jpg": b"first-image",
+                "images/second.jpg": b"second-image",
+                "images/third.PNG": b"third-image",
+                "images/unused.jpg": b"unused-image",
+            }
+        )
+    )
+
+    assert [
+        (asset.kind, asset.page, asset.caption, asset.suffix, asset.data) for asset in result.assets
+    ] == [
+        ("figure", 1, "Figure 1. Overview", ".jpg", b"first-image"),
+        ("figure", 1, "", ".jpg", b"second-image"),
+        ("table", 2, "Table 1. Binding data", ".png", b"third-image"),
+    ]
+
+
+def test_parse_mineru_zip_rejects_unsafe_or_missing_asset_image() -> None:
+    layout = json.dumps({"pdf_info": [{"page_idx": 0, "page_size": [612, 792]}]})
+    text_item = {
+        "type": "text",
+        "text": "Title",
+        "bbox": [100, 100, 900, 120],
+        "page_idx": 0,
+    }
+
+    unsafe_item = {
+        "type": "image",
+        "img_path": "../escape.jpg",
+        "bbox": [100, 200, 500, 400],
+        "page_idx": 0,
+    }
+    with pytest.raises(MineruParseError, match="unsafe img_path"):
+        parse_mineru_zip(
+            _make_zip(
+                {
+                    "full.md": "# T\n",
+                    "a_content_list.json": json.dumps([text_item, unsafe_item]),
+                    "layout.json": layout,
+                }
+            )
+        )
+
+    missing_item = {
+        "type": "table",
+        "img_path": "images/missing.jpg",
+        "table_caption": ["Table 1."],
+        "bbox": [100, 200, 500, 400],
+        "page_idx": 0,
+    }
+    with pytest.raises(MineruParseError, match="asset image missing from zip"):
+        parse_mineru_zip(
+            _make_zip(
+                {
+                    "full.md": "# T\n",
+                    "a_content_list.json": json.dumps([text_item, missing_item]),
+                    "layout.json": layout,
+                }
+            )
+        )
+
+
 def test_title_heuristic_warns_without_overwriting_parser_type() -> None:
     clean = _normalize_text_item("PK analysis of the mouse PK data", text_level=1)
     assert clean["type"] == "title"

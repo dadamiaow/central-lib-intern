@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 from support import SAMPLE_PDF_BYTES, FakeExtractor, FakeLLM
 
-from clb.adapters.extractors.base import ExtractResult
+from clb.adapters.extractors.base import ExtractedAsset, ExtractResult
 from clb.config import Settings, UploadSettings
 from clb.db.models import Extraction, Failure, File, Intake, Paper
 from clb.domain.intake import advance_intake, create_file_intake
@@ -165,6 +166,7 @@ def test_upload_pdf_runs_full_flow_and_api104_returns_intake(
         assert extraction.source_file_id == by_role["pdf"].file_id
         assert extraction.text_file_id == by_role["text"].file_id
         assert extraction.layout_file_id == by_role["layout"].file_id
+        assert extraction.assets == []
         assert by_role["text"].extraction_id == extraction.id
         assert by_role["layout"].extraction_id == extraction.id
 
@@ -189,6 +191,91 @@ def test_upload_pdf_runs_full_flow_and_api104_returns_intake(
         assert (raw_backup / "result.zip").read_bytes() == sample_zip_bytes
         assert (raw_backup / "extracted" / "abc_content_list.json").is_file()
         assert (raw_backup / "extracted" / "images" / "example.jpg").is_file()
+
+
+def test_upload_registers_assets_in_files_and_extraction(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    sample_result: ExtractResult,
+    fake_llm: FakeLLM,
+) -> None:
+    assets = (
+        ExtractedAsset(
+            kind="figure",
+            page=1,
+            caption="Figure 1. Overview",
+            suffix=".jpg",
+            data=b"figure-one",
+        ),
+        ExtractedAsset(
+            kind="figure",
+            page=2,
+            caption="",
+            suffix=".png",
+            data=b"figure-two",
+        ),
+        ExtractedAsset(
+            kind="table",
+            page=2,
+            caption="Table 1. Binding",
+            suffix=".jpg",
+            data=b"table-one",
+        ),
+    )
+    extractor = FakeExtractor(replace(sample_result, assets=assets))
+    with TestClient(create_app(settings, extractor=extractor, llm=fake_llm)) as client:
+        response = _post_file(client)
+        assert response.status_code == 202
+        intake_id = response.json()["intake_id"]
+
+    with session_factory() as session:
+        intake = session.get(Intake, intake_id)
+        assert intake is not None and intake.paper_id is not None
+        paper_id = intake.paper_id
+        extraction = session.scalars(select(Extraction)).one()
+        assert extraction.status == "ok"
+        assert extraction.assets is not None
+        for entry in extraction.assets:
+            assert set(entry) == {"file_id", "kind", "page", "caption"}
+        assert [
+            (entry["kind"], entry["page"], entry["caption"]) for entry in extraction.assets
+        ] == [
+            ("figure", 1, "Figure 1. Overview"),
+            ("figure", 2, ""),
+            ("table", 2, "Table 1. Binding"),
+        ]
+
+        files = session.scalars(select(File).where(File.paper_id == paper_id)).all()
+        assert sorted(row.role for row in files) == [
+            "figure",
+            "figure",
+            "layout",
+            "pdf",
+            "table",
+            "text",
+        ]
+        files_by_id = {row.file_id: row for row in files}
+        asset_files = [files_by_id[entry["file_id"]] for entry in extraction.assets]
+        assert [row.role for row in asset_files] == ["figure", "figure", "table"]
+        assert all(row.extraction_id == extraction.id for row in asset_files)
+        assert {entry["file_id"] for entry in extraction.assets} == {
+            row.file_id for row in files if row.role in ("figure", "table")
+        }
+
+        paper = session.get(Paper, paper_id)
+        assert paper is not None
+        extracted_dir = settings.storage.extracted_root / paper.slug / extraction.id
+        expected = [
+            ("figures", "fig-01.jpg", b"figure-one"),
+            ("figures", "fig-02.png", b"figure-two"),
+            ("tables", "table-01.jpg", b"table-one"),
+        ]
+        for row, (directory, name, data) in zip(asset_files, expected, strict=True):
+            expected_path = (extracted_dir / directory / name).resolve()
+            assert Path(row.path) == expected_path
+            assert expected_path.read_bytes() == data
+            assert row.sha256 == hashlib.sha256(data).hexdigest()
+            assert row.bytes == len(data)
 
 
 def test_duplicate_upload_marks_duplicate_without_new_paper(

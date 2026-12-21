@@ -21,11 +21,12 @@ from typing import Any
 
 import httpx
 
-from clb.adapters.extractors.base import ExtractResult
+from clb.adapters.extractors.base import ExtractedAsset, ExtractResult
 from clb.config import ExtractionSettings, Settings
 
 MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024
 MAX_JSON_BYTES = 512 * 1024 * 1024
+MAX_ASSET_BYTES = 128 * 1024 * 1024
 
 
 class MineruError(RuntimeError):
@@ -125,6 +126,13 @@ _TITLE_BAD_ENDINGS = (".", "。", ";", "；", "!", "！", "?", "？", "…")
 _TITLE_TRAILING_CLOSERS = "\"'”’)]}）】」』"
 _SUP_TAG_RE = re.compile(r"<sup\b[^>]*>.*?</sup>", re.IGNORECASE)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
+_ASSET_KINDS = {"image": "figure", "chart": "figure", "table": "table"}
+_ASSET_CAPTION_FIELDS = {
+    "image": "image_caption",
+    "chart": "chart_caption",
+    "table": "table_caption",
+}
+_SAFE_SUFFIX_RE = re.compile(r"\.[a-z0-9]+")
 
 
 def _looks_like_heading(text: str) -> bool:
@@ -223,6 +231,76 @@ def normalize_content_list(
     return blocks
 
 
+def _normalize_caption(value: Any) -> str:
+    """合并 MinerU 图注/表注：字符串原样清理，列表按项拼接，缺失为空字符串。"""
+    if isinstance(value, str):
+        return " ".join(value.split())
+    if isinstance(value, list):
+        parts: list[str] = []
+        for item in value:
+            if isinstance(item, str):
+                text = " ".join(item.split())
+                if text:
+                    parts.append(text)
+        return " ".join(parts)
+    return ""
+
+
+def _asset_suffix(name: str) -> str:
+    """从原始图片路径取安全的小写扩展名；异常扩展名退回 .bin。"""
+    suffix = PurePosixPath(name).suffix.lower()
+    if _SAFE_SUFFIX_RE.fullmatch(suffix):
+        return suffix
+    return ".bin"
+
+
+def _extract_assets(
+    archive: zipfile.ZipFile,
+    content_list: list[Any],
+    page_sizes: dict[str, list[float]],
+) -> tuple[ExtractedAsset, ...]:
+    """从 content_list 的 image/chart/table 项提取图表资产（保持阅读顺序）。
+
+    image/chart 归为 figure，table 归为 table；缺 img_path 的条目跳过，
+    img_path 不安全或 zip 中缺图片时按解析失败处理，避免登记悬空记录。
+    """
+    assets: list[ExtractedAsset] = []
+    for index, item in enumerate(content_list):
+        if not isinstance(item, dict):
+            continue
+        raw_type = item.get("type")
+        if not isinstance(raw_type, str) or raw_type not in _ASSET_KINDS:
+            continue
+        img_path = item.get("img_path")
+        if not isinstance(img_path, str) or not img_path.strip():
+            continue
+        name = img_path.strip().replace("\\", "/")
+        parts = PurePosixPath(name).parts
+        if not parts or name.startswith("/") or ".." in parts or ":" in name:
+            raise MineruParseError(f"content_list item {index} has unsafe img_path")
+        page_idx = item.get("page_idx")
+        if not isinstance(page_idx, int) or page_idx < 0:
+            raise MineruParseError(f"content_list item {index} has invalid page_idx")
+        if str(page_idx) not in page_sizes:
+            raise MineruParseError(f"content_list item {index} page has no page_size")
+        try:
+            data = _read_entry(archive, name, max_bytes=MAX_ASSET_BYTES)
+        except KeyError as exc:
+            raise MineruParseError(
+                f"content_list item {index} asset image missing from zip: {name}"
+            ) from exc
+        assets.append(
+            ExtractedAsset(
+                kind=_ASSET_KINDS[raw_type],
+                page=page_idx + 1,
+                caption=_normalize_caption(item.get(_ASSET_CAPTION_FIELDS[raw_type])),
+                suffix=_asset_suffix(name),
+                data=data,
+            )
+        )
+    return tuple(assets)
+
+
 def _collect_metadata_text(content_list: list[Any]) -> str:
     """收集 content_list 的全部文本（含页眉页脚），仅供最小元数据提取参考。"""
     pieces: list[str] = []
@@ -271,6 +349,7 @@ def parse_mineru_zip(zip_bytes: bytes) -> ExtractResult:
         blocks = normalize_content_list(content_list, page_sizes, content_list_name)
         if not blocks:
             raise MineruParseError("content_list.json has no usable text blocks")
+        assets = _extract_assets(archive, content_list, page_sizes)
 
     layout: dict[str, Any] = {
         "source": "mineru",
@@ -285,6 +364,7 @@ def parse_mineru_zip(zip_bytes: bytes) -> ExtractResult:
         raw_zip=zip_bytes,
         engine="mineru",
         metadata_text=_collect_metadata_text(content_list),
+        assets=assets,
     )
 
 

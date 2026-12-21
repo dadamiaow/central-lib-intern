@@ -19,7 +19,7 @@
 **做（主链）**
 
 - 上传 PDF（`API-103`，写 `intake`）、按 `sha256` 判重、建 `papers`
-- MinerU API 提取正文、页码坐标与图片（`main.md`、`layout.json`）
+- MinerU API 提取正文、页码坐标与图片（`main.md`、`layout.json`，图表图片登记到 `files` 与 `extractions.assets`）
 - LLM 生成中文卡片（固定四节 + evidence 引文）
 - 用 evidence 在原文定位，建 `anchors`
 - LLM 逐锚点校验（`pass` / `fail`）
@@ -38,27 +38,27 @@
 
 ## 3. 技术选型
 
-| 项 | 选择 | 说明 |
-|---|---|---|
-| 语言/框架 | Python 3.12、FastAPI、Pydantic v2 | 与工程规范一致 |
-| 数据库 | SQLite + SQLAlchemy 2 + Alembic | 单文件，直接看表调试 |
-| PDF 解析 | MinerU 精准解析 API v4（`mineru.net`） | 云端返回 Markdown + 带页码/坐标的 JSON；本地文件走预签名上传 → 轮询 → 下载 zip；Key 只放环境变量 `MINERU_API_KEY` |
-| 向量库 | sqlite-vec（本地 `vector_root/vectors.sqlite`） | 向量不进远程集群 |
-| 调度 | APScheduler + ThreadPoolExecutor | 进程内，扫描表状态推进 |
-| 外部调用 | httpx | 显式超时，失败写 `failures` |
-| 测试 | pytest + fake 适配器 | 默认测试不访问网络 |
-| 流程编排 | **纯 Python 步骤函数 + 业务表状态** | 不用 LangGraph；以后问答需要循环/分支时再局部引入 |
-| 前端 | 暂不做，FastAPI `/docs` 联调 | 需要展示时再选 Streamlit 或单页 HTML |
+| 项        | 选择                                              | 说明                                                                                                                  |
+| --------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 语言/框架 | Python 3.12、FastAPI、Pydantic v2                 | 与工程规范一致                                                                                                        |
+| 数据库    | SQLite + SQLAlchemy 2 + Alembic                   | 单文件，直接看表调试                                                                                                  |
+| PDF 解析  | MinerU 精准解析 API v4（`mineru.net`）          | 云端返回 Markdown + 带页码/坐标的 JSON；本地文件走预签名上传 → 轮询 → 下载 zip；Key 只放环境变量 `MINERU_API_KEY` |
+| 向量库    | sqlite-vec（本地 `vector_root/vectors.sqlite`） | 向量不进远程集群                                                                                                      |
+| 调度      | APScheduler + ThreadPoolExecutor                  | 进程内，扫描表状态推进                                                                                                |
+| 外部调用  | httpx                                             | 显式超时，失败写 `failures`                                                                                         |
+| 测试      | pytest + fake 适配器                              | 默认测试不访问网络                                                                                                    |
+| 流程编排  | **纯 Python 步骤函数 + 业务表状态**         | 不用 LangGraph；以后问答需要循环/分支时再局部引入                                                                     |
+| 前端      | 暂不做，FastAPI `/docs` 联调                    | 需要展示时再选 Streamlit 或单页 HTML                                                                                  |
 
 **流程编排的取舍**：文档已规定 `papers.stage`、`extractions.status`、`cards.status`、`failures` 是状态来源。写一个 `advance_paper(paper_id)` 推进函数，查表决定下一步，每步幂等；重启或重试时从最早未完成步骤继续。这样不用维护两套状态，也方便理解每一步（不用 LangGraph 的原因见此前讨论）。
 
 ## 4. 模型分工
 
-| 步骤 | 模型 | 位置 |
-|---|---|---|
-| 卡片生成 / 自动校验 / 问答 | DeepSeek V4.1 Flash 1214（阿里 Token Plan API） | 外部 HTTPS API |
-| 索引与查询向量化 | Qwen3-Embedding-0.6B（1024 维） | 集群单张 4090（vLLM/TEI；也可先跑 CPU） |
-| PDF 解析（正文/版式/坐标/OCR） | MinerU 精准解析 API（v4，默认 `pipeline`） | `mineru.net` 云端 API（`MINERU_API_KEY`） |
+| 步骤                           | 模型                                            | 位置                                          |
+| ------------------------------ | ----------------------------------------------- | --------------------------------------------- |
+| 卡片生成 / 自动校验 / 问答     | DeepSeek V4.1 Flash 1214（阿里 Token Plan API） | 外部 HTTPS API                                |
+| 索引与查询向量化               | Qwen3-Embedding-0.6B（1024 维）                 | 集群单张 4090（vLLM/TEI；也可先跑 CPU）       |
+| PDF 解析（正文/版式/坐标/OCR） | MinerU 精准解析 API（v4，默认 `pipeline`）    | `mineru.net` 云端 API（`MINERU_API_KEY`） |
 
 - LLM 走 OpenAI 兼容 `/chat/completions` 的适配器 `adapters/llm.py`；MinerU 走 `adapters/extractors/mineru.py`。Key 只放环境变量，`.env` 不入库（已在 `.gitignore`），提供 `.env.example`。
 - MinerU 调用流程（本地文件）：`POST /api/v4/file-urls/batch` 申请上传链接 → `PUT` 原文件 → 轮询 `GET /api/v4/extract-results/batch/{batch_id}` 直到 `done` → 下载 `full_zip_url`。MVP 一次只提交一篇，失败/超时写 `failures`。
@@ -123,7 +123,7 @@ extraction:
 
 - **`layout.json` 存带类型的块**：每块至少含 `page`、`block_id`、`type`（text/title/table/image/equation/caption）、`text`、`bbox`、`caption`、`asset_ref`、`source_ref`；同时保留 MinerU 原始 `*_content_list.json`/middle JSON，不要只留归一化版本。块类型保留 MinerU 原始判断（`text_level` 记为 `title`，供 metadata 标题提取等使用），但只当作提示，不能当作硬约束：若 `title` 块过长（>160 字符）或以句末标点（`.。;；!！?？…`，忽略末尾闭合引号/括号和 MinerU 行内标签）结尾，附加 `type_warning='title_looks_like_body'` 作为诊断，不直接失败也不改 `type`；卡片 prompt 显示“类型可疑”，以 quote 实际所在块为准。
 - **按块引用**：卡片生成把带 `block_id` 的块交给模型，`evidence` 返回 `source_block_id + quote`；服务端在该块内核对引文，定位不到即失败。比“只给 quote 再全文搜索”更能扛连字符、上下标和同义词。卡片段落按主题或论证组织，可以综合多个原文块；同一段落引用多个原文块时给多条 evidence、每条各自生成锚点，不按原文块把段落拆碎。
-- **图表资产先存后用**：MinerU 返回的图片、表格内容/图片、图注全部落到 `extracted_root/<slug>/<extraction_id>/` 并登记 `extractions.assets`（`kind=figure|table`、`page`、`caption`、`file_id`）。MVP 不展示、不建图表锚点，但不要丢；`anchors.kind` 以后扩 `table`/`figure`，指向 `asset_id + page + bbox`，`quote` 用图注/表头。
+- **图表资产先存后用**：MinerU 返回的 `image`/`chart`/`table` 图片按原文阅读顺序落到 `extracted_root/<slug>/<extraction_id>/figures/fig-NN.*`、`tables/table-NN.*`，并在同一次数据库事务中登记 `files`（`role=figure|table`）与 `extractions.assets`（`kind=figure|table`、`page`、`caption`、`file_id`，按阅读顺序）。`caption` 取 MinerU 返回的图注/表注，缺失留空；原始 zip/JSON（含表格 HTML、完整图注）与 images 仍留在 `mineru/` 子目录备查。MVP 不展示、不建图表锚点、不做图注配对；`anchors.kind` 以后扩 `table`/`figure`，指向 `asset_id + page + bbox`，`quote` 用图注/表头。
 - **术语表**：新增 `glossary.yaml`（`canonical`、`display`、`aliases`、`kind`），先放 TfR1/TFRC/CD71、KD、EC50、SPR、BLI、FcRn、BBB、ADC/AOC 等；用于卡片 prompt 统一译名、tags 别名归并、查询扩展。`clb-config.yaml` 的 `domains` 扩到抗体设计相关词（antibody-design、blood-brain-barrier-delivery、transferrin-receptor、ferroptosis 等）。原文 `quote` 不改写。
 - **抗体证据约定**：数字证据带 `value`、`unit`、`quote`，尽量带 `assay`（SPR/BLI/ELISA）和 `species`（human/mouse/cyno）；保留原文数值与单位，不做换算；校验规则写明数值/单位/构念/物种不一致即 `fail`；`uncertain` 保持三态、按 FR-401 只校验锚点对应陈述；结果节应覆盖主要图表的定量结论，而不只是摘要。
 - **分块与检索**：卡片保留原始英文术语/缩写并带中文说明；按段落/章节切块并记 `section`；查询前做别名扩展；hybrid 关键词/标签检索、图注分块后置。
@@ -131,7 +131,7 @@ extraction:
 - **改 prompt 后的固定回归清单**：1）运行 `tests/test_prompts.py` 和 `tests/test_prompt_regressions.py`；2）不要覆盖 `data/`，在临时配置/数据库中用两篇已入库论文的布局重跑 card/check 样本；3）人工抽查标题/正文块引用、同段多锚点的校验范围、数字证据是否在卡片正文与原文中都出现；4）确认 anchors 全部 verified 且没有未解释的 `uncertain`/`fail`，并记录抽查结果。
 - **数据与配额**：`work/` 原始 PDF 不进 Git（已加入 `.gitignore`）；MinerU 结果 zip、JSON、图片落盘复用；6 篇约 130 页，避免重复提交同一篇。
 - **样本实测（2026-12-18，`03-2026-malecova-aoc1020-fshd.pdf`，17 页，`pipeline` + `is_ocr=true`）**：约 20 秒完成；zip 含 `full.md`、`*_content_list.json`（210 块：text 142、chart 26、image 3、header 18、page_number 16、list 3 等）、MinerU 原始 `layout.json`、`images/`。MinerU 原始 `layout.json` 的 `bbox` 是 PDF 点（page_size 612×792），`content_list` 的 `bbox` 是 0–1000 归一化（每轴独立）；MVP 输出的 `layout.json` 用页尺寸把 bbox 换算成 PDF 点。chart/image 的 caption 字段可能是空列表，需要按同页邻近 text 块回填。预签名上传 URL 的 PUT 必须显式带空 `Content-Type`，否则返回 403 `SignatureDoesNotMatch`。样例产物在 `work/mineru-sample/`（不入库）。
-- **MVP 实现子集**：`layout.json` 块的字段保留完整契约（`type`/`caption`/`asset_ref` 等），实现时先只产出和使用 `type in {text, title, list}` 的块（跳过 header/footer/page_number/page_footnote、chart、image 和参考文献）；原始 zip/JSON 与 images 放在 extraction 目录的 `mineru/` 子目录备查，MVP 暂不登记 `assets`、不做图表锚点、不做图注配对。术语表先放 10 个核心词或直接写进 prompt，不作为阶段 1 的阻塞项；离线 prompt 回归用例已在阶段 5 补齐，真实模型评测集后续再补。
+- **MVP 实现子集**：`layout.json` 块的字段保留完整契约（`type`/`caption`/`asset_ref` 等），实现时先只产出和使用 `type in {text, title, list}` 的块（跳过 header/footer/page_number/page_footnote、chart、image、table 和参考文献）；图表图片另外通过 `files` 与 `extractions.assets` 登记（见上条），但 MVP 不做图表锚点、不做图注配对，`layout.json` 暂不产出图表块和 bbox；原始 zip/JSON 与 images 放在 extraction 目录的 `mineru/` 子目录备查。术语表先放 10 个核心词或直接写进 prompt，不作为阶段 1 的阻塞项；离线 prompt 回归用例已在阶段 5 补齐，真实模型评测集后续再补。
 
 ## 5. MVP 数据表与实现边界
 
@@ -148,28 +148,28 @@ MVP 实现边界（只限定范围，不改契约）：
 - **校验**：`checks.verdict` 保留 `pass / fail / uncertain` 三态；`uncertain` 不伪装成 `fail`，锚点保持 `extracted`、卡片不可索引；MVP 不做复核 UI，`reviews` 表已建，人工复核接口（API-403–406）后补。
 - **可索引条件**：按 PRD 3.5 六条实现（卡片 `ok`、无未 verified 锚点、无未结工单、`source_hash` 一致、同族当前版本、未撤稿）；MVP 数据下后几条通常自然成立，但不写成三条简化查询，避免后续加版本/撤稿时到处改。
 - **索引构建**：`index_builds` 每次构建独立 `collection`，写入 `card_vectors`，成功后切 `is_current`；MVP 只开放 `scope=full`（API-603），增量/单篇/回退（API-605）后续补。
-- **提取产物**：`engine='mineru'`；`text_file_id` 指向 `main.md`，`layout_file_id` 指向按数据设计命名的 `layout.json`（由 MinerU `content_list` 归一化，便于以后补图表块）；原始 zip/JSON 与 `images/` 放在 extraction 目录的 `mineru/` 子目录备查。
+- **提取产物**：`engine='mineru'`；`text_file_id` 指向 `main.md`，`layout_file_id` 指向按数据设计命名的 `layout.json`（由 MinerU `content_list` 归一化，便于以后补图表块）；`assets` 登记 `figures/`、`tables/` 下的图表图片（与 `files` 同一次事务写入）；原始 zip/JSON 与 `images/` 放在 extraction 目录的 `mineru/` 子目录备查。
 - **失败与重试**：`failures` 按数据设计写全字段（`attempts`、`next_retry_at`、`resolved_at` 等）；MVP 只实现人工重试（API-903），自动扫描/退避后补，字段和语义不变。
 - **标签**：卡片生成保留接口 4.2 的 `tags`/`domain_tags` 字段；MVP 不用于过滤，但字段不删，后续按 FR-302 直接启用。
 
 ## 6. 主流程：每一步做什么、学什么、怎么验收
 
-| # | 步骤 | 做什么 | 要弄懂的点 | 验收 |
-|---|---|---|---|---|
-| 1 | 上传 | 保存 PDF、算 `sha256`；已存在则返回已有文献，否则建 `paper` | 原子写文件（临时文件 → rename）、幂等 | 同一文件传两次只有一行 paper |
-| 2 | 提取 | 调 MinerU API（申请上传链接 → PUT → 轮询任务 → 下载并解压 zip），保存 `main.md`、`layout.json`（页码 + bbox）和图片，写一条 extraction | 异步任务 API、预签名上传、轮询状态、zip 字段、坐标系 | 成功产出 `main.md` + `layout.json`；MinerU 返回失败/超时写 `failures`，不产生假结果 |
-| 3 | 卡片 | 调 LLM 生成固定结构 JSON：标题、一句话摘要、四节、每段 evidence | 提示词契约、JSON 校验、模型记录 | 输出通过 Pydantic，四节齐全 |
-| 4 | 锚点 | 用 `evidence.quote` 在 `layout.json` 定位页码与 bbox，写 `anchors` | 文本归一化与匹配、“先证据后结论” | 定位不到即本次生成失败，不静默丢 evidence |
-| 5 | 校验 | 逐锚点让 LLM 只核对与锚点对应的卡片陈述与原文片段（段落可综合多个原文块），写 `checks`，更新锚点状态 | 判定范围与失败区分 | `fail` 的卡片不可索引；调用失败写 `failures` |
-| 6 | 索引 | 卡片段落切块 → 写 `card_chunks` → 调 Embedding → 写 sqlite-vec | 向量相似度、维度与归一化 | 不满足可索引条件的卡片不进索引 |
-| 7 | 检索问答 | 问题向量化 → top-k → 二次过滤 → LLM 只基于命中块作答并给引用 → 写 `chat_log` | 检索与生成分工、引用约束 | 无命中固定回复；引用只落在命中块 |
+| # | 步骤     | 做什么                                                                                                                                        | 要弄懂的点                                           | 验收                                                                                      |
+| - | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 1 | 上传     | 保存 PDF、算 `sha256`；已存在则返回已有文献，否则建 `paper`                                                                               | 原子写文件（临时文件 → rename）、幂等               | 同一文件传两次只有一行 paper                                                              |
+| 2 | 提取     | 调 MinerU API（申请上传链接 → PUT → 轮询任务 → 下载并解压 zip），保存 `main.md`、`layout.json`（页码 + bbox）和图片，写一条 extraction | 异步任务 API、预签名上传、轮询状态、zip 字段、坐标系 | 成功产出 `main.md` + `layout.json`；MinerU 返回失败/超时写 `failures`，不产生假结果 |
+| 3 | 卡片     | 调 LLM 生成固定结构 JSON：标题、一句话摘要、四节、每段 evidence                                                                               | 提示词契约、JSON 校验、模型记录                      | 输出通过 Pydantic，四节齐全                                                               |
+| 4 | 锚点     | 用 `evidence.quote` 在 `layout.json` 定位页码与 bbox，写 `anchors`                                                                      | 文本归一化与匹配、“先证据后结论”                   | 定位不到即本次生成失败，不静默丢 evidence                                                 |
+| 5 | 校验     | 逐锚点让 LLM 只核对与锚点对应的卡片陈述与原文片段（段落可综合多个原文块），写 `checks`，更新锚点状态                                        | 判定范围与失败区分                                   | `fail` 的卡片不可索引；调用失败写 `failures`                                          |
+| 6 | 索引     | 卡片段落切块 → 写 `card_chunks` → 调 Embedding → 写 sqlite-vec                                                                           | 向量相似度、维度与归一化                             | 不满足可索引条件的卡片不进索引                                                            |
+| 7 | 检索问答 | 问题向量化 → top-k → 二次过滤 → LLM 只基于命中块作答并给引用 → 写 `chat_log`                                                            | 检索与生成分工、引用约束                             | 无命中固定回复；引用只落在命中块                                                          |
 
 ## 7. 分工（2 人）
 
-| 人 | 负责 | 交付 |
-|---|---|---|
-| A | 基础骨架、数据库、文件存储、上传与提取（MinerU 适配器）、向量索引与检索 | 可运行的 API 与可查的数据表 |
-| B | LLM 适配器、卡片生成、锚点定位、自动校验、问答与 `chat_log` | 可运行的卡片链路 |
+| 人 | 负责                                                                    | 交付                        |
+| -- | ----------------------------------------------------------------------- | --------------------------- |
+| A  | 基础骨架、数据库、文件存储、上传与提取（MinerU 适配器）、向量索引与检索 | 可运行的 API 与可查的数据表 |
+| B  | LLM 适配器、卡片生成、锚点定位、自动校验、问答与 `chat_log`           | 可运行的卡片链路            |
 
 约定：
 
@@ -212,17 +212,17 @@ MVP 实现边界（只限定范围，不改契约）：
 
 以周为单位，不绑死日期；每周留 1–2 天缓冲用来弄懂卡住的地方，不压缩学习时间。若从 12 月下旬开始，第 7–8 周会碰到春节，整体顺延即可。
 
-| 周 | 阶段 | A（工程与数据） | B（模型与质量） | 周验收 |
-|---|---|---|---|---|
-| 1 | 阶段 0：骨架与契约 | 仓库骨架、配置、SQLAlchemy 模型与迁移、`/healthz` | 三份数据契约样例（`layout.json`、卡片 JSON、命中 JSON）与 DTO | 服务能启动；17 张表建好；契约样例过评审 |
-| 2 | 阶段 1：上传与提取 | 上传、判重、文件流接口、MinerU 适配器（上传链接 → PUT → 轮询 → 解包） | `main.md`/`layout.json` 契约、MinerU 样本测试、失败记录 | 同文件传两次只有一行 paper；样本返回并能解析出正确页码/bbox |
-| 3 | 阶段 2a：卡片（fake → 真实 API） | `advance_paper` 推进、卡片查询、failures | LLM 适配器、prompt、卡片 schema、fake LLM | 真实论文产出合法四节卡片；坏 JSON 写失败 |
-| 4 | 阶段 2b：锚点 | 卡片详情/锚点/PDF 文件接口 | evidence 定位算法、`anchors` 写入 | 锚点定位到正确页与 bbox；定位失败即生成失败 |
-| 5 | 阶段 3：校验与重试 | 人工重试接口、可索引条件 | 逐锚点校验 prompt、`checks`、锚点状态 | pass/fail 正确；fail 卡不可索引；调用失败可重试 |
-| 6 | 阶段 4a：索引 | Embedding 服务（4090 或先 CPU）、sqlite-vec、全量构建 | 切块规则、可索引查询、索引测试 | 只有合格卡片进索引；重建结果可重复 |
-| 7 | 阶段 4b：检索与问答 | search/qa API、`chat_log` | 检索过滤、问答 prompt、引用校验 | 带出处回答；无命中固定回复 |
-| 8 | 阶段 5：端到端验收 | README、启动与部署说明、修 bug | 两篇论文回归、整理 backlog | 干净环境按 README 跑通 2 篇论文 |
-| 9–10（可选） | 学习试点 | 选一个环节用 LangGraph 重写（见第 12 节） | 同一个问题换一种实现，对比调试体验 | 能讲清两种方式的差别，不阻塞 MVP |
+| 周            | 阶段                              | A（工程与数据）                                                          | B（模型与质量）                                                 | 周验收                                                      |
+| ------------- | --------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------- |
+| 1             | 阶段 0：骨架与契约                | 仓库骨架、配置、SQLAlchemy 模型与迁移、`/healthz`                      | 三份数据契约样例（`layout.json`、卡片 JSON、命中 JSON）与 DTO | 服务能启动；17 张表建好；契约样例过评审                     |
+| 2             | 阶段 1：上传与提取                | 上传、判重、文件流接口、MinerU 适配器（上传链接 → PUT → 轮询 → 解包） | `main.md`/`layout.json` 契约、MinerU 样本测试、失败记录     | 同文件传两次只有一行 paper；样本返回并能解析出正确页码/bbox |
+| 3             | 阶段 2a：卡片（fake → 真实 API） | `advance_paper` 推进、卡片查询、failures                               | LLM 适配器、prompt、卡片 schema、fake LLM                       | 真实论文产出合法四节卡片；坏 JSON 写失败                    |
+| 4             | 阶段 2b：锚点                     | 卡片详情/锚点/PDF 文件接口                                               | evidence 定位算法、`anchors` 写入                             | 锚点定位到正确页与 bbox；定位失败即生成失败                 |
+| 5             | 阶段 3：校验与重试                | 人工重试接口、可索引条件                                                 | 逐锚点校验 prompt、`checks`、锚点状态                         | pass/fail 正确；fail 卡不可索引；调用失败可重试             |
+| 6             | 阶段 4a：索引                     | Embedding 服务（4090 或先 CPU）、sqlite-vec、全量构建                    | 切块规则、可索引查询、索引测试                                  | 只有合格卡片进索引；重建结果可重复                          |
+| 7             | 阶段 4b：检索与问答               | search/qa API、`chat_log`                                              | 检索过滤、问答 prompt、引用校验                                 | 带出处回答；无命中固定回复                                  |
+| 8             | 阶段 5：端到端验收                | README、启动与部署说明、修 bug                                           | 两篇论文回归、整理 backlog                                      | 干净环境按 README 跑通 2 篇论文                             |
+| 9–10（可选） | 学习试点                          | 选一个环节用 LangGraph 重写（见第 12 节）                                | 同一个问题换一种实现，对比调试体验                              | 能讲清两种方式的差别，不阻塞 MVP                            |
 
 ## 12. 如果以后一定要用 LangGraph
 

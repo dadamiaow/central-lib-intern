@@ -34,6 +34,7 @@ from clb.core.clock import now_utc
 from clb.core.errors import invalid_argument, not_found, unsupported_file_type
 from clb.core.ids import new_id
 from clb.db.models import Extraction, File, Intake, Paper
+from clb.domain import assets as assets_domain
 from clb.domain import cards as cards_domain
 from clb.domain import extractions as extractions_domain
 from clb.domain import failures as failures_domain
@@ -463,7 +464,7 @@ def _persist_extraction(
     pdf_file: _FileInfo,
     result: ExtractResult,
 ) -> None:
-    """落盘 main.md / layout.json / 原始 zip，并在同一短事务登记 files 与 extractions。"""
+    """落盘正文、版式、图表资产与原始 zip，并在同一短事务登记 files 与 extractions。"""
     extraction_id: str | None = None
     extracted_dir: Path | None = None
     try:
@@ -491,6 +492,7 @@ def _persist_extraction(
             raw_dir = extracted_dir / "mineru"
             write_new_file_atomic(raw_dir / "result.zip", result.raw_zip)
             extract_zip_safely(result.raw_zip, raw_dir / "extracted")
+        stored_assets = assets_domain.store_assets(extracted_dir, result.assets)
 
         with session_factory() as session:
             text_file = files_domain.create_file_record(
@@ -511,6 +513,12 @@ def _persist_extraction(
                 size=layout_size,
                 extraction_id=extraction_id,
             )
+            asset_entries = assets_domain.register_assets(
+                session,
+                paper_id=paper.paper_id,
+                extraction_id=extraction_id,
+                assets=stored_assets,
+            )
             # autoflush=False；先落 files 行，extractions 的文件外键才成立。
             session.flush()
             extraction_row = session.get(Extraction, extraction_id)
@@ -518,6 +526,7 @@ def _persist_extraction(
                 raise ValueError("extraction row disappeared")
             extraction_row.text_file_id = text_file.file_id
             extraction_row.layout_file_id = layout_file.file_id
+            extraction_row.assets = asset_entries
             extraction_row.status = "ok"
             paper_row = session.get(Paper, paper.paper_id)
             if paper_row is None:
