@@ -277,6 +277,7 @@ def test_unlocatable_anchor_fails_whole_card_without_ok(
         assert failure.ref_id == card.card_id
         assert "AnchorResolutionError" in failure.error
         assert "quote not found in block p1-b1" in failure.error
+        assert "fabricated quote" in failure.error
 
 
 def test_unknown_block_id_fails_whole_card(

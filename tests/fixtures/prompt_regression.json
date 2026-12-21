@@ -1,5 +1,5 @@
 {
-  "description": "离线 prompt / 锚点回归用例。布局块 p13-b7、p13-b8、p2-b5、p12-b3、p12-b11 及卡片段落/证据取自阶段 5 真实论文 05-2026-noguchi-tfr-mog-brain-retention 的真实提取和运行结果；misclassified_body_text 不是 MinerU 实际误标，而是取真实 p13-b8 正文并人为添加 text_level=1 模拟误标。",
+  "description": "离线 prompt / 锚点回归用例。布局块 p13-b7、p13-b8、p2-b5、p12-b3、p12-b11 及卡片段落/证据取自阶段 5 真实论文 05-2026-noguchi-tfr-mog-brain-retention 的真实提取和运行结果；misclassified_body_text 不是 MinerU 实际误标，而是取真实 p13-b8 正文并人为添加 text_level=1 模拟误标。布局块 p1-b7、p1-b8、p2-b4、p2-b6、p7-b4、p15-b4 及 multi_evidence_same_sentence、condition_comparison、partial_evidence、unmentioned_text_evidence、ratio_wording 的卡片段落、证据与 recorded_checks 取自阶段 6a 真实论文 01-he-tfr1-dimer-ferroptosis 的真实提取和运行结果；p15-b4 原文含窄空格（U+2009），quote 按运行记录保留普通空格，比对时按 normalize_for_match 归一化。",
   "layout_blocks": [
     {
       "block_id": "p13-b7",
@@ -75,6 +75,96 @@
       "caption": null,
       "asset_ref": null,
       "source_ref": "d992452c-a85c-4a56-9898-59ea574baa04_content_list.json#121"
+    },
+    {
+      "block_id": "p1-b7",
+      "page": 1,
+      "type": "text",
+      "text": "Ferroptosis is an iron-dependent type of cell death caused by excessive membrane lipid peroxidation. It remains a challenge to detect ferroptotic cells, especially in in vivo settings, hindering translational studies. Here we discover that a reducing reagent-resistant (3R) dimer of the transferrin receptor 1 (TfR1) is a highly specific indicator for lipid peroxidation. The 3R dimer is elevated in cells when ferroptosis is induced, either by pharmacological agents or by genetic perturbations. Furthermore, the 3R dimer can be used to detect disease-associated ferroptosis in tissue and in extracellular vesicles isolated from mouse or patient plasma. Given the near-ubiquitous expression of TfR1, we posit that the 3R dimer may function as a ferroptosis marker with widespread potential utility for basic and translational studies.",
+      "bbox": [
+        212.41,
+        356.29,
+        559.89,
+        511.92
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "0c851e5b-7865-4212-b88d-055d5693a506_content_list.json#6"
+    },
+    {
+      "block_id": "p1-b8",
+      "page": 1,
+      "type": "text",
+      "text": "Ferroptosis is an iron-dependent, non-apoptotic form of regulated cell death that is characterized by specific cellular changes including the oxidation of polyunsaturated fatty acids and can be enhanced by defective lipid peroxidation defences<sup>1–4</sup>. Established modulators of ferroptosis include proteins that control membrane lipid composition (for example, ACSL4)<sup>5</sup>, regulate the abundance of redox-active iron (for example, ferritin)<sup>6</sup> and detoxify lipid peroxides (for example, GPX4 and FSP1)<sup>7,8</sup>. In cultured cells, ferroptosis can be defined operationally, by measuring cell death with and without pharmacological or genetic inhibition of ferroptosis regulators<sup>9</sup>. However, these types of functional experiments are not always possible, especially in vivo. A molecular marker that can be used for the precise, reliable and straightforward assessment of ferroptosis is urgently needed to effectively study ferroptosis in vitro and in vivo.",
+      "bbox": [
+        35.7,
+        529.3,
+        296.9,
+        617.78
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "0c851e5b-7865-4212-b88d-055d5693a506_content_list.json#7"
+    },
+    {
+      "block_id": "p2-b4",
+      "page": 2,
+      "type": "text",
+      "text": "TfR1 is a type II transmembrane protein that forms homodimers via disulfide linkages<sup>17</sup>. When assessed by western blotting, the majority of TfR1 protein is dimeric under non-reducing conditions and monomeric under reducing conditions. Interestingly, in 786-O or MDA-MB-231 cells treated with the GPX4 inhibitor RSL3, we observed an increase in a high molecular weight band for TfR1 under reducing conditions (Fig. 1a). This band was observed using two distinct TfR1 antibodies (D7G9X and H68.4) and corresponded in size with the dimeric form of TfR1 observed in non-reducing conditions (Fig. 1a). To rule out the possibility that this band was non-specific, we introduced short hairpin RNA (shRNA) targeting TFRC and looked for this high molecular weight band following RSL3 treatment. Indeed, shRNA of TFRC lowered the levels of both the high molecular weight band and monomeric TfR1 (Fig. 1b). Furthermore, in MDA-MB-231 cells engineered to express haemagglutinin (HA)-tagged TfR1, the high molecular weight band can also be detected at increased intensity using an anti-HA antibody after RSL3 treatment (Extended Data Fig. 1a). To confirm that this high molecular weight band is TfR1, we immunoprecipitated the HA-tagged TfR1 in the presence or absence of RSL3 treatment and conducted mass spectrometry. Indeed, this analysis identified TfR1 protein and its abundance was increased upon treatment with RSL3 (Extended Data Fig. 1b). Our mass spectrometry analysis also revealed a marginal increase in HSC70 in the presence of RSL3, but immunoblotting for HSC70 did not yield a discernible band at the molecular weight of dimeric TfR1 (Extended Data Fig. 1c). Surpris ingly, the formation of this RSL3-induced band was only marginally disrupted when we extended heat exposure or increased concentra tion of reducing reagents (thiols including β-mercaptoethanol (β-ME), dithiothreitol (DTT) and tris(2-carboxyethyl)phosphine (TCEP) used in standard western blot) (Extended Data Fig. 1d–i). To ascertain if this high molecular weight band was dimeric TfR1, we generated HA-tagged TfR1 with mutations in four cysteine residues that are in close proximity to the transmembrane domain (Extended Data Fig. 2a) and introduced these mutant versions of TfR1 into 786-O or MDA-MB-231 cells. Much like we observed with endogenous protein, exogenously expressed TfR1 was elevated in its dimeric form under reducing conditions following RSL3 treatment (Extended Data Fig. 2b). However, mutation of cysteines 62 and 67 diminished the dimer formation in response to RSL3 treatment, and mutation of cysteines 89 and 98 or all four cysteines hindered dimer formation in both reducing and non-reducing conditions (Extended Data Fig. 2b). It is also noteworthy that the sodium dodecyl sulfate (SDS) concentration in the sample buffer affects the detection of the TfR1 dimer in the presence of RSL3 (Extended Data Fig. 2c), prob ably because TfR1 is heavily glycosylated<sup>18,19</sup>. We thus chose to utilize sample buffer containing 3% SDS for dimer detection in subsequent experiments. In aggregate, these data demonstrate that RSL3 treatment promotes an accumulation of a TfR1 dimer that is resistant to reducing reagents, and we term it the ‘3R dimer’ hereafter.",
+      "bbox": [
+        35.7,
+        304.94,
+        296.9,
+        746.55
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "0c851e5b-7865-4212-b88d-055d5693a506_content_list.json#21"
+    },
+    {
+      "block_id": "p2-b6",
+      "page": 2,
+      "type": "text",
+      "text": "We next investigated the relationship between the 3R dimer forma tion, lipid peroxidation and ferroptosis more closely. We observed a dose-dependent increase in lipid peroxidation (measured via malondialdehyde (MDA)) that had a strong, positive linear correlation with 3R dimer accumulation (Extended Data Fig. 3h,i). Relatedly, we examined whether the formation of the 3R dimer was blocked by ferroptosis inhibitors. Indeed, blocking ferroptosis using Fer-1, liproxstatin-1 (Lip-1), the iron chelator deferoxamine (DFO) or the antioxidant Trolox all prevented 3R dimer elevation (Fig. 1e–g). We next assessed the temporal sequence of lipid peroxidation, 3R dimer elevation and membrane permeabilization. The 3R dimer was induced as early as 1–2 h after RSL3 treatment when cells accumulate high levels of lipid peroxidation and before rupture of the plasma membrane (Fig. 1h–j and Extended Data Fig. 5a). At the subcellular level, lipid peroxidation during ferroptosis has been recently demonstrated to initiate at lysosomes<sup>26–28</sup>, and in line with these findings, we observed a stark elevation in the 3R dimer in lysosomes at early timepoints after ferroptosis induction (Extended Data Fig. 5b). Relatedly, we noticed that there is baseline 3R dimer signal in many cell lines, suggesting that the 3R dimer may also function as a sensor of endogenous lipid peroxidation. To examine this possibility, we collected a panel of human and mouse cell lines and split them into sensitive and insensitive groups a, Western blot analysis of cells treated with 0.2 μM RSL3 for 4 h under reducing (R) or non-reducing (NR) conditions. b, Western blot analysis of cells expressing empty vector (Plko) or shRNA targeting TFRC (shTFRC) treated with 0.2 μM RSL3 for 4 h. c,d, Lipid peroxidation (c, top), cell death (c, bottom) and western blot analysis (d) in HT-1080 Ctrl, GPX4 KO1 and KO2 cells upon Fer-1 withdrawal for 6 h. e–g, Lipid peroxidation (e, top), cell death (e, bottom), western blot analysis (f) and quantification of TfR1 3R dimer levels (g) in cells treated with 0.2 μM RSL3 together with ferroptosis inhibitors for 4 h. Fer-1 (2.5 μM), Lip-1 (1 μM), DFO (100 μM) and Trolox (100 μM) were used. Quantification of TfR1 3R dimer based on their sensitivity to RSL3 treatment (Extended Data Fig. 5c,d). Interestingly, ferroptosis-sensitive cell lines tend to have higher basal levels of 3R dimer (Extended Data Fig. 5e–h), and treatment of sensitive cell lines with Lip-1, Fer-1 or Trolox all decrease basal 3R dimer levels (Extended Data Fig. 5i,j). Taken together, our data demonstrate that an increase in the 3R dimer can potentially be used as a robust marker for cell death by ferroptosis that is induced by both pharmacological and genetic means.",
+      "bbox": [
+        301.67,
+        508.76,
+        563.47,
+        746.55
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "0c851e5b-7865-4212-b88d-055d5693a506_content_list.json#24"
+    },
+    {
+      "block_id": "p7-b4",
+      "page": 7,
+      "type": "text",
+      "text": "We next extended these studies to the mouse MODS model. To do so, we isolated EVs from the plasma of mice treated with iron sulfate to induce MODS (see schematic in Fig. 4a). Consistent with our in vitro results, ferroptosis induction by iron sulfate $\\left( \\mathrm { F e S O } _ { 4 } { \\cdot } 7 \\mathrm { H } _ { 2 } \\mathbf { O } \\right)$ injection led to a substantial elevation in the abundance of EVs detected in the plasma that was inhibited by Fer-1 or Lip-1 treatment (Fig. 5a). Strikingly, 3R dimer formation was increased in EVs, and this effect was blocked by Fer-1 or Lip-1 cotreatment (Fig. 5b,c). Moreover, when the plasma MDA changes were plotted against the ratio of 3R dimer/TfR1 monomer, we observed a positive linear correlation between these two parameters (Fig. 5d). In addition, 3R dimer was also increased in plasma EVs isolated from liver-specific Gpx4-KO mouse model (Extended Data Fig. 10g,h).",
+      "bbox": [
+        301.67,
+        712.58,
+        562.87,
+        745.76
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "0c851e5b-7865-4212-b88d-055d5693a506_content_list.json#125"
+    },
+    {
+      "block_id": "p15-b4",
+      "page": 15,
+      "type": "text",
+      "text": "Deidentified glioblastoma patient plasma samples (n = 5) were analysed from an ongoing phase 1 clinical trial that treats patients with glioblastoma with iron nanoparticle (ferumoxytol, FMX) plus ascorbate. Informed consent was obtained (NCT04900792), and patients were not compensated for participation. Detailed information regarding the age/race/sex of patients is not available as samples were deidentified before analysis. Information regarding dates of collection and MDA levels are included in Supplementary Table 1. Serum samples of patients with IBD (n = 10) were collected from patients with IBDs including ulcerative colitis and Crohn’s diseases. Informed consent was obtained (IRB ID#201111079, Washington University in St. Louis), and patients were not compensated for participation. Detailed information regarding the age/race/sex of patients, timing of treatment, Mayo Score, partial Mayo Score, Mayo Endoscopy Score, Montreal classification and MDA levels is included in Supplementary Table 2.",
+      "bbox": [
+        35.7,
+        142.99,
+        296.9,
+        316.0
+      ],
+      "caption": null,
+      "asset_ref": null,
+      "source_ref": "0c851e5b-7865-4212-b88d-055d5693a506_content_list.json#243"
     }
   ],
   "cases": {
@@ -129,6 +219,104 @@
         "value": 25,
         "unit": "mmol/L"
       }
+    },
+    "multi_evidence_same_sentence": {
+      "card_text": "铁死亡是由膜脂质过氧化过度积累引起的铁依赖性非凋亡性调节性细胞死亡，但体内检测困难，限制了基础与转化研究。",
+      "evidence": [
+        {
+          "kind": "text",
+          "quote": "Ferroptosis is an iron-dependent type of cell death caused by excessive membrane lipid peroxidation.",
+          "source_block_id": "p1-b7"
+        },
+        {
+          "kind": "text",
+          "quote": "Ferroptosis is an iron-dependent, non-apoptotic form of regulated cell death that is characterized by specific cellular changes including the oxidation of polyunsaturated fatty acids and can be enhanced by defective lipid peroxidation defences",
+          "source_block_id": "p1-b8"
+        }
+      ],
+      "recorded_checks": [
+        {
+          "verdict": "uncertain",
+          "reason": "锚点原文片段仅支持铁死亡是膜脂质过氧化引起的铁依赖性细胞死亡，未明确支持“非凋亡性调节性”的限定。"
+        },
+        {
+          "verdict": "uncertain",
+          "reason": "卡片称铁死亡由膜脂质过氧化过度积累引起，原文仅描述为铁依赖非凋亡调节性死亡并以多不饱和脂肪酸氧化及脂质过氧化防御缺陷增强为特征，未明确该因果和“膜脂质过氧化过度积累”。"
+        }
+      ]
+    },
+    "condition_comparison": {
+      "card_text": "Western blot 在还原/非还原条件下检测 TfR1 二聚体；为稳定检测 3R dimer，后续实验使用含 3% SDS 的样品缓冲液。",
+      "evidence": [
+        {
+          "kind": "text",
+          "quote": "When assessed by western blotting, the majority of TfR1 protein is dimeric under non-reducing conditions and monomeric under reducing conditions.",
+          "source_block_id": "p2-b4"
+        }
+      ],
+      "recorded_checks": [
+        {
+          "verdict": "fail",
+          "reason": "原文明确指出在还原条件下TfR1为单体（monomeric），卡片表述为在还原/非还原条件下检测二聚体，与原文事实矛盾。"
+        }
+      ]
+    },
+    "partial_evidence": {
+      "card_text": "从 Jurkat/THP-1 细胞上清以及小鼠血浆和人患者血浆/血清中通过超离心分离 EVs，用于后续 Western blot 检测 3R dimer。",
+      "evidence": [
+        {
+          "kind": "text",
+          "quote": "Deidentified glioblastoma patient plasma samples (n = 5) were analysed from an ongoing phase 1 clinical trial that treats patients with glioblastoma with iron nanoparticle (ferumoxytol, FMX) plus ascorbate.",
+          "source_block_id": "p15-b4"
+        },
+        {
+          "kind": "text",
+          "quote": "Serum samples of patients with IBD (n = 10) were collected from patients with IBDs including ulcerative colitis and Crohn’s diseases.",
+          "source_block_id": "p15-b4"
+        }
+      ],
+      "recorded_checks": [
+        {
+          "verdict": "uncertain",
+          "reason": "锚点原文仅说明分析了去标识化胶质母细胞瘤患者血浆样本，未支持通过超离心分离 EVs 并做 Western blot 检测 3R dimer 的对应陈述。"
+        },
+        {
+          "verdict": "uncertain",
+          "reason": "原文片段仅说明收集了IBD患者血清样本，未提及通过超离心分离EVs或用于Western blot检测3R dimer。"
+        }
+      ]
+    },
+    "unmentioned_text_evidence": {
+      "card_text": "3R dimer 与脂质过氧化呈剂量依赖相关；Fer-1、Lip-1、DFO、Trolox 均可阻断其升高，并且在高水平脂质过氧化但膜破裂前即可出现，提示其可作为铁死亡与内源脂质过过氧化检测信号。",
+      "evidence": [
+        {
+          "kind": "text",
+          "quote": "ferroptosis-sensitive cell lines tend to have higher basal levels of 3R dimer",
+          "source_block_id": "p2-b6"
+        }
+      ],
+      "recorded_checks": [
+        {
+          "verdict": "uncertain",
+          "reason": "卡片段落中未明确包含与锚点片段“铁死亡敏感细胞系通常具有较高基线3R dimer水平”对应的陈述，且该片段本身不足以支持卡片中的信号检测概括。"
+        }
+      ]
+    },
+    "ratio_wording": {
+      "card_text": "细胞外 EV 分析显示，3R dimer 富集于铁死亡细胞释放的 EV，而非凋亡或焦亡 EV；小鼠 MODS 血浆 EV 中 3R dimer 升高并可被 Fer-1/Lip-1 阻断，且与 MDA 比呈正相关。",
+      "evidence": [
+        {
+          "kind": "text",
+          "quote": "when the plasma MDA changes were plotted against the ratio of 3R dimer/TfR1 monomer, we observed a positive linear correlation between these two parameters",
+          "source_block_id": "p7-b4"
+        }
+      ],
+      "recorded_checks": [
+        {
+          "verdict": "fail",
+          "reason": "原文支持的是 3R dimer/TfR1 单体比值与血浆 MDA 变化量呈正相关，而非卡片所述 3R dimer 与 MDA 比呈正相关。"
+        }
+      ]
     }
   }
 }

@@ -108,10 +108,31 @@ def test_missing_block_or_quote_raises_resolution_error(sample_result: ExtractRe
     bad_quote["sections"]["background"]["blocks"][0]["evidence"][0]["quote"] = (
         "totally fabricated quote"
     )
-    with pytest.raises(AnchorResolutionError, match="quote not found in block p1-b1"):
+    with pytest.raises(AnchorResolutionError, match="quote not found in block p1-b1") as exc_info:
         build_card_body_and_anchors(
             card_id="card",
             source_file_id="file",
             layout=sample_result.layout,
             sections=CardOutput.model_validate(bad_quote).sections,
         )
+    assert "totally fabricated quote" in str(exc_info.value)
+
+
+def test_resolution_error_previews_long_quote(sample_result: ExtractResult) -> None:
+    long_quote = "fabricated " + "word " * 40
+    bad_quote = make_card_output()
+    bad_quote["sections"]["background"]["blocks"][0]["evidence"][0]["quote"] = long_quote
+
+    with pytest.raises(AnchorResolutionError) as exc_info:
+        build_card_body_and_anchors(
+            card_id="card",
+            source_file_id="file",
+            layout=sample_result.layout,
+            sections=CardOutput.model_validate(bad_quote).sections,
+        )
+
+    message = str(exc_info.value)
+    assert message.startswith("quote not found in block p1-b1: ")
+    assert "fabricated word word" in message
+    assert "…" in message
+    assert len(message) < len(long_quote) + 50

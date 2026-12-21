@@ -17,7 +17,11 @@ from clb.adapters.extractors.base import ExtractResult
 from clb.adapters.extractors.mineru import normalize_content_list
 from clb.config import Settings
 from clb.db.models import Anchor, Card, Check
-from clb.domain.anchors import AnchorResolutionError, build_card_body_and_anchors
+from clb.domain.anchors import (
+    AnchorResolutionError,
+    build_card_body_and_anchors,
+    normalize_for_match,
+)
 from clb.domain.card_schema import CardOutput
 from clb.domain.cards import compute_indexable
 from clb.domain.metadata import extract_minimal_metadata
@@ -56,7 +60,14 @@ def _extract_result(fixture: dict[str, Any]) -> ExtractResult:
         layout={
             "source": "mineru",
             "coord": "pdf_points",
-            "page_size": {"2": [612, 792], "12": [612, 792], "13": [612, 792]},
+            "page_size": {
+                "1": [612, 792],
+                "2": [612, 792],
+                "7": [612, 792],
+                "12": [612, 792],
+                "13": [612, 792],
+                "15": [612, 792],
+            },
             "blocks": fixture["layout_blocks"],
         },
         pages=13,
@@ -92,23 +103,28 @@ def test_fixture_layout_blocks_keep_real_provenance() -> None:
     fixture = _fixture()
     by_id = _blocks_by_id(fixture)
 
-    assert set(by_id) == {"p13-b7", "p13-b8", "p2-b5", "p12-b3", "p12-b11"}
-    source_indices = {
-        block_id: block["source_ref"].rsplit("#", 1)[1] for block_id, block in by_id.items()
-    }
-    assert source_indices == {
-        "p13-b7": "132",
-        "p13-b8": "133",
-        "p2-b5": "23",
-        "p12-b3": "113",
-        "p12-b11": "121",
+    stage5_ref = "d992452c-a85c-4a56-9898-59ea574baa04_content_list.json"
+    stage6a_ref = "0c851e5b-7865-4212-b88d-055d5693a506_content_list.json"
+    assert {block_id: block["source_ref"] for block_id, block in by_id.items()} == {
+        "p13-b7": f"{stage5_ref}#132",
+        "p13-b8": f"{stage5_ref}#133",
+        "p2-b5": f"{stage5_ref}#23",
+        "p12-b3": f"{stage5_ref}#113",
+        "p12-b11": f"{stage5_ref}#121",
+        "p1-b7": f"{stage6a_ref}#6",
+        "p1-b8": f"{stage6a_ref}#7",
+        "p2-b4": f"{stage6a_ref}#21",
+        "p2-b6": f"{stage6a_ref}#24",
+        "p7-b4": f"{stage6a_ref}#125",
+        "p15-b4": f"{stage6a_ref}#243",
     }
     for case in fixture["cases"].values():
         if "evidence" not in case:
             continue
         evidences = case["evidence"] if isinstance(case["evidence"], list) else [case["evidence"]]
         for evidence in evidences:
-            assert evidence["quote"] in by_id[evidence["source_block_id"]]["text"]
+            block_text = by_id[evidence["source_block_id"]]["text"]
+            assert normalize_for_match(evidence["quote"]) in normalize_for_match(block_text)
 
 
 def test_real_fixture_prompt_treats_block_types_as_advisory() -> None:
@@ -309,3 +325,78 @@ def test_real_fixture_unmentioned_number_check_flow(
     assert "锚点类型：number" in user
     assert "卡片标注数值：25.0" in user
     assert "卡片标注单位：mmol/L" in user
+
+
+VERDICT_TO_STATE = {
+    "pass": "verified",
+    "fail": "disputed",
+    "uncertain": "extracted",
+}
+
+
+@pytest.mark.parametrize(
+    "case_name",
+    [
+        "multi_evidence_same_sentence",
+        "condition_comparison",
+        "partial_evidence",
+        "unmentioned_text_evidence",
+        "ratio_wording",
+    ],
+)
+def test_real_fixture_stage6a_check_flow(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    case_name: str,
+) -> None:
+    fixture = _fixture()
+    by_id = _blocks_by_id(fixture)
+    case = fixture["cases"][case_name]
+    evidence = case["evidence"]
+    recorded_checks = case["recorded_checks"]
+    assert len(recorded_checks) == len(evidence)
+
+    llm = FakeLLM(
+        response=_card_payload(case["card_text"], evidence),
+        check_responses=recorded_checks,
+    )
+    intake = _upload(settings, fixture, llm)
+    assert intake["decision"] == "create_paper"
+    paper_id = intake["paper_id"]
+
+    with session_factory() as session:
+        card = session.scalars(select(Card).where(Card.paper_id == paper_id)).one()
+        assert card.status == "ok"
+        body_block = card.body_json["sections"][0]["blocks"][0]
+        assert body_block["text"] == case["card_text"]
+        anchors = session.scalars(select(Anchor).where(Anchor.card_id == card.card_id)).all()
+        anchors_by_id = {anchor.anchor_id: anchor for anchor in anchors}
+        ordered = [anchors_by_id[ref] for ref in body_block["refs"]]
+        assert len(ordered) == len(evidence)
+        checks = session.scalars(
+            select(Check).where(Check.anchor_id.in_(list(anchors_by_id)))
+        ).all()
+        checks_by_anchor = {row.anchor_id: row for row in checks}
+        assert len(checks_by_anchor) == len(evidence)
+
+        for anchor, item, recorded in zip(ordered, evidence, recorded_checks, strict=True):
+            assert anchor.quote == item["quote"]
+            assert anchor.state == VERDICT_TO_STATE[recorded["verdict"]]
+            check = checks_by_anchor[anchor.anchor_id]
+            assert check.verdict == recorded["verdict"]
+            assert check.reason == recorded["reason"]
+            assert check.card_text == case["card_text"]
+            assert check.source_text == by_id[item["source_block_id"]]["text"]
+
+        assert compute_indexable(session, card) is False
+        if case_name == "unmentioned_text_evidence":
+            assert evidence[0]["quote"] not in case["card_text"]
+
+    assert len(llm.check_calls) == len(evidence)
+    for system, user in llm.check_calls:
+        matching = [item for item in evidence if f"<<<QUOTE\n{item['quote']}\nQUOTE" in user]
+        assert len(matching) == 1
+        item = matching[0]
+        assert case["card_text"] in user
+        assert by_id[item["source_block_id"]]["text"] in user
+        assert "本次只核对与锚点对应的那一部分陈述" in system

@@ -20,6 +20,15 @@ _ZERO_WIDTH_TRANSLATION = dict.fromkeys((0x00AD, 0x200B, 0x200C, 0x200D, 0xFEFF)
 _DASH_RE = re.compile(r"[‐‑‒–—―−]")
 _HYPHEN_LINEBREAK_RE = re.compile(r"[-‐-―−]\s*\n\s*")
 _SPACES_AROUND_HYPHEN_RE = re.compile(r"\s*-\s*")
+MAX_QUOTE_PREVIEW_CHARS = 120
+
+
+def _quote_preview(quote: str) -> str:
+    """把模型给出的 quote 压成单行并截断，供失败信息定位问题。"""
+    normalized = " ".join(quote.split())
+    if len(normalized) <= MAX_QUOTE_PREVIEW_CHARS:
+        return normalized
+    return normalized[:MAX_QUOTE_PREVIEW_CHARS] + "…"
 
 
 class AnchorResolutionError(ValueError):
@@ -66,13 +75,19 @@ def locate_evidence(
     """在指定原文块中定位 quote，返回页码与 PDF 点坐标矩形。"""
     block = block_index.get(source_block_id)
     if block is None:
-        raise AnchorResolutionError(f"source_block_id not found: {source_block_id}")
+        raise AnchorResolutionError(
+            f"source_block_id not found: {source_block_id}; quote={_quote_preview(quote)!r}"
+        )
     text = block.get("text")
     if not isinstance(text, str):
-        raise AnchorResolutionError(f"block has no text: {source_block_id}")
+        raise AnchorResolutionError(
+            f"block has no text: {source_block_id}; quote={_quote_preview(quote)!r}"
+        )
     normalized_quote = normalize_for_match(quote)
     if not normalized_quote or normalized_quote not in normalize_for_match(text):
-        raise AnchorResolutionError(f"quote not found in block {source_block_id}")
+        raise AnchorResolutionError(
+            f"quote not found in block {source_block_id}: {_quote_preview(quote)!r}"
+        )
 
     page = block.get("page")
     if not isinstance(page, int) or isinstance(page, bool):
