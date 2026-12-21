@@ -37,6 +37,8 @@ def test_card_prompt_allows_multi_source_paragraphs() -> None:
     assert "拆成多句，每句分别配对应的 evidence" in prompt.user
     assert "不要用一条混合多个事实的句子挂上只覆盖局部的多条证据" in prompt.user
     assert "每条 evidence 必须对应所在段落正文中实际写出的一句话或明确子句" in prompt.user
+    assert "quote 必须同时覆盖这句话的关键对象和动作/方法/结论" in prompt.user
+    assert "quote 缺少句子中的方法、处理或结论限定时" in prompt.user
     assert "正文没有提到的原文块、结论、数值或限定不要挂 evidence" in prompt.user
     assert "输出前逐条自检 evidence 与正文是否一一对应" in prompt.user
     assert "保留原文的条件、比较方向、比值分子/分母、相关性的两个对象与正负方向" in prompt.user
