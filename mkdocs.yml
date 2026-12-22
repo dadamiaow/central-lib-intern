@@ -6,8 +6,6 @@ use_directory_urls: false
 
 nav:
   - 首页: index.md
-  - 00-导览:
-      - 流水线机制解说: 00-导览/pipeline-walkthrough.md
   - 01-需求:
       - 产品需求: 01-需求/product-requirements.md
   - 02-设计:
