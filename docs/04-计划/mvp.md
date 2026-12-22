@@ -187,7 +187,7 @@ MVP 实现边界（只限定范围，不改契约）：
 - **阶段 4**：切块 + Embedding + sqlite-vec + 检索 + 问答；带引用、无命中不编造。
 - **阶段 5**：用 2 篇不同论文走完整链路，整理最小展示（如需要）并冻结 MVP。
 
-进展（2026-12-21）：阶段 0–5 全部完成，MVP 已冻结。两篇真实论文（`03-2026-malecova-aoc1020-fshd.pdf`、`05-2026-noguchi-tfr-mog-brain-retention.pdf`）已完成上传、提取、卡片、校验、全量索引、检索和带引用问答验收；图表资产登记与既有两篇的离线回填已完成；README 已更新并通过干净环境启动/迁移复核。后续从扩样验证和人工复核闭环开始；阶段 6a 已入库论文 01，见下方扩样记录。
+进展（2026-12-21）：阶段 0–5 全部完成，MVP 已冻结。两篇真实论文（`03-2026-malecova-aoc1020-fshd.pdf`、`05-2026-noguchi-tfr-mog-brain-retention.pdf`）已完成上传、提取、卡片、校验、全量索引、检索和带引用问答验收；图表资产登记与既有两篇的离线回填已完成；README 已更新并通过干净环境启动/迁移复核。后续从扩样验证和人工复核闭环开始；阶段 6a 已入库论文 01（2026-12-21），并于 2026-12-22 完成论文 01/02/04/06 主库重生成与六篇全量索引重建，见下方阶段 6a 记录。
 
 ### 阶段 5 验收记录（2026-12-21）
 
@@ -230,7 +230,19 @@ MVP 实现边界（只限定范围，不改契约）：
 
 - **随机性与修复价值**：论文 02 在 prompt/quote 逐步收紧后仍多次因 quote 规范化（漏 `<sup>`、改写断词/连字符、补全半句、相邻块误挂）失败；保存的 13 份失败尝试共 32 条定位失败 evidence，离线分类为唯一其他块 13、同一块大小写/连字符/空格差异 9、漏上标内容 1、改写/补全 9。仅确定性唯一块修正可救 2/13 次尝试；叠加受控宽松归一化可救 7/13；剩余 9 条需定向修复。真实模型对 `paper02_r9` 的定向修复验证 1 次调用 32.9 秒修复唯一失败项，严格锚点定位生成 65 个锚点。
 - **配置与回归**：`clb-config.yaml` 的 `models.card.max_tokens` 由 8192 调整为 16384、`timeout_seconds` 由 600 调整为 1200；实验阶段使用临时覆盖 `max_tokens=16384`、`timeout_seconds=1800`。`pytest` 175 passed，`ruff check`/`ruff format --check`、`mypy clb` 通过。
-- **未做/下一步**：临时库结果尚未写入主库；主库当前仍为旧卡片，向量索引仍为 03/05 的 19 docs。下一步备份主库后重生成 01/02/04/06（03、05 保持现状），再全量重建索引并更新验收记录。
+- **落库与索引**：以上为临时库实验；主库卡片重生成、版本保留清理、不确定修复与全量索引重建已在同一天完成，见下一节。
+
+### 阶段 6a 主库重生成与全量索引验收（2026-12-22）
+
+对象：主库 `data/clb.db` 的论文 01、02、04、06 重新生成卡片（03、05 保持原有卡片）。重生成与索引重建前的备份保存在 `backups/stage6a-regen-before-20261222T141846/`、`backups/stage6a-before-local-repair-paper01-20261222T143917/`、`backups/stage6a-before-uncertain-repair-paper02-20261222T152154/` 和 `backups/stage6b-before-index-20261222T154811/`（`clb.db` + `vectors.sqlite`），不入库。
+
+- **当前卡片与锚点**：01 v5 `01MAE6HC9MKFN9HEP2K71PXKEK`（71 个锚点）、02 v7 `01MAE9DV718XM8DV68MJW43BBT`（57）、04 v2 `01MAE7RCCHCRM6D6RWC1BAWMEV`（34）、06 v5 `01MAE8EBD443BKSV9ZK9YCJH4C`（62）均为 `status=ok`、锚点全部 `verified`、`indexable=true`；03 v2（39）与 05 v3（36）未改动。论文 01 v5 在 `b4` 做了一次局部修复（“人血浆或血清”对应的 human 在标题块 `p14-b5`，拆句并新增 `p14-b5` 锚点，只重检受影响锚点）；论文 02 v7 是第 2 次尝试（前一次因 3 条 number evidence 缺 `unit` 失败），v7 的 2 个 `uncertain` 由不确定修复链路处理。
+- **不确定自动修复（`repair_uncertain_v1`）**：卡片 `ok` 且存在 `state=extracted`、最新 check 为 `uncertain` 的文本锚点时，在自动校验之后触发。输入为卡片段落、当前锚点 quote、check reason 以及当前原文块与前后相邻块（每侧最多 2 块）；输出 `old_sentence`（必须是卡片段落中恰好出现一次的完整句子）→ `new_sentences`（每句 text + quote + source_block_id），可改写、拆句或补锚点。新 quote 必须通过严格 `locate_evidence`；复用或新建锚点并替换 block `refs`，再重检该 block 内全部锚点；全部 `verified` 才保留并记录 `uncertain evidence repaired` 日志，否则回滚正文与锚点/校验状态、删除新增锚点和临时 checks/failures 并记录 `uncertain repair rolled back`；最多 2 轮，number 类型 `uncertain` 跳过（留人工/后续）。真实验证论文 02 v7 两处 `uncertain`（`b1` 多“主要”、`b11` 写成“铁右旋糖酐处理”）：1 次修复模型调用 + 7 次锚点校验、74.7 秒，两处修复成功，最终 57/57 `verified`；单测见 `tests/test_uncertain_repair.py`，prompt 契约见 `tests/test_prompts.py`。修正记录目前只有应用 WARNING 日志（MVP 无通用事件日志表）。
+- **版本保留策略**：每种语言保留当前版本 + 最近 3 个旧版本；更老卡片连同 anchors/checks/reviews/failures/chunks/vectors 删除。本轮删除论文 01 v1、论文 02 v1–v3、论文 06 v1；保留 01 v5–v2、02 v7–v4、03 v2–v1、04 v2–v1、05 v3–v1、06 v5–v2（清理脚本在临时目录 `work/stage6a/regen_main.py`）。
+- **索引重建**：通过 node-a 的 Slurm 作业（`~/work/clb-embed/embed-server.sbatch`，debug 分区、1 GPU、8 核、32G、2 小时上限、端口 18080）运行 Qwen3-Embedding-0.6B，经本地 SSH 隧道 `127.0.0.1:8001 → node-a:18080` 访问；6 个 embedding 批次全部返回 200，构建结束后已 `scancel` 释放作业。`POST /api/v1/index-builds`（`scope=full`）生成新构建 `01MAEBPJRHXWEJM818AVSMMREP`：`Qwen3-Embedding-0.6B`（1024 维）、86 docs（01:19、02:13、03:9、04:15、05:10、06:20，每个 block 恰好 1 个 chunk，单块最大 151 token）、`ok=1`、`is_current=1`；六篇 `papers.stage=indexed`，299 个锚点全部 `verified`。旧构建 `01MAB7VDQ2Y7VFAQK2KXQ1E90G`（19 docs）与 `01MAB3E1J61N6AF4SYPG537BAN`（9 docs）的记录、向量集合和 `card_vectors` 均保留（03/05 的 19 个 chunk 被新旧构建复用）；API-605 回退未实现，数据层可回退。
+- **检索验收**：见 `work/stage6b/search.json`。单篇主题查询 top_k=5 时，论文 02、05、06 的 5 条命中全部属于目标论文，01 命中 2/5、03 命中 4/5、04 命中 2/5（其余为相近的 TfR1/递送论文）；“TfR 抗体在疾病治疗和脑内递送中的应用”top_k=20 覆盖 03/05/01/04/06 五篇；`tags=["blood-brain-barrier-delivery"]` 仅命中 04/05；`stage="indexed"` top_k=50 覆盖全部 6 篇；不存在的 `project_id` 返回 0 命中；所有命中均来自新构建且锚点 `verified`。
+- **问答验收**：见 `work/stage6b/qa.json`。论文 01 问题（“还原剂抵抗的 TfR1 二聚体在铁死亡中起什么作用？”）3 条引用均来自 01；“TfR 抗体在疾病治疗和脑内递送中的应用有哪些？”8 条引用来自 04/05；跨新入库三篇的问题 9 条引用来自 01/02/06；不存在的标签过滤下返回固定回复“未检索到可用卡片内容”、`citations=[]`、`model=null`。引用均落在本次命中集合内；`chat_log` 新增 4 条（共 8 条），新记录均关联新构建。
+- **遗留**：number 类型 `uncertain` 仍跳过自动修复；修正历史只有应用日志，如需入库先做契约设计；API-605 索引回退与人工复核（API-403–406）仍待后续阶段。
 
 不设期限，每阶段验收通过再往下；卡住时先记录问题和现状，不绕过去堆代码。
 
