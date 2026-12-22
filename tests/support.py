@@ -180,6 +180,7 @@ class FakeLLM:
         response: dict[str, object] | None = None,
         *,
         error: Exception | None = None,
+        generate_responses: list[dict[str, object] | Exception] | None = None,
         check_response: dict[str, object] | None = None,
         check_responses: list[dict[str, object] | Exception] | None = None,
         check_error: Exception | None = None,
@@ -189,6 +190,7 @@ class FakeLLM:
     ) -> None:
         self.response = response if response is not None else make_card_output()
         self.error = error
+        self.generate_responses = generate_responses
         self.check_response: dict[str, object] = (
             check_response
             if check_response is not None
@@ -207,6 +209,13 @@ class FakeLLM:
 
     def generate_card(self, *, system: str, user: str) -> dict[str, object]:
         self.calls.append((system, user))
+        if self.generate_responses is not None:
+            item = self.generate_responses[
+                min(len(self.calls) - 1, len(self.generate_responses) - 1)
+            ]
+            if isinstance(item, Exception):
+                raise item
+            return item
         if self.error is not None:
             raise self.error
         return self.response

@@ -27,6 +27,7 @@ from clb.domain import failures as failures_domain
 from clb.domain import papers as papers_domain
 from clb.domain.anchors import build_card_body_and_anchors
 from clb.domain.card_schema import CardOutput
+from clb.domain.evidence_repair import resolve_evidence_sections
 from clb.prompts.card_v1 import build_card_prompt
 
 SessionFactory = sessionmaker[Session]
@@ -393,11 +394,17 @@ def advance_paper(
         prompt = build_card_prompt(layout, settings.domains, lang=CARD_LANG)
         raw = llm.generate_card(system=prompt.system, user=prompt.user)
         output, merged_tags = _validate_and_prepare_output(raw, settings.domains)
+        resolved_sections = resolve_evidence_sections(
+            sections=output.sections,
+            layout=layout,
+            llm=llm,
+            card_id=card_id,
+        )
         body_json, anchors = build_card_body_and_anchors(
             card_id=card_id,
             source_file_id=context.source_file_id,
             layout=layout,
-            sections=output.sections,
+            sections=resolved_sections,
         )
         card_ok = _persist_card_success(
             session_factory,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -280,21 +281,78 @@ def test_unlocatable_anchor_fails_whole_card_without_ok(
         assert "fabricated quote" in failure.error
 
 
-def test_unknown_block_id_fails_whole_card(
+def test_unknown_block_id_is_corrected_when_quote_is_unique(
     settings: Settings,
     session_factory: sessionmaker[Session],
     sample_result: ExtractResult,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     bad_block = make_card_output()
     bad_block["sections"]["results"]["blocks"][0]["evidence"][0]["source_block_id"] = "p9-b9"
-    _upload(settings, sample_result, FakeLLM(bad_block))
+    llm = FakeLLM(bad_block)
+    with caplog.at_level(logging.WARNING):
+        _upload(settings, sample_result, llm)
 
     with session_factory() as session:
         card = session.scalars(select(Card)).one()
-        assert card.status == "failed"
-        assert session.scalars(select(Anchor)).all() == []
-        failure = _card_failures(session)[0]
-        assert "source_block_id not found: p9-b9" in failure.error
+        assert card.status == "ok"
+        anchors = session.scalars(select(Anchor).order_by(Anchor.block_id)).all()
+        assert len(anchors) == 4
+        corrected = next(anchor for anchor in anchors if anchor.quote == "one item two item")
+        assert corrected.block_id == "b3"
+        assert corrected.source_page == 1
+        assert corrected.source_rect == [61.2, 237.6, 306.0, 316.8]
+        assert compute_indexable(session, card) is True
+        assert _card_failures(session) == []
+
+    assert len(llm.calls) == 1
+    assert "evidence block corrected" in caplog.text
+    assert "p9-b9" in caplog.text
+    assert "p1-b3" in caplog.text
+
+
+def test_targeted_repair_fixes_failed_evidence_only(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    sample_result: ExtractResult,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    broken = make_card_output()
+    broken["sections"]["background"]["blocks"][0]["evidence"][0]["quote"] = "fabricated quote"
+    repair = {
+        "repairs": [
+            {
+                "id": "f1",
+                "quote": "TfR1 antibody binding",
+                "source_block_id": "p1-b1",
+            }
+        ]
+    }
+    llm = FakeLLM(generate_responses=[broken, repair])
+    with caplog.at_level(logging.WARNING):
+        _upload(settings, sample_result, llm)
+
+    with session_factory() as session:
+        card = session.scalars(select(Card)).one()
+        assert card.status == "ok"
+        anchors = session.scalars(select(Anchor).order_by(Anchor.block_id)).all()
+        assert len(anchors) == 4
+        fixed = next(anchor for anchor in anchors if anchor.block_id == "b1")
+        assert fixed.quote == "TfR1 antibody binding"
+        assert fixed.source_page == 1
+        assert card.body_json["sections"][0]["blocks"][0]["refs"] == [fixed.anchor_id]
+        assert compute_indexable(session, card) is True
+        assert _card_failures(session) == []
+
+    assert len(llm.calls) == 2
+    first_system, _first_user = llm.calls[0]
+    second_system, second_user = llm.calls[1]
+    assert "知识卡片撰写助手" in first_system
+    assert "文献引用校对助手" in second_system
+    assert "[f1]" in second_user
+    assert "fabricated quote" in second_user
+    assert "TfR1 antibody binding" in second_user
+    assert "evidence repaired by LLM" in caplog.text
 
 
 @pytest.mark.parametrize(

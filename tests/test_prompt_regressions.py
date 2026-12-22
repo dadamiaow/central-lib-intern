@@ -280,6 +280,69 @@ def test_real_fixture_multi_anchor_check_flow(
             assert "卡片标注单位：mg/kg" in user
 
 
+def test_real_fixture_multi_sentence_paragraph_keeps_ordered_anchors(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+) -> None:
+    """新段落粒度回归：3 句主题段落、2 句有证据、1 句过渡无锚点，证据顺序对应句序。"""
+    fixture = _fixture()
+    by_id = _blocks_by_id(fixture)
+    card_text = (
+        "铁死亡是由过量膜脂质过氧化引起的铁依赖性细胞死亡。"
+        "体内检测铁死亡细胞仍具挑战。"
+        "TfR1 的 3R 二聚体是脂质过氧化的特异性指标。"
+    )
+    evidence = [
+        {
+            "kind": "text",
+            "quote": (
+                "Ferroptosis is an iron-dependent type of cell death caused by "
+                "excessive membrane lipid peroxidation."
+            ),
+            "source_block_id": "p1-b7",
+        },
+        {
+            "kind": "text",
+            "quote": (
+                "Here we discover that a reducing reagent-resistant (3R) dimer of the "
+                "transferrin receptor 1 (TfR1) is a highly specific indicator for lipid "
+                "peroxidation."
+            ),
+            "source_block_id": "p1-b7",
+        },
+    ]
+    for item in evidence:
+        assert normalize_for_match(item["quote"]) in normalize_for_match(
+            by_id[item["source_block_id"]]["text"]
+        )
+
+    llm = FakeLLM(response=_card_payload(card_text, evidence))
+    intake = _upload(settings, fixture, llm)
+    assert intake["decision"] == "create_paper"
+    paper_id = intake["paper_id"]
+
+    with session_factory() as session:
+        card = session.scalars(select(Card).where(Card.paper_id == paper_id)).one()
+        assert card.status == "ok"
+        body_block = card.body_json["sections"][0]["blocks"][0]
+        assert body_block["text"] == card_text
+        anchors = session.scalars(select(Anchor).where(Anchor.card_id == card.card_id)).all()
+        anchors_by_id = {anchor.anchor_id: anchor for anchor in anchors}
+        ordered = [anchors_by_id[ref] for ref in body_block["refs"]]
+        assert [anchor.quote for anchor in ordered] == [item["quote"] for item in evidence]
+        assert all(anchor.state == "verified" for anchor in anchors)
+        checks = session.scalars(
+            select(Check).where(Check.anchor_id.in_(list(anchors_by_id)))
+        ).all()
+        assert len(checks) == 2
+        assert all(check.card_text == card_text for check in checks)
+
+    assert len(llm.check_calls) == 2
+    for _system, user in llm.check_calls:
+        assert card_text in user
+        assert by_id["p1-b7"]["text"] in user
+
+
 def test_real_fixture_unmentioned_number_check_flow(
     settings: Settings,
     session_factory: sessionmaker[Session],

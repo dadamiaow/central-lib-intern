@@ -20,7 +20,8 @@ from clb.db.base import Base
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # 迁移命令不应关闭同进程里已有的应用 logger（测试和嵌入式调用会复用进程）
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
