@@ -10,6 +10,7 @@ nav:
   - 数据与记录: data-design.md
   - 接口设计: interface-design.md
   - 接口文档规范: api-documentation-standard.md
+  - 卡片内容规范: card-content-standard.md
   - 工程规范: engineering-standards.md
 
 theme:

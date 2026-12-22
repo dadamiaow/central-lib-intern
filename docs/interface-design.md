@@ -196,6 +196,8 @@ API 补充字段：
 
 ### 3.2 卡片与知识卡片
 
+字段展示、元数据和卡片内容要求见[卡片内容规范](card-content-standard.md)。
+
 `CardSummary`：
 
 | 字段 | 类型 | 可空 | 说明 |
@@ -206,7 +208,6 @@ API 补充字段：
 | `source_card_id` | string(ulid) | 是 | 中文译本指向的英文主卡片；英文主卡片为 `null` |
 | `version` | integer | 否 | 同语言重写时递增 |
 | `status` | string(enum) | 否 | `generating`、`ok`、`failed`、`superseded` |
-| `title` | string | 否 | 卡片标题 |
 | `tldr` | string | 否 | 一句话摘要 |
 | `source_extraction_id` | string(ulid) | 否 | 来源提取 |
 | `created_at` | string(date-time) | 否 | 生成时间 |
@@ -221,15 +222,17 @@ API 补充字段：
 
 | 模型 | 定义 |
 |---|---|
-| `KnowledgeCardLanguage` | `lang`、`card_id`、`source_card_id`、`version`、`title`、`tldr`、`review_status`、`indexable` |
-| `KnowledgeCard` | `paper_id`、`slug`、`title`、`kind`、`year`、`stage`、`tags`（`array<string>`）、`primary_lang`（固定 `en`）、`languages`（`array<KnowledgeCardLanguage>`） |
+| `KnowledgeCardLanguage` | `lang`、`card_id`、`source_card_id`、`version`、`tldr`、`review_status`、`indexable` |
+| `KnowledgeCard` | `paper_id`、`slug`、`title`、`kind`、`year`、`stage`、`tags`（`array<string>`）、`domains`（`array<string>`）、`authors`、`journal`、`doi`、`primary_lang`（固定 `en`）、`languages`（`array<KnowledgeCardLanguage>`） |
 | `KnowledgeCardLanguageDetail` | `KnowledgeCardLanguage` + `source_extraction_id`、`source_hash`、`model`、`body_json`、`anchors` |
-| `KnowledgeCardDetail` | `KnowledgeCard` + `authors`、`journal`、`parent_id`、`retracted_at`；`languages` 改为 `array<KnowledgeCardLanguageDetail>` |
+| `KnowledgeCardDetail` | `KnowledgeCard` + `parent_id`、`retracted_at`；`languages` 改为 `array<KnowledgeCardLanguageDetail>` |
+
+`KnowledgeCard.title` 是文献题名（`papers.title`），所有语言视图共用。`tags` 只含自由标签，`domains` 只含配置命中的领域词条，两者分别返回、各自去重。`authors` 使用 `papers.authors` 结构，`journal`、`doi` 可为 `null`。
 
 - 列表每篇文献族只返回当前版本且英文主卡片 `status=ok` 的一条；中文译本可用时一并返回，不单独决定列表是否存在。
 - 详情中 `languages` 只包含 `status=ok` 的可用语言；中文不可用时只用英文，不伪造中文。翻译过程状态通过 API-303 查询。
 - 旧版本卡片不进入知识卡片对象；查询旧版本使用 API-303。
-- 中文译本的 `body_json` 保持英文主卡片的节 key、`block_id`、`refs`、数字和单位；`source_card_id` 指向同篇、同提取的英文主卡片。
+- 中文译本的 `body_json` 保持英文主卡片的节 key、`block_id`、`citations` 数量与顺序、`refs`、数字和单位，`after` 为中文正文中的唯一对应文本；`source_card_id` 指向同篇、同提取的英文主卡片。
 
 ### 3.3 检索与问答
 
@@ -238,7 +241,7 @@ API 补充字段：
 | 字段 | 类型 | 可空 | 说明 |
 |---|---|---|---|
 | `project_id` | string(ulid) | 是 | 项目过滤；省略或为 `null` 不过滤 |
-| `tags` | array<string> | 是 | 标签过滤；同字段多值为 OR |
+| `tags` | array<string> | 是 | 标签/研究领域过滤，同时匹配 `papers.tags` 与 `papers.domains`；同字段多值为 OR |
 | `stage` | string(enum) | 是 | 文献进度过滤 |
 
 `SearchHit`：
@@ -325,11 +328,15 @@ API 补充字段：
 {
   "paper_id": "01J9Z6K3M8Q2R5T7V0W1X2Y3Z4",
   "slug": "zhang2024",
-  "title": "Card title",
+  "title": "Example paper title",
   "kind": "paper",
   "year": 2024,
   "stage": "checked",
-  "tags": ["antibody-design"],
+  "tags": ["affinity-maturation", "influenza"],
+  "domains": ["antibody-design", "protein-design"],
+  "authors": [{"name": "Zhang San", "orcid": "", "order": 1}],
+  "journal": "Example Journal",
+  "doi": "10.1000/xyz",
   "primary_lang": "en",
   "languages": [
     {
@@ -337,7 +344,6 @@ API 补充字段：
       "card_id": "01J9Z6K3M8Q2R5T7V0W1X2Y3Z5",
       "source_card_id": null,
       "version": 1,
-      "title": "Card title",
       "tldr": "One-sentence summary",
       "review_status": "none",
       "indexable": true
@@ -347,7 +353,6 @@ API 补充字段：
       "card_id": "01J9Z6K3M8Q2R5T7V0W1X2Y3Z6",
       "source_card_id": "01J9Z6K3M8Q2R5T7V0W1X2Y3Z5",
       "version": 1,
-      "title": "卡片标题",
       "tldr": "一句话摘要",
       "review_status": "none",
       "indexable": true
@@ -736,7 +741,7 @@ Content-Type: application/json
 | 位置 | 字段 | 类型 | 必填 | 可空 | 说明 |
 |---|---|---|---|---|---|
 | query | `project_id` | string(ulid) | 否 | 否 | 项目过滤 |
-| query | `tag` | array<string> | 否 | 否 | 可重复；标签过滤 |
+| query | `tag` | array<string> | 否 | 否 | 可重复；标签/研究领域过滤，同时匹配 `tags` 与 `domains` |
 | query | `author` | array<string> | 否 | 否 | 可重复；作者姓名精确匹配 |
 | query | `journal` | array<string> | 否 | 否 | 可重复；刊名精确匹配 |
 | query | `year` | integer | 否 | 否 | 年份精确匹配 |
@@ -761,7 +766,7 @@ GET /api/v1/papers?project_id=01J9Z6K3M8Q2R5T7V0W1X2Y3Z4&tag=antibody-design&tag
 
 **关联需求**：[FR-201 文献主档与标识](product-requirements.md#fr-201)。
 
-返回 `Paper`；包含版本、标签、阶段、撤稿状态等字段。后续启用全文获取时额外返回 `fulltext_state`。
+返回 `Paper`；包含版本、`tags`、`domains`、阶段、撤稿状态等字段。后续启用全文获取时额外返回 `fulltext_state`。
 
 **请求**
 
@@ -1605,7 +1610,7 @@ POST /api/v1/index-builds/01J9Z6K3M8Q2R5T7V0W1X2Y3A3/set-current
 | 位置 | 字段 | 类型 | 必填 | 可空 | 说明 |
 |---|---|---|---|---|---|
 | query | `project_id` | string(ulid) | 否 | 否 | 项目过滤 |
-| query | `tag` | array<string> | 否 | 否 | 可重复；标签过滤 |
+| query | `tag` | array<string> | 否 | 否 | 可重复；标签/研究领域过滤，同时匹配 `tags` 与 `domains` |
 | query | `stage` | string(enum) | 否 | 否 | `identified`、`archived`、`extracted`、`carded`、`checked`、`reviewed`、`indexed` |
 | query | `limit` | integer | 否 | 否 | 默认 50，最大 200；见 [§2.2](#22) |
 | query | `cursor` | string | 否 | 否 | 不透明游标，省略取第一页；见 [§2.2](#22) |
@@ -1661,7 +1666,7 @@ GET /api/v1/knowledge-cards/01J9Z6K3M8Q2R5T7V0W1X2Y3Z5
 | 位置 | 字段 | 类型 | 必填 | 可空 | 说明 |
 |---|---|---|---|---|---|
 | body | `query` | string | 是 | 否 | 查询文本 |
-| body | `filters` | `SearchFilters` | 否 | 是 | 项目、标签、阶段过滤 |
+| body | `filters` | `SearchFilters` | 否 | 是 | 项目、标签/研究领域、阶段过滤 |
 | body | `top_k` | integer | 否 | 否 | 默认 8，最大 50 |
 
 **响应**
@@ -2158,13 +2163,14 @@ PDF 解析由 MinerU 适配器完成，属于内部适配器；其输出映射�
 
 | 日期 | 变更 | 说明 |
 |---|---|---|
+| 2026-12-22 | 规范卡片展示与内容 | `KnowledgeCard` 增加 `authors`、`domains`、`journal`、`doi`；卡片直接使用文献题名；`body_json` 使用五节 `schema 2` 与内嵌 `citations`；`tags`/`domains` 分别返回；展示结构和 LLM 输出规则见卡片内容规范 |
 | 2026-12-22 | 每个接口详情补充关联需求 | 在方法路径下列出总览映射的功能需求名称与链接，总览仍是唯一维护入口；接口文档规范同步要求 |
 | 2026-12-22 | 为全部接口补充请求示例 | 54 个业务接口和 `healthz` 均给出具体请求示例，包含 URL、路径参数、query/header 及 body/formData 的示例值；更新 §5 和接口文档规范 |
 | 2026-12-22 | 明确请求体和布尔查询参数 | 除通用 HTTP 头外只接受请求表列出的业务参数；未列 `body`/`formData` 的接口不接收请求体；查询布尔值统一为 `true`/`false`，下载示例改为 `?download=true` |
 | 2026-12-22 | 补全列表接口分页请求参数 | 16 个返回 `CursorPage<T>` 的列表接口在请求表逐项列出 `limit`、`cursor`；更新 §2.2、§5 和接口文档规范 |
 | 2026-12-22 | 统一补全请求路径参数 | 所有带路径参数的接口均在请求表列出实际参数；接口文档规范同步要求 |
 | 2026-12-22 | 补全 API-104 请求与响应 | 明确路径参数 `intake_id`，列出 `Intake` 返回范围与 `404 NOT_FOUND`，补充响应示例 |
-| 2026-12-22 | PDF 提取统一为 MinerU | `Extraction` 移除 `table_engine`；`engine` 本期固定为 `mineru`，OCR、表格与版式由 MinerU 处理 |
+| 2026-12-22 | PDF 提取统一为 MinerU | `Extraction.engine` 本期固定为 `mineru`，OCR、表格与版式由 MinerU 处理 |
 | 2026-12-21 | 按接口文档规范重组接口文档；增加接口总览和需求映射；统一共享模型和接口条目 | 保留路径、方法和既有错误码；列表统一分页，补充 405、416 错误；API-406、API-605、API-805、API-904 的响应结构在本次规范化中明确 |
 
 > 本版为规范化草案。新增的错误码、分页和响应结构需在接口评审中确认。

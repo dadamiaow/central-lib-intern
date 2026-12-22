@@ -27,7 +27,7 @@
 | 2 识别与去重 | `papers` | `paper_id` | `parent_id` → `papers` | 一篇文献一行，同作品多版本归族 |
 | 3 归档原件 | `files` | `file_id` | `paper_id` → `papers`；`extraction_id` → `extractions` | 原件与派生文件的唯一登记处 |
 | 4 提取全文与图表 | `extractions` | `id` | `paper_id`；`source_file_id` / `text_file_id` / `layout_file_id` → `files` | 每次提取尝试；当前结果取最新 `ok` |
-| 5 撰写卡片与翻译 | `cards` | `card_id` | `paper_id`；`source_extraction_id` → `extractions`；`source_card_id` → `cards`（中文译本） | 四节卡片，英文主卡片 + 中文译本 |
+| 5 撰写卡片与翻译 | `cards` | `card_id` | `paper_id`；`source_extraction_id` → `extractions`；`source_card_id` → `cards`（中文译本） | 五节卡片，英文主卡片 + 中文译本 |
 |  | `anchors` | `anchor_id` | `card_id` → `cards`；`source_file_id` → `files` | 文字与数字锚点，点到原文位置 |
 |  | `card_chunks` | `chunk_id` | `card_id` → `cards` | 卡片分块，供向量化 |
 |  | `card_vectors` | `vector_id` | `chunk_id` → `card_chunks`；`index_build_id` → `index_builds` | 分块到向量的映射 |
@@ -164,7 +164,8 @@ ORDER BY year, added_at;
 | `journal` | 期刊或会议，可空｜取自 `intake.metadata_json.journal` |
 | `year` | 发表年份｜取自 `intake.metadata_json.year` |
 | `authors` | 作者 JSON `[{"name":"Harris CR","orcid":"","order":1}]`｜取自 `intake.metadata_json.authors` |
-| `tags` | 标签 JSON 数组｜模块 5 写英文主卡片时由模型根据摘要自由生成 1–5 个；同时按 `clb-config.yaml` 的 `domains` 匹配，命中时把配置中的领域词条作为第二类标签加入；两类合并去重，不限制为 `domains` 白名单。中文翻译不重新生成标签。`tags` 为空时由成功的英文主卡片写入，后续成功英文主卡片可补写；非空后不再覆盖。领域标签条数按实际命中，标签总数可超过 5 |
+| `tags` | 自由标签 JSON 数组｜模块 5 写英文主卡片时由模型根据摘要生成 1–5 个英文标签（小写 kebab-case），单独存入本字段。中文翻译不重新生成标签。`tags` 为空时由成功的英文主卡片写入，后续成功英文主卡片可补写；非空后不再覆盖 |
+| `domains` | 研究领域 JSON 数组｜模块 5 写英文主卡片时按 `clb-config.yaml` 的 `domains` 匹配，保存服务端校验后的命中词条，单独存入本字段。中文翻译不重新生成领域。`domains` 为空时由成功的英文主卡片写入，后续成功英文主卡片可补写；非空后不再覆盖 |
 | `stage` | 进度：identified（已识别）/ archived（已归档）/ extracted（已提取）/ carded（已建卡）/ checked（已校验）/ reviewed（已复核）/ indexed（已索引）｜由各模块推进，只前进不后退；校验失败或卡片重写时保持原值。`reviewed` 只在该篇有复核工单时写入，无工单可跳过。全库唯一进度来源，失败查 `failures`，撤稿看 `retracted_at` |
 | `parent_id` | 同作品根行｜新版本指向该作品首次入库的行（根行），命中行本身是版本时取它的根行；根行为 NULL。版本族查询＝`paper_id = 根 OR parent_id = 根` |
 | `retracted_at` | 撤稿时间｜本期不做自动检测，字段预留，由人工置入；不删原行；撤稿后从检索结果和索引中排除 |
@@ -172,7 +173,7 @@ ORDER BY year, added_at;
 | `updated_at` | 最后变更时间｜任何字段变更时刷新 |
 
 **作用**：一篇文献一行，其余模块全部指向它；同作品的多个版本按 `parent_id` 归族。
-**调用**：模块 3–9 以 `paper_id` 挂载；模块 10 按 `stage`、`tags` 与项目过滤，支持按 `authors` JSON 中的作者姓名、`journal` 和 `year` 做元数据精确检索，卡片再按可索引谓词过滤；模块 5 生成卡片后回写 `tags`；模块 2 按强标识与 `title_key` 判重并挂 `parent_id`。
+**调用**：模块 3–9 以 `paper_id` 挂载；模块 10 按 `stage`、`tags`/`domains` 与项目过滤（标签过滤同时匹配两者），支持按 `authors` JSON 中的作者姓名、`journal` 和 `year` 做元数据精确检索，卡片再按可索引谓词过滤；模块 5 生成卡片后回写 `tags` 与 `domains`；模块 2 按强标识与 `title_key` 判重并挂 `parent_id`。
 
 **不支持删除**：文献只增不删。撤稿用 `retracted_at` 标记，退出项目只把 `project_papers.active` 置 0，检索时按撤稿与项目关联状态过滤。
 
@@ -308,33 +309,39 @@ vector_root/                                向量索引
 | `source_card_id` | 来源英文主卡片｜英文主卡片本字段为 NULL；中文译本必填，指向同 `paper_id`、同 `source_extraction_id` 的英文主卡片，且该英文卡当前有效 |
 | `lang` | 语言：en（英文主卡片）/ zh（中文译本）｜英文是唯一内容来源，中文必须由英文翻译而来 |
 | `version` | 同语言重写时递增｜同一 `paper_id`+`lang` 已有行则取最大版本 +1，不同语言分别计数 |
-| `title` | 卡片标题｜英文由模型产出；中文为英文标题的译文 |
 | `tldr` | 一句话摘要｜英文由模型产出；中文为英文摘要的译文 |
-| `body_json` | 卡片正文 JSON｜含分节与段落，每段带 `refs` 锚点引用；中文译本保留英文的节 key、block_id、refs、数字与单位；存库内，不落盘 |
+| `body_json` | 卡片正文 JSON（`schema=2`）｜固定五节与段落，每段带 `citations` 内嵌引用位置及 `refs` 锚点引用；字段和 LLM 输出规范见[卡片内容规范](card-content-standard.md)；中文译本保留英文的节 key、block_id、`citations` 数量与顺序、refs、数字与单位；存库内，不落盘 |
 | `source_hash` | 生成时依据正文的哈希｜对 `source_extraction_id` 对应 `text_file_id` 的文件字节算 SHA-256，与 `files.sha256` 同算法、可直接比较；不一致即卡片过期 |
 | `model` | 模型名与版本｜英文记录生成模型，中文记录翻译模型 |
 | `status` | 状态：generating（生成中）/ ok（成功）/ failed（失败）/ superseded（已被替代）｜开始时写 generating，结束后改写；superseded 不参与检索。同 `paper_id`+`lang` 重写产生新版本时，旧 `ok` 卡改此状态 |
 | `created_at` | 生成时间｜写入时刻 |
 
-**多语言**：英文主卡片由 LLM 读取当前提取内容生成，并按 FR-303 定位原文建立锚点。中文译本只在英文主卡片 `ok` 后，以英文主卡片的 `title`、`tldr`、`body_json`（含节 key、block_id、refs、数字与单位）为输入翻译；不重新读取 PDF、不重新提取证据、不建锚点、不生成标签。中文译本必须保留相同的节 key、block_id、refs、数字与单位，`source_card_id` 指向该英文主卡片，`source_extraction_id` 与 `source_hash` 与英文主卡片一致。英文主卡片重写或被替代时，旧中文译本必须置 `superseded`，并在新英文主卡片 `ok` 后重译；中文翻译失败只重试中文，不影响英文主卡片。英文主卡片成功即推进 `papers.stage` 到 `carded`（只前进）。
+中英文视图的文献题名都直接取 `papers.title`。
+
+**多语言**：英文主卡片由 LLM 读取当前提取内容生成，并按 FR-303 定位原文建立锚点。中文译本只在英文主卡片 `ok` 后，以英文主卡片的 `tldr`、`body_json`（含节 key、block_id、`citations`、refs、数字与单位）为输入翻译；不重新读取 PDF、不重新提取证据、不建锚点、不生成标签或领域。中文译本必须保留相同的节 key、block_id、`citations` 数量与顺序、refs、数字与单位，`after` 换成中文正文中的唯一对应文本，`source_card_id` 指向该英文主卡片，`source_extraction_id` 与 `source_hash` 与英文主卡片一致。英文主卡片重写或被替代时，旧中文译本必须置 `superseded`，并在新英文主卡片 `ok` 后重译；中文翻译失败只重试中文，不影响英文主卡片。英文主卡片成功即推进 `papers.stage` 到 `carded`（只前进）。
 
 **展示规则**：对外的知识卡片按当前版本的 `paper_id` 显示一张，页面提供 en/zh 切换；旧版本及 `superseded` 卡片不显示。英文主卡片是唯一主内容，中文译本可用时展示同一张卡片的中文视图，不把两种语言当作两个独立板块；英文主卡片不可用时不得只展示中文译本，中文译本不可用时只展示英文主卡、不伪造中文。锚点与校验属于英文主卡片，切换语言不改变锚点目标；中文卡片详情返回源英文主卡片的锚点。
 
-`body_json` 结构：
+`body_json` 结构（`schema=2`；生成阶段的证据候选和校验规则见[卡片内容规范](card-content-standard.md)）：
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "sections": [
-    {"key": "background", "heading": "Background", "blocks": [
-      {"id": "b1", "text": "Paragraph text...", "refs": ["01JANCHOR01"]}
+    {"key": "background", "heading": "Background and research question", "blocks": [
+      {"id": "b1", "text": "Paragraph text...", "citations": [
+        {"after": "Paragraph text...", "refs": ["01JANCHOR01"]}
+      ]}
     ]},
-    {"key": "methods", "heading": "Methods", "blocks": []},
-    {"key": "results", "heading": "Results", "blocks": []},
-    {"key": "conclusion", "heading": "Conclusion", "blocks": []}
+    {"key": "conclusions", "heading": "Main conclusions", "blocks": []},
+    {"key": "results", "heading": "Results and evidence", "blocks": []},
+    {"key": "methods", "heading": "Study design and methods", "blocks": []},
+    {"key": "limits", "heading": "Scope and limitations", "blocks": []}
   ]
 }
 ```
+
+`citations[].after` 是该 block `text` 中一段唯一文本，引用标记显示在它之后；`citations[].refs` 指向同卡片的锚点。
 
 ### 表 `anchors`（引用锚点）
 
@@ -343,23 +350,23 @@ vector_root/                                向量索引
 | 字段 | 含义 |
 |---|---|
 | `anchor_id` | 锚点编号｜系统生成 |
-| `card_id` | 所属英文主卡片｜指向 `cards` 中 `lang=en` 的行；中文译本不建锚点，中文正文的 `refs` 复用该英文主卡片的锚点 |
+| `card_id` | 所属英文主卡片｜指向 `cards` 中 `lang=en` 的行；中文译本不建锚点，中文正文的 `citations[].refs` 复用该英文主卡片的锚点 |
 | `block_id` | 卡片里的段落编号｜指向 `body_json` 的 `blocks[].id` |
 | `kind` | 类型：text（文字）/ number（数字）｜由被标注内容决定；图表锚点等有图像坐标后再加 |
-| `value` | 数值｜仅 `kind=number` 时填，从原文抽取 |
-| `unit` | 单位｜仅 `kind=number` 时填 |
+| `value` | 数字原文（字符串）｜仅 `kind=number` 时填；保留比较号、范围、分母和有效数字 |
+| `unit` | 单位（字符串）｜仅 `kind=number` 时填；无单位为 NULL |
 | `source_file_id` | 原文文件｜指向 `files` 中 `role=pdf` 的行 |
 | `source_page` | 原文页码｜跳转落点，从 `source_extraction_id` 的 `layout.json` 取得 |
 | `source_rect` | PDF 坐标矩形 `[x0,y0,x1,y1]`｜跳转后高亮的范围，从 `layout.json` 取；无坐标时为 NULL |
 | `quote` | 原文片段｜从 PDF 截取，供人工核对与漂移检测 |
 | `state` | 状态：extracted（已抽取）/ verified（已核）/ disputed（存疑）｜模块 6 校验后改写：通过写 verified，不通过写 disputed，未校验保持 extracted |
 
-**作用**：`body_json` 的 `refs` 指向本表，点击段落里的标记即跳到原文并高亮 `source_rect`；本表同时是数字的唯一来源（`kind=number`）。
+**作用**：`body_json` 的 `citations[].refs` 指向本表，点击正文中的标记即跳到原文并高亮 `source_rect`；本表同时是数字的唯一来源（`kind=number`）。
 **调用**：模块 6 取 `kind=number` 的行做数值校验；模块 7 复核时按 `block_id` 跳原文核对；模块 10 返回答案时给出页码与坐标。
 
 > 不必给每句话都建锚点，只给**有出处价值**的建：具体数字、引用性结论、图表说明。
-> 一段引用多处原文时写多行锚点，段落的 `refs` 里列出多个 `anchor_id`。
-> 锚点只建立在英文主卡片上；中文译本必须使用相同的 `block_id`、`refs`、数字与单位，不另建锚点。
+> 一段引用多处原文时写多行锚点，对应 `citations[].refs` 里列出多个 `anchor_id`；`citations[].after` 决定标记在段落中的位置。
+> 锚点只建立在英文主卡片上；中文译本必须使用相同的 `block_id`、`citations` 与其中 `refs`、数字与单位，不另建锚点。
 
 ### 表 `card_chunks`（卡片分块）
 
@@ -550,7 +557,7 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 
 无命中时 `retrieval.hits=[]`、`answer` 为固定提示、`model=NULL`，仍记录 `chat_log`；模型调用或引用校验失败时 `answer=NULL`，同步问答失败不进入 `failures`，由用户重新提问，不自动重跑。
 
-检索范围：只取满足模块 9「可索引谓词」的卡片，命中后按谓词二次过滤，索引滞后时不会返回已失效的卡片；再按项目、`tags`、`stage` 过滤。
+检索范围：只取满足模块 9「可索引谓词」的卡片，命中后按谓词二次过滤，索引滞后时不会返回已失效的卡片；再按项目、`tags`/`domains`、`stage` 过滤（标签过滤同时匹配两者）。
 
 ---
 
