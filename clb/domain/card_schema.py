@@ -25,8 +25,6 @@ class EvidenceOutput(BaseModel):
     source_block_id: str
     value: float | None = None
     unit: str | None = None
-    assay: str | None = None
-    species: str | None = None
 
     @field_validator("quote", "source_block_id")
     @classmethod

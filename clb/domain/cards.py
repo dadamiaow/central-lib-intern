@@ -28,6 +28,7 @@ from clb.domain import papers as papers_domain
 from clb.domain.anchors import build_card_body_and_anchors
 from clb.domain.card_schema import CardOutput
 from clb.domain.evidence_repair import resolve_evidence_sections
+from clb.domain.uncertain_repair import repair_uncertain_anchors
 from clb.prompts.card_v1 import build_card_prompt
 
 SessionFactory = sessionmaker[Session]
@@ -359,8 +360,14 @@ def advance_paper(
         and latest.source_extraction_id == context.extraction_id
         and latest.source_hash == source_hash
     ):
-        # 卡片已完成；幂等重跑仍继续推进可能未完成的校验。
+        # 卡片已完成；幂等重跑仍继续推进可能未完成的校验，并尝试修复 uncertain 锚点。
         checks_domain.advance_checks(session_factory, settings, latest.card_id, llm)
+        repair_uncertain_anchors(
+            session_factory=session_factory,
+            settings=settings,
+            card_id=latest.card_id,
+            llm=llm,
+        )
         return
 
     try:
@@ -424,6 +431,12 @@ def advance_paper(
     if card_ok:
         # 卡片生成成功后自动进入校验；校验内部失败只写 failures，不影响卡片状态。
         checks_domain.advance_checks(session_factory, settings, card_id, llm)
+        repair_uncertain_anchors(
+            session_factory=session_factory,
+            settings=settings,
+            card_id=card_id,
+            llm=llm,
+        )
 
 
 def compute_review_status(session: Session, card_id: str) -> str:

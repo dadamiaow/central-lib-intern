@@ -493,7 +493,6 @@ def test_multi_source_paragraph_checks_each_anchor_against_its_own_block(
             "source_block_id": "p3-b1",
             "value": 0.8,
             "unit": "nM",
-            "assay": "SPR",
         },
         {
             "kind": "number",
