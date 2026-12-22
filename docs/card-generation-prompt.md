@@ -1,0 +1,57 @@
+# CLB 卡片生成提示词
+
+本文固定**英文主卡片生成任务**的 system 提示词与 user 消息模板，是[卡片内容规范](card-content-standard.md)在模型调用环节的落地；分节内容标准见该规范 §6.1。内容规则以卡片内容规范为准；修改提示词时应同步核对该规范。
+
+中文译本是独立任务，只读取英文主卡片，不读取 PDF；不生成领域或证据，也不翻译作者关键词。其提示词另行规范，不在本页。
+
+## 1 存放与调用
+
+提示词模板位于后端仓库的 `clb/prompts/`，随 Git 版本管理（见[工程规范](engineering-standards.md)）。本页的两段提示词分别直接引用以下两份模板文件，不在文档中另存副本：
+
+| 文件 | 用途 |
+|---|---|
+| `clb/prompts/card_generation.en.system.txt` | system role 的提示词 |
+| `clb/prompts/card_generation.en.user.txt` | user role 的消息模板 |
+
+提示词属于后端代码资产，**不进数据库，也不作为 HTTP 接口的入参或出参**：`cards` 表只保存生成结果与 `model` 等字段，接口不返回提示词（见[接口设计](interface-design.md) 6.2 节）。客户端不能指定或覆盖提示词。
+
+运行时由卡片生成任务读取模板、渲染占位符，再经模型适配器发给模型：
+
+```text
+clb/prompts/card_generation.en.system.txt
+clb/prompts/card_generation.en.user.txt
+        ↓ 卡片生成任务读取并渲染占位符
+domain/cards.py → adapters/llm.py（system + user messages）
+        ↓
+模型返回 JSON → 结构校验、原文定位 → 写 cards
+```
+
+## 2 System 提示词
+
+```text
+--8<-- "clb/prompts/card_generation.en.system.txt"
+```
+
+## 3 User 消息模板
+
+```text
+--8<-- "clb/prompts/card_generation.en.user.txt"
+```
+
+## 4 占位符与调用约定
+
+| 占位符 | 填入内容 |
+|---|---|
+| `{{domains_json}}` | 配置 `domains` 完整词条数组的 JSON 文本，例如 `["antibody-design","protein-design"]`。传完整配置数组，由模型从中选取命中项。 |
+| `{{paper_text}}` | 当前提取结果对应 `text` 文件的原始文本。所有 `evidence[].quote` 必须逐字取自这段文本，不要清洗标点、空白或大小写。 |
+
+- System 提示词放 `system` role，渲染后的用户消息放 `user` role。
+- `paper_text` 必须与锚点定位使用的提取文本一致；`quote` 的逐字匹配与 `after` 的定位均由服务端完成。
+- `keywords` 不在模型输出中：它由提取阶段从文章作者关键词识别，写入 `extractions.keywords` 并回写 `papers.keywords`（见 [PRD FR-203](product-requirements.md#fr-203)）。卡片生成任务不生成、改写、翻译或补写关键词；`domains` 仍由模型从配置词条中选取。
+- 提示词约束不能代替服务端校验。模型返回后至少校验：JSON 结构（顶层恰为 `tldr`、`sections`、`domains`，不得含 `keywords`）；五个节的 key、heading 与顺序；`block.id` 唯一；`citations[].after` 在所属 `text` 中恰好出现一次；`evidence[].quote` 能在 `paper_text` 中逐字找到；`number` 候选的 `value`/`unit`；`domains` 是否来自配置白名单。任何一项不通过都不得写 `ok`。
+- 证据候选全部无法定位时，本次英文主卡片生成按失败处理，不得静默删证据、删句后写入成功。
+
+## 5 修改与留痕
+
+- 修改提示词 = 修改 `clb/prompts/` 下的模板文件并提交评审，不是调接口或改数据库。已有卡片不会因改提示词自动重写；需要重写时按卡片重写流程生成新 `version`，旧卡按规则置 `superseded`。
+- 当前 `cards` 表只记录 `model`，没有提示词版本字段；提示词版本随 Git 提交和应用发布版本追溯。若要做到逐卡片可审计，可在数据设计中为 `cards` 增加 `prompt_version` 或 `prompt_hash`（只存版本标识，不存提示词全文），并同步升级迁移和接口模型。

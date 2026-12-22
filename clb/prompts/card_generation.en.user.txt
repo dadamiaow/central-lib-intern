@@ -1,0 +1,9 @@
+请根据以下输入生成这篇文献的英文主卡片。
+
+domains（配置词条，只能原样选取）：
+{{domains_json}}
+
+paper_text（当前提取正文；所有 quote 必须逐字取自这里）：
+<<<PAPER_TEXT
+{{paper_text}}
+PAPER_TEXT>>>

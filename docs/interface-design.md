@@ -82,7 +82,7 @@ flowchart LR
 
 - 本版本所有列表接口都返回 `CursorPage<T>`：`{"items": [...], "next_cursor": string|null}`。不返回裸数组。
 - 列表接口统一接受 `limit`（integer，默认 50，最大 200）和 `cursor`（不透明 string）；省略 `cursor` 取第一页，没有更多数据时 `next_cursor` 为 `null`；接口详情在请求表中逐项列出这两个参数。
-- `GET` 查询参数中的多值过滤使用同名参数重复表达，例如 `?tag=a&tag=b`，不使用逗号拼接。同一字段多值为 OR；不同字段之间为 AND。
+- `GET` 查询参数中的多值过滤使用同名参数重复表达，例如 `?keyword=a&keyword=b`，不使用逗号拼接。同一字段多值为 OR；不同字段之间为 AND。
 - 各列表接口列出的过滤参数之外，不再接受未声明的过滤语义。过滤参数的枚举值沿用数据设计中对应字段的取值。
 - 每个列表接口在说明中给出排序；未明确说明时按最新记录在前排序。分页必须使用稳定排序；非法 `limit` 或 `cursor` 返回 `400 INVALID_ARGUMENT`。
 - 过滤参数只影响查询结果，不改变资源状态；写接口不使用列表过滤参数。
@@ -223,11 +223,11 @@ API 补充字段：
 | 模型 | 定义 |
 |---|---|
 | `KnowledgeCardLanguage` | `lang`、`card_id`、`source_card_id`、`version`、`tldr`、`review_status`、`indexable` |
-| `KnowledgeCard` | `paper_id`、`slug`、`title`、`kind`、`year`、`stage`、`tags`（`array<string>`）、`domains`（`array<string>`）、`authors`、`journal`、`doi`、`primary_lang`（固定 `en`）、`languages`（`array<KnowledgeCardLanguage>`） |
+| `KnowledgeCard` | `paper_id`、`slug`、`title`、`kind`、`year`、`stage`、`keywords`（`array<string>`）、`domains`（`array<string>`）、`authors`、`journal`、`doi`、`primary_lang`（固定 `en`）、`languages`（`array<KnowledgeCardLanguage>`） |
 | `KnowledgeCardLanguageDetail` | `KnowledgeCardLanguage` + `source_extraction_id`、`source_hash`、`model`、`body_json`、`anchors` |
 | `KnowledgeCardDetail` | `KnowledgeCard` + `parent_id`、`retracted_at`；`languages` 改为 `array<KnowledgeCardLanguageDetail>` |
 
-`KnowledgeCard.title` 是文献题名（`papers.title`），所有语言视图共用。`tags` 只含自由标签，`domains` 只含配置命中的领域词条，两者分别返回、各自去重。`authors` 使用 `papers.authors` 结构，`journal`、`doi` 可为 `null`。
+`KnowledgeCard.title` 是文献题名（`papers.title`），所有语言视图共用。`keywords` 是文章作者关键词，保留原文语言和写法、不由模型生成；`domains` 只含配置命中的领域词条；两者分别返回、各自去重。`authors` 使用 `papers.authors` 结构，`journal`、`doi` 可为 `null`。
 
 - 列表每篇文献族只返回当前版本且英文主卡片 `status=ok` 的一条；中文译本可用时一并返回，不单独决定列表是否存在。
 - 详情中 `languages` 只包含 `status=ok` 的可用语言；中文不可用时只用英文，不伪造中文。翻译过程状态通过 API-303 查询。
@@ -241,7 +241,7 @@ API 补充字段：
 | 字段 | 类型 | 可空 | 说明 |
 |---|---|---|---|
 | `project_id` | string(ulid) | 是 | 项目过滤；省略或为 `null` 不过滤 |
-| `tags` | array<string> | 是 | 标签/研究领域过滤，同时匹配 `papers.tags` 与 `papers.domains`；同字段多值为 OR |
+| `keywords` | array<string> | 是 | 关键词/研究领域过滤，同时匹配 `papers.keywords` 与 `papers.domains`；同字段多值为 OR |
 | `stage` | string(enum) | 是 | 文献进度过滤 |
 
 `SearchHit`：
@@ -332,7 +332,7 @@ API 补充字段：
   "kind": "paper",
   "year": 2024,
   "stage": "checked",
-  "tags": ["affinity-maturation", "influenza"],
+  "keywords": ["affinity maturation", "influenza"],
   "domains": ["antibody-design", "protein-design"],
   "authors": [{"name": "Zhang San", "orcid": "", "order": 1}],
   "journal": "Example Journal",
@@ -380,7 +380,7 @@ API 补充字段：
   "index_build_id": "01J9Z6K3M8Q2R5T7V0W1X2Y4Z1",
   "model": "model-name-and-version",
   "retrieval": {
-    "filters": {"project_id": null, "tags": [], "stage": null},
+    "filters": {"project_id": null, "keywords": [], "stage": null},
     "hits": [
       {
         "chunk_id": "01J9Z6K3M8Q2R5T7V0W1X2Y3Z9",
@@ -741,7 +741,7 @@ Content-Type: application/json
 | 位置 | 字段 | 类型 | 必填 | 可空 | 说明 |
 |---|---|---|---|---|---|
 | query | `project_id` | string(ulid) | 否 | 否 | 项目过滤 |
-| query | `tag` | array<string> | 否 | 否 | 可重复；标签/研究领域过滤，同时匹配 `tags` 与 `domains` |
+| query | `keyword` | array<string> | 否 | 否 | 可重复；关键词/研究领域过滤，同时匹配 `keywords` 与 `domains` |
 | query | `author` | array<string> | 否 | 否 | 可重复；作者姓名精确匹配 |
 | query | `journal` | array<string> | 否 | 否 | 可重复；刊名精确匹配 |
 | query | `year` | integer | 否 | 否 | 年份精确匹配 |
@@ -757,7 +757,7 @@ Content-Type: application/json
 **请求示例**
 
 ```http
-GET /api/v1/papers?project_id=01J9Z6K3M8Q2R5T7V0W1X2Y3Z4&tag=antibody-design&tag=protein-design&stage=checked&limit=50
+GET /api/v1/papers?project_id=01J9Z6K3M8Q2R5T7V0W1X2Y3Z4&keyword=antibody-design&keyword=protein-design&stage=checked&limit=50
 ```
 
 #### API-202 文献详情 {: #api-202 }
@@ -766,7 +766,7 @@ GET /api/v1/papers?project_id=01J9Z6K3M8Q2R5T7V0W1X2Y3Z4&tag=antibody-design&tag
 
 **关联需求**：[FR-201 文献主档与标识](product-requirements.md#fr-201)。
 
-返回 `Paper`；包含版本、`tags`、`domains`、阶段、撤稿状态等字段。后续启用全文获取时额外返回 `fulltext_state`。
+返回 `Paper`；包含版本、`keywords`、`domains`、阶段、撤稿状态等字段。后续启用全文获取时额外返回 `fulltext_state`。
 
 **请求**
 
@@ -1039,7 +1039,7 @@ GET /api/v1/extractions/01J9Z6K3M8Q2R5T7V0W1X2Y3Z8
 
 `GET /api/v1/papers/{paper_id}/cards` · 本期
 
-**关联需求**：[FR-301 英文主卡片生成与中文翻译](product-requirements.md#fr-301)、[FR-302 卡片版本、过期与标签](product-requirements.md#fr-302)。
+**关联需求**：[FR-301 英文主卡片生成与中文翻译](product-requirements.md#fr-301)、[FR-302 卡片版本、过期与关键词](product-requirements.md#fr-302)。
 
 按语言分组、版本倒序返回该版本全部语言卡片，包括 `generating`、`failed`、`ok`、`superseded`；用于内部审核和版本历史，不只返回当前 `ok` 卡片。中文译本的 `source_card_id` 指向同篇英文主卡片，不存在中文译本表示尚未翻译。
 
@@ -1610,7 +1610,7 @@ POST /api/v1/index-builds/01J9Z6K3M8Q2R5T7V0W1X2Y3A3/set-current
 | 位置 | 字段 | 类型 | 必填 | 可空 | 说明 |
 |---|---|---|---|---|---|
 | query | `project_id` | string(ulid) | 否 | 否 | 项目过滤 |
-| query | `tag` | array<string> | 否 | 否 | 可重复；标签/研究领域过滤，同时匹配 `tags` 与 `domains` |
+| query | `keyword` | array<string> | 否 | 否 | 可重复；关键词/研究领域过滤，同时匹配 `keywords` 与 `domains` |
 | query | `stage` | string(enum) | 否 | 否 | `identified`、`archived`、`extracted`、`carded`、`checked`、`reviewed`、`indexed` |
 | query | `limit` | integer | 否 | 否 | 默认 50，最大 200；见 [§2.2](#22) |
 | query | `cursor` | string | 否 | 否 | 不透明游标，省略取第一页；见 [§2.2](#22) |
@@ -1620,7 +1620,7 @@ POST /api/v1/index-builds/01J9Z6K3M8Q2R5T7V0W1X2Y3A3/set-current
 **请求示例**
 
 ```http
-GET /api/v1/knowledge-cards?project_id=01J9Z6K3M8Q2R5T7V0W1X2Y3Z4&tag=antibody-design&limit=50
+GET /api/v1/knowledge-cards?project_id=01J9Z6K3M8Q2R5T7V0W1X2Y3Z4&keyword=antibody-design&limit=50
 ```
 
 #### API-702 知识卡片详情 {: #api-702 }
@@ -1666,7 +1666,7 @@ GET /api/v1/knowledge-cards/01J9Z6K3M8Q2R5T7V0W1X2Y3Z5
 | 位置 | 字段 | 类型 | 必填 | 可空 | 说明 |
 |---|---|---|---|---|---|
 | body | `query` | string | 是 | 否 | 查询文本 |
-| body | `filters` | `SearchFilters` | 否 | 是 | 项目、标签/研究领域、阶段过滤 |
+| body | `filters` | `SearchFilters` | 否 | 是 | 项目、关键词/研究领域、阶段过滤 |
 | body | `top_k` | integer | 否 | 否 | 默认 8，最大 50 |
 
 **响应**
@@ -1687,7 +1687,7 @@ Content-Type: application/json
   "query": "抗体亲和力的关键结果是什么？",
   "filters": {
     "project_id": "01J9Z6K3M8Q2R5T7V0W1X2Y3Z4",
-    "tags": [
+    "keywords": [
       "antibody-design"
     ],
     "stage": "checked"
@@ -1734,7 +1734,7 @@ Content-Type: application/json
   "session_id": "01J9Z6K3M8Q2R5T7V0W1X2Y3A7",
   "filters": {
     "project_id": "01J9Z6K3M8Q2R5T7V0W1X2Y3Z4",
-    "tags": [],
+    "keywords": [],
     "stage": null
   },
   "top_k": 8
@@ -2153,7 +2153,7 @@ GET /healthz
 
 ### 6.4 提取与存储
 
-PDF 解析由 MinerU 适配器完成，属于内部适配器；其输出映射到 `extractions` 的 `text_file_id`、`layout_file_id`、`assets` 及 `files`，不单独暴露 HTTP 接口。存储根目录、备份目标和文件写入规则由部署配置和工程规范决定。
+PDF 解析由 MinerU 适配器完成，属于内部适配器；其输出映射到 `extractions` 的 `text_file_id`、`layout_file_id`、`assets` 及 `files`，不单独暴露 HTTP 接口。提取流程同时从正文的作者关键词段识别作者关键词，写入 `extractions.keywords` 并回写 `papers.keywords`（见 PRD FR-203），不由卡片模型生成。存储根目录、备份目标和文件写入规则由部署配置和工程规范决定。
 
 ### 6.5 全文获取（后续版本）
 
@@ -2163,7 +2163,8 @@ PDF 解析由 MinerU 适配器完成，属于内部适配器；其输出映射�
 
 | 日期 | 变更 | 说明 |
 |---|---|---|
-| 2026-12-22 | 规范卡片展示与内容 | `KnowledgeCard` 增加 `authors`、`domains`、`journal`、`doi`；卡片直接使用文献题名；`body_json` 使用五节 `schema 2` 与内嵌 `citations`；`tags`/`domains` 分别返回；展示结构和 LLM 输出规则见卡片内容规范 |
+| 2026-12-22 | 关键词改取文章作者关键词 | 英文主卡片模型输出不再包含 `keywords`；`KnowledgeCard.keywords` 来自文章作者关键词（`extractions.keywords` 回写 `papers.keywords`）；分节内容与展示形式以卡片内容规范 §6 为准 |
+| 2026-12-22 | 规范卡片展示与内容 | `KnowledgeCard` 增加 `authors`、`domains`、`journal`、`doi`；卡片直接使用文献题名；`body_json` 使用五节 `schema 2` 与内嵌 `citations`；`keywords`/`domains` 分别返回；展示结构和 LLM 输出规则见卡片内容规范 |
 | 2026-12-22 | 每个接口详情补充关联需求 | 在方法路径下列出总览映射的功能需求名称与链接，总览仍是唯一维护入口；接口文档规范同步要求 |
 | 2026-12-22 | 为全部接口补充请求示例 | 54 个业务接口和 `healthz` 均给出具体请求示例，包含 URL、路径参数、query/header 及 body/formData 的示例值；更新 §5 和接口文档规范 |
 | 2026-12-22 | 明确请求体和布尔查询参数 | 除通用 HTTP 头外只接受请求表列出的业务参数；未列 `body`/`formData` 的接口不接收请求体；查询布尔值统一为 `true`/`false`，下载示例改为 `?download=true` |

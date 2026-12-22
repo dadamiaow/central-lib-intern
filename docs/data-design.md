@@ -164,7 +164,7 @@ ORDER BY year, added_at;
 | `journal` | 期刊或会议，可空｜取自 `intake.metadata_json.journal` |
 | `year` | 发表年份｜取自 `intake.metadata_json.year` |
 | `authors` | 作者 JSON `[{"name":"Harris CR","orcid":"","order":1}]`｜取自 `intake.metadata_json.authors` |
-| `tags` | 自由标签 JSON 数组｜模块 5 写英文主卡片时由模型根据摘要生成 1–5 个英文标签（小写 kebab-case），单独存入本字段。中文翻译不重新生成标签。`tags` 为空时由成功的英文主卡片写入，后续成功英文主卡片可补写；非空后不再覆盖 |
+| `keywords` | 作者关键词 JSON 数组｜来自文章自身，不由 LLM 生成。模块 4 提取成功时从当前提取正文的作者关键词段识别，写入 `extractions.keywords` 并同步回写本字段；保留原文语言、大小写、写法和顺序，只去首尾空白及列表分隔符，去重只去掉完全相同的重复项，不翻译、不改写、不转 kebab-case、不扩充。文章没有作者关键词时为空数组 `[]`，不得用模型补词。以最新成功提取的关键词为准；中文翻译不涉及关键词 |
 | `domains` | 研究领域 JSON 数组｜模块 5 写英文主卡片时按 `clb-config.yaml` 的 `domains` 匹配，保存服务端校验后的命中词条，单独存入本字段。中文翻译不重新生成领域。`domains` 为空时由成功的英文主卡片写入，后续成功英文主卡片可补写；非空后不再覆盖 |
 | `stage` | 进度：identified（已识别）/ archived（已归档）/ extracted（已提取）/ carded（已建卡）/ checked（已校验）/ reviewed（已复核）/ indexed（已索引）｜由各模块推进，只前进不后退；校验失败或卡片重写时保持原值。`reviewed` 只在该篇有复核工单时写入，无工单可跳过。全库唯一进度来源，失败查 `failures`，撤稿看 `retracted_at` |
 | `parent_id` | 同作品根行｜新版本指向该作品首次入库的行（根行），命中行本身是版本时取它的根行；根行为 NULL。版本族查询＝`paper_id = 根 OR parent_id = 根` |
@@ -173,7 +173,7 @@ ORDER BY year, added_at;
 | `updated_at` | 最后变更时间｜任何字段变更时刷新 |
 
 **作用**：一篇文献一行，其余模块全部指向它；同作品的多个版本按 `parent_id` 归族。
-**调用**：模块 3–9 以 `paper_id` 挂载；模块 10 按 `stage`、`tags`/`domains` 与项目过滤（标签过滤同时匹配两者），支持按 `authors` JSON 中的作者姓名、`journal` 和 `year` 做元数据精确检索，卡片再按可索引谓词过滤；模块 5 生成卡片后回写 `tags` 与 `domains`；模块 2 按强标识与 `title_key` 判重并挂 `parent_id`。
+**调用**：模块 3–9 以 `paper_id` 挂载；模块 10 按 `stage`、`keywords`/`domains` 与项目过滤（关键词过滤同时匹配两者），支持按 `authors` JSON 中的作者姓名、`journal` 和 `year` 做元数据精确检索，卡片再按可索引谓词过滤；模块 4 提取成功后回写 `keywords`，模块 5 生成卡片后回写 `domains`；模块 2 按强标识与 `title_key` 判重并挂 `parent_id`。
 
 **不支持删除**：文献只增不删。撤稿用 `retracted_at` 标记，退出项目只把 `project_papers.active` 置 0，检索时按撤稿与项目关联状态过滤。
 
@@ -289,11 +289,12 @@ vector_root/                                向量索引
 | `text_file_id` | 正文 Markdown｜指向 `files` 中 `role=text` 的行；成功时必填，进行中或失败为 NULL |
 | `layout_file_id` | 版式坐标 JSON｜指向 `files` 中 `role=layout` 的行，保存每行文字的页码与 PDF 坐标；MinerU 能输出坐标时成功必填，否则为 NULL |
 | `assets` | 图片与表格清单 JSON｜`[{"file_id":"01J...","kind":"figure","page":3,"caption":"..."}]`，`kind` 只取 `figure` 或 `table`，按原文阅读顺序排列；`kind` 必须与对应 `files.role` 一致，两处同一次事务写入 |
+| `keywords` | 作者关键词 JSON 数组｜成功时从 `text_file_id` 正文的作者关键词段识别并必填（未找到为 `[]`），进行中或失败为 NULL；保留原文语言、大小写、写法和顺序，只去首尾空白及列表分隔符，不做模型改写、翻译或扩充。该字段是文章原始关键词，供模块 4 回写 `papers.keywords`；不依赖卡片生成 |
 | `status` | 状态：running（进行中）/ ok（成功）/ failed（失败）｜开始时写 running，结束后改写 |
 | `at` | 提取开始时间｜写入时刻；每次重试或引擎版本变化都新建一行 |
 
 **作用**：记录每一次提取尝试，同篇可保留多行用于比较不同提取尝试或版本；当前提取结果取同篇 `status='ok'` 且 `text_file_id` 非空、`at` 最新的一行。产物路径一律从 `files` 查，本表只存 `file_id`。输入只取同族最新版；非最新版或存在未结、已撤销的 `reviews(kind=version)` 的文献停在 `archived`，不提取。
-**调用**：模块 5 按 `text_file_id`、`layout_file_id`、`assets` 取正文、坐标、图表作卡片素材与锚点依据；模块 9 不直接切正文，只以 `text_file_id` 对应文件的哈希判断卡片是否过期；模块 10 定位到具体页。
+**调用**：模块 4 从 `text_file_id` 正文识别作者关键词写入本表并回写 `papers.keywords`；模块 5 按 `text_file_id`、`layout_file_id`、`assets` 取正文、坐标、图表作卡片素材与锚点依据；模块 9 不直接切正文，只以 `text_file_id` 对应文件的哈希判断卡片是否过期；模块 10 定位到具体页。
 
 ---
 
@@ -318,7 +319,7 @@ vector_root/                                向量索引
 
 中英文视图的文献题名都直接取 `papers.title`。
 
-**多语言**：英文主卡片由 LLM 读取当前提取内容生成，并按 FR-303 定位原文建立锚点。中文译本只在英文主卡片 `ok` 后，以英文主卡片的 `tldr`、`body_json`（含节 key、block_id、`citations`、refs、数字与单位）为输入翻译；不重新读取 PDF、不重新提取证据、不建锚点、不生成标签或领域。中文译本必须保留相同的节 key、block_id、`citations` 数量与顺序、refs、数字与单位，`after` 换成中文正文中的唯一对应文本，`source_card_id` 指向该英文主卡片，`source_extraction_id` 与 `source_hash` 与英文主卡片一致。英文主卡片重写或被替代时，旧中文译本必须置 `superseded`，并在新英文主卡片 `ok` 后重译；中文翻译失败只重试中文，不影响英文主卡片。英文主卡片成功即推进 `papers.stage` 到 `carded`（只前进）。
+**多语言**：英文主卡片由 LLM 读取当前提取内容生成，并按 FR-303 定位原文建立锚点。中文译本只在英文主卡片 `ok` 后，以英文主卡片的 `tldr`、`body_json`（含节 key、block_id、`citations`、refs、数字与单位）为输入翻译；不重新读取 PDF、不重新提取证据、不建锚点、不改写作者关键词、不生成领域。中文译本必须保留相同的节 key、block_id、`citations` 数量与顺序、refs、数字与单位，`after` 换成中文正文中的唯一对应文本，`source_card_id` 指向该英文主卡片，`source_extraction_id` 与 `source_hash` 与英文主卡片一致。英文主卡片重写或被替代时，旧中文译本必须置 `superseded`，并在新英文主卡片 `ok` 后重译；中文翻译失败只重试中文，不影响英文主卡片。英文主卡片成功即推进 `papers.stage` 到 `carded`（只前进）。
 
 **展示规则**：对外的知识卡片按当前版本的 `paper_id` 显示一张，页面提供 en/zh 切换；旧版本及 `superseded` 卡片不显示。英文主卡片是唯一主内容，中文译本可用时展示同一张卡片的中文视图，不把两种语言当作两个独立板块；英文主卡片不可用时不得只展示中文译本，中文译本不可用时只展示英文主卡、不伪造中文。锚点与校验属于英文主卡片，切换语言不改变锚点目标；中文卡片详情返回源英文主卡片的锚点。
 
@@ -547,7 +548,7 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 | `session_id` | 会话编号｜由会话建立时生成 |
 | `question` | 提问｜用户输入 |
 | `answer` | 回答｜模型产出；模型调用或引用校验失败时为 NULL；无命中时不调用模型，写固定提示 |
-| `retrieval` | 命中结果 JSON｜`{"filters":{"project_id":"...","tags":["..."],"stage":"..."},"hits":[{"chunk_id":"...","card_id":"...","score":0.87}]}`；过滤条件与命中一并存快照 |
+| `retrieval` | 命中结果 JSON｜`{"filters":{"project_id":"...","keywords":["..."],"stage":"..."},"hits":[{"chunk_id":"...","card_id":"...","score":0.87}]}`；过滤条件与命中一并存快照 |
 | `index_build_id` | 本次使用的索引｜指向 `index_builds.id`；换模型后可回溯当时用的哪套向量 |
 | `model` | 生成答案的模型｜调用时记录；无命中未调用模型时为 NULL |
 | `at` | 时间｜写入时刻 |
@@ -557,7 +558,7 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 
 无命中时 `retrieval.hits=[]`、`answer` 为固定提示、`model=NULL`，仍记录 `chat_log`；模型调用或引用校验失败时 `answer=NULL`，同步问答失败不进入 `failures`，由用户重新提问，不自动重跑。
 
-检索范围：只取满足模块 9「可索引谓词」的卡片，命中后按谓词二次过滤，索引滞后时不会返回已失效的卡片；再按项目、`tags`/`domains`、`stage` 过滤（标签过滤同时匹配两者）。
+检索范围：只取满足模块 9「可索引谓词」的卡片，命中后按谓词二次过滤，索引滞后时不会返回已失效的卡片；再按项目、`keywords`/`domains`、`stage` 过滤（关键词过滤同时匹配两者）。
 
 ---
 
