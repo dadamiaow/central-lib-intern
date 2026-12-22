@@ -1,33 +1,33 @@
 # CLB 数据与记录设计
 
-> 本文档是 CLB 的数据字典正文。业务规则见《[产品需求文档](product-requirements.md)》，协议见《[接口设计文档](interface-design.md)》，实现约定见《[工程规范](engineering-standards.md)》。
+> 本文档是 CLB 的数据字典正文。业务规则见《产品需求文档》，协议见《接口设计文档》，实现约定见《工程规范》。
 >
 > 本文只保留字段与数据约束；业务行为见产品需求文档。
 
 > 主键 `paper_id` 贯穿全库。共 **17 张表**。
 > 字段含义后标 `｜` 的，说明**这个值是怎么算出来或判断出来的**。
-> 本文件只写数据与记录；触发、调度、超时阈值等流程细节见《[产品需求文档](product-requirements.md)》第 5 章。
+> 本文件只写数据与记录；触发、调度、超时阈值等流程细节见《产品需求文档》4.8 节。
 
 ## 通用约定与边界
 
 - **标识**：单列主键由系统生成，用 ULID；关联表（如 `project_papers`）用联合主键。`paper_id` 贯穿全库；其他表只存 `file_id`、`card_id` 等引用，不存路径。
-- **派生字段**：字段说明中带 `｜` 的由程序写入，禁止手填。`files` 不设 `origin`：「原件」由 `role` 判定——`pdf`/`supplement`/`dataset`/`code` 是原件（必须备份），`text`/`layout`/`figure`/`table` 是派生（可重建）。
+- **派生字段**：字段说明中带 `｜` 的由程序写入，禁止手填。「原件」由 `role` 判定——`pdf`/`supplement`/`dataset`/`code` 是原件（必须备份），`text`/`layout`/`figure`/`table` 是派生（可重建）。
 - **时间**：一律存 UTC ISO-8601 文本（如 `2026-12-16T05:00:00Z`），展示按本地时区。
 - **空值**：可空列一律 NULL，不存空串；唯一列无值存 NULL。
 - **外键**：开启 `PRAGMA foreign_keys=ON`；外键一律 `RESTRICT`，不级联删除；`failures.module`+`ref_id` 是逻辑引用，不建外键。
-- **只增不删**：业务行不物理删除。撤稿用 `retracted_at`，取消项目关联用 `project_papers.active=0`，旧卡片用 `superseded`，校验历史保留；仅派生文件可按 `extraction_id` 清理半成品。
+- **只增不删**：业务行不物理删除。撤稿用 `retracted_at`，取消项目关联用 `project_papers.active=0`，旧版本卡片用 `superseded`，校验历史保留；仅派生文件可按 `extraction_id` 清理半成品。
 - **进度流**：`identified → archived → extracted → carded → checked → [reviewed] → indexed`；`reviewed` 仅在该篇有复核工单时出现。失败看 `failures`，撤稿看 `retracted_at`。`needs_review`、`disputed`、`superseded` 等是分支状态，不是进度。
-- **边界**：不做文献合并（错判的重复行不建卡、不索引；错判可人工改 `intake.decision`，但不合并行）；不建用户表，`actor`/`reviewer` 记调用方传入的名字，不校验身份；本期不做登录与权限；流程事件与日志本期不设计；图表锚点等有图像坐标后再加。
+- **边界**：不做文献合并（错判的重复行不建卡、不索引；错判可人工改 `intake.decision`，但不合并行）；不建用户表，`actor`/`reviewer` 记调用方传入的名字，不校验身份；本期不做登录与权限；本期不实现自动获取全文，缺 PDF 时等用户补传；流程事件与日志本期不设计；图表锚点等有图像坐标后再加。
 
 ## 总览
 
 | 模块 | 表 | 主键 | 主要外键 | 用途 |
 |---|---|---|---|---|
-| 1 获取文献 | `intake` | `id` | `paper_id` → `papers` | 四种入口的收件流水；未入库的投递也留档 |
+| 1 获取文献 | `intake` | `id` | `project_id` → `projects`；`paper_id` → `papers` | 四种入口的收件流水；未入库的投递也留档；项目可选 |
 | 2 识别与去重 | `papers` | `paper_id` | `parent_id` → `papers` | 一篇文献一行，同作品多版本归族 |
 | 3 归档原件 | `files` | `file_id` | `paper_id` → `papers`；`extraction_id` → `extractions` | 原件与派生文件的唯一登记处 |
 | 4 提取全文与图表 | `extractions` | `id` | `paper_id`；`source_file_id` / `text_file_id` / `layout_file_id` → `files` | 每次提取尝试；当前结果取最新 `ok` |
-| 5 撰写卡片与翻译 | `cards` | `card_id` | `paper_id`；`source_extraction_id` → `extractions` | 四节卡片，中英各一张 |
+| 5 撰写卡片与翻译 | `cards` | `card_id` | `paper_id`；`source_extraction_id` → `extractions`；`source_card_id` → `cards`（中文译本） | 四节卡片，英文主卡片 + 中文译本 |
 |  | `anchors` | `anchor_id` | `card_id` → `cards`；`source_file_id` → `files` | 文字与数字锚点，点到原文位置 |
 |  | `card_chunks` | `chunk_id` | `card_id` → `cards` | 卡片分块，供向量化 |
 |  | `card_vectors` | `vector_id` | `chunk_id` → `card_chunks`；`index_build_id` → `index_builds` | 分块到向量的映射 |
@@ -41,8 +41,6 @@
 | 12 失败与重试处理 | `failures` | `id` | —（`module`+`ref_id` 逻辑引用） | 失败队列、巡检与转人工 |
 | 13 备份与恢复 | `backups` | `id` | — | 备份清单与恢复依据 |
 
-<a id="er-diagram"></a>
-
 ## 关系图
 
 ```mermaid
@@ -54,9 +52,11 @@ erDiagram
     papers ||--o{ cards : "paper_id"
     papers ||--o{ project_papers : "paper_id"
     projects ||--o{ project_papers : "project_id"
+    projects ||--o{ intake : "project_id"
     projects ||--o{ subscriptions : "project_id"
     extractions |o--o{ files : "extraction_id（派生）"
     extractions ||--o{ cards : "source_extraction_id"
+    cards |o--o{ cards : "source_card_id（中文译本）"
     files ||--o{ anchors : "source_file_id"
     cards ||--o{ anchors : "card_id"
     anchors ||--o{ checks : "anchor_id"
@@ -81,13 +81,12 @@ erDiagram
 
 ## 1 获取文献
 
-<a id="data-intake"></a>
-
 ### 表 `intake`（收件流水）
 
 | 字段 | 含义 |
 |---|---|
 | `id` | 收件编号｜系统生成 |
+| `project_id` | 所属项目｜用户投递和订阅投递均可选；提供时必须存在且 `active=1`；订阅带项目时继承 `subscriptions.project_id` |
 | `channel` | 途径：`by_doi`（只给 DOI）/ `by_link`（只给链接）/ `by_file`（上传文件）/ `by_subscription`（订阅发现）｜由投递入口决定 |
 | `actor` | 提交者：用户名 / `admin` / `ai:<sub_id>`｜订阅场景记 `ai:<sub_id>` |
 | `input_value` | 投递值，形态随 `channel`：DOI / URL / 文件绝对路径 / 订阅条目 ID｜投递方提供 |
@@ -109,8 +108,10 @@ erDiagram
 
 **门禁**：先尽力解析标识（DOI / PMID / arXiv）；`doi_status` 为 `found` 或 `not_found`，且 `metadata_status='ok'`，才做判重。`doi_status='failed'` 不建行，进 `failures` 重试。
 
+**项目关联**：投递带 `project_id` 时，项目须存在且有效；不提供时仍可收件，不自动建立项目关联，之后可人工关联。判重得到 `paper_id` 后（`create_paper`/`create_version`/`duplicate`/`attach_file`），由模块 8 按非空的 `intake.project_id` 自动建立或恢复 `project_papers` 关联；新建关联的 `role` 默认 `to_read`，已存在且有效的关联不覆盖角色，已取消的关联恢复同一行并置 `active=1`。关联唯一约束冲突按已存在处理；关联失败按统一失败处理，不重复建关联。
+
 **作用**：四种入口（DOI / 链接 / 文件 / 订阅）的唯一入口，统一解析、校验与判重；未入库的也留档。有无 DOI 走同一套流程。
-**调用**：模块 2 用 `file_sha256`、`doi`/`pmid`/`arxiv_id` 与 `title_key` 判重，用 `metadata_json` 建 `papers`；模块 11 以 `channel=by_subscription` 写入；按 `doi_source` 统计 DOI 提取率，按 `decision` 统计新增与版本比例，按 `metadata_status` 统计元数据合格率。
+**调用**：模块 2 用 `file_sha256`、`doi`/`pmid`/`arxiv_id` 与 `title_key` 判重，用 `metadata_json` 建 `papers`；模块 8 在 `intake.project_id` 非空时按该项目与 `paper_id` 建立或恢复项目关联；模块 11 以 `channel=by_subscription` 写入，带项目时继承订阅的 `project_id`；按 `doi_source` 统计 DOI 提取率，按 `decision` 统计新增/版本数量及新增占比，按 `metadata_status` 统计元数据合格率。
 
 `needs_review` 不是失败、不进 `failures`：人工在 `intake` 上把 `decision` 改为 `create_paper` / `create_version` / `duplicate` 后，重跑单元仍是一次投递。
 
@@ -125,9 +126,9 @@ DOI 不是必填。有无 DOI 走同一套判重：标识能解析出来就先�
 | 命中标题族、两侧版本不同 | `create_version`，`parent_id` 指向该作品根行（首次入库的行） |
 | 非最新版（如正式版先到、预印本后到） | 建行归档，停在 `archived`，不提取、不建卡 |
 | 最新版且同族没有其他版本的 `ok` 卡片 | 正常提取建卡 |
-| 最新版且同族已有其他版本的 `ok` 卡片 | 停在 `archived`，开 `reviews(kind=version)`，人工「替代」后再建卡 |
+| 最新版且同族已有其他版本的 `ok` 卡片 | 停在 `archived`，开 `reviews(kind=version)`，人工「替换」后再建卡 |
 
-**同族卡片规则**：同一文献族只在知识库中展示当前版本的一张知识卡片（页面提供中/英切换）；`cards` 仍按语言各存一行。只有当前版本可以持有 `ok` 卡片，同一版本每种语言至多一张 `ok`；同一版本其他语言的 `ok` 卡片不构成版本冲突。新版本替换通过时，旧版本所有语言卡片置 `superseded`。建卡完成准备写 `ok` 时再查一次同族：已有其他版本的 `ok` 卡片或已出现更新的当前版本，则不写 `ok`，改开版本工单。
+**同族卡片规则**：同一文献族只在知识库中展示当前版本的一张知识卡片（英文主卡片及可用的中文译本，页面提供中/英切换）；`cards` 按语言分别存行。英文主卡片是唯一内容来源，同一版本至多一张 `ok` 的英文主卡片；中文译本必须是其英文主卡片的翻译，`source_card_id` 指向同篇、同提取的当前英文主卡片，同一版本至多一张 `ok` 中文译本。新版本替换通过时，旧版本英文主卡片及全部中文译本置 `superseded`。建卡完成准备写 `ok` 时再查一次同族：英文主卡片遇到已有其他版本的 `ok` 卡片或已出现更新的当前版本，则不写 `ok`，改开版本工单；中文译本只在其来源英文主卡片仍为当前有效主卡片时写 `ok`。
 
 **查询**：
 
@@ -148,8 +149,6 @@ ORDER BY year, added_at;
 
 ## 2 识别与去重
 
-<a id="data-papers"></a>
-
 ### 表 `papers`（文献主表）
 
 | 字段 | 含义 |
@@ -165,23 +164,29 @@ ORDER BY year, added_at;
 | `journal` | 期刊或会议，可空｜取自 `intake.metadata_json.journal` |
 | `year` | 发表年份｜取自 `intake.metadata_json.year` |
 | `authors` | 作者 JSON `[{"name":"Harris CR","orcid":"","order":1}]`｜取自 `intake.metadata_json.authors` |
-| `tags` | 标签 JSON 数组｜模块 5 写卡片时由模型根据摘要自由生成 3–5 个；同时按 `clb-config.yaml` 的 `domains` 匹配，命中时把配置中的领域词条作为第二类标签加入；两类合并去重，不限制为 `domains` 白名单。`tags` 为空时由成功卡片写入，后续成功卡片可补写；非空后不再覆盖。领域标签条数按实际命中，标签总数可超过 5 |
+| `tags` | 标签 JSON 数组｜模块 5 写英文主卡片时由模型根据摘要自由生成 1–5 个；同时按 `clb-config.yaml` 的 `domains` 匹配，命中时把配置中的领域词条作为第二类标签加入；两类合并去重，不限制为 `domains` 白名单。中文翻译不重新生成标签。`tags` 为空时由成功的英文主卡片写入，后续成功英文主卡片可补写；非空后不再覆盖。领域标签条数按实际命中，标签总数可超过 5 |
 | `stage` | 进度：identified（已识别）/ archived（已归档）/ extracted（已提取）/ carded（已建卡）/ checked（已校验）/ reviewed（已复核）/ indexed（已索引）｜由各模块推进，只前进不后退；校验失败或卡片重写时保持原值。`reviewed` 只在该篇有复核工单时写入，无工单可跳过。全库唯一进度来源，失败查 `failures`，撤稿看 `retracted_at` |
 | `parent_id` | 同作品根行｜新版本指向该作品首次入库的行（根行），命中行本身是版本时取它的根行；根行为 NULL。版本族查询＝`paper_id = 根 OR parent_id = 根` |
-| `retracted_at` | 撤稿时间｜MVP 不做自动检测，字段预留，由人工置入；不删原行；撤稿后从检索结果和索引中排除 |
+| `retracted_at` | 撤稿时间｜本期不做自动检测，字段预留，由人工置入；不删原行；撤稿后从检索结果和索引中排除 |
 | `added_at` | 首次入库时间｜写入时刻 |
 | `updated_at` | 最后变更时间｜任何字段变更时刷新 |
 
 **作用**：一篇文献一行，其余模块全部指向它；同作品的多个版本按 `parent_id` 归族。
-**调用**：模块 3–9 以 `paper_id` 挂载；模块 10 按 `stage`、`tags` 与项目过滤，卡片再按可索引谓词过滤；模块 5 生成卡片后回写 `tags`；模块 2 按强标识与 `title_key` 判重并挂 `parent_id`。
+**调用**：模块 3–9 以 `paper_id` 挂载；模块 10 按 `stage`、`tags` 与项目过滤，支持按 `authors` JSON 中的作者姓名、`journal` 和 `year` 做元数据精确检索，卡片再按可索引谓词过滤；模块 5 生成卡片后回写 `tags`；模块 2 按强标识与 `title_key` 判重并挂 `parent_id`。
 
 **不支持删除**：文献只增不删。撤稿用 `retracted_at` 标记，退出项目只把 `project_papers.active` 置 0，检索时按撤稿与项目关联状态过滤。
+
+**后续扩展：全文获取状态（本期不实现）**
+
+启用全文获取后，`papers` 增加 `fulltext_state`，按文献版本记录当前获取状态，不建获取流水表：
+
+- `unchecked`：尚未自动检查（默认）；`searching`：获取中；`available`：已有完整 PDF；`unavailable`：已检查但无可用开放全文；`failed`：临时失败，存在 `failures` 记录。
+- 自动获取只针对 `unchecked` 的当前版本；成功写 `available`，无可用写 `unavailable`，临时失败写 `failed` 并记录 `failures(module='fulltext', ref_id=paper_id)`。无可用不是失败，不自动重试；人工触发由 `unchecked`/`unavailable` 转 `searching`，临时失败的重试走 `failures`。
+- 人工上传或已有完整 PDF 置 `available`；获取任务迟到时若已 `available`，不得覆盖。启用时已有完整 PDF 的文献置 `available`，其余置 `unchecked`。
 
 ---
 
 ## 3 归档原件
-
-<a id="data-files"></a>
 
 ### 表 `files`（原件与派生文件）
 
@@ -201,10 +206,20 @@ ORDER BY year, added_at;
 - 原件＝`role` 为 `pdf`/`supplement`/`dataset`/`code`（需备份）；派生＝`role` 为 `text`/`layout`/`figure`/`table`（可重建），派生文件必填 `extraction_id`
 - `pdf` 取同篇 `stored_at` 最新一行；`text`/`layout` 由 `extractions.text_file_id`/`layout_file_id` 指定；`figure`/`table` 由 `assets` 指定；附件不覆盖
 - 清理某次失败提取的半成品：按 `extraction_id` 删除（只删派生文件）
-- 备份只处理原件；卡片正文存 `cards.body_json`，不落盘；`distilled_root` 本期保留、不生成流程图，均不进本表
+- 备份只处理原件；卡片正文存 `cards.body_json`，不落盘，二者均不进本表
 
 **作用**：全库文件唯一登记处，`papers` 与 `extractions` 都只存 `file_id`，不存路径。
 **调用**：模块 4 取 `role=pdf` 的行作输入、写入 `role=text`/`layout`/`figure`/`table` 的行；模块 5 按 `paper_id` 取正文与图表；模块 13 按原件角色备份。
+
+**后续扩展：自动获取全文（本期不实现）**
+
+后续版本启用自动获取时，只在 `files` 增加以下最小来源字段，不建获取流水表：
+
+- `source`：`manual_upload`（人工上传）/ `auto_fetch`（系统自动获取）；
+- `source_url`：自动获取的来源链接，人工上传为空；
+- `source_provider`：来源提供方标识，取 `publisher_oa` / `pmc` / `arxiv` / `other_oa`；Unpaywall 只作为定位方式，不作为提供方。
+
+`stored_at` 同时作为文件落盘/获取时间，不另设时间字段；触发入口不写入文件。自动获取的临时失败沿用 `failures`；无可用开放全文不进入自动重试，等待用户补传，其状态在 `papers.fulltext_state` 记录，不建获取流水表。
 
 ### 存储路径规范
 
@@ -224,8 +239,6 @@ extracted_root/<slug>/<extraction_id>/      派生（text/layout/figure/table）
   figures/fig-01.png                        图片，按原文顺序编号
   tables/table-01.png                       表格，按原文顺序编号（表格存为图片）
 
-distilled_root/                             本期保留，不生成流程图；不进 files
-
 vector_root/                                向量索引
   vectors.sqlite                            sqlite-vec 向量库；每个构建一个 vec0 表，不在 files 登记
 ```
@@ -237,7 +250,7 @@ vector_root/                                向量索引
 | 同角色多文件加序号 | `main.pdf` 换版后为 `main-2.pdf` |
 | 图片、表格按原文顺序编号 | `fig-01`、`table-01` |
 | 派生文件按 `<extraction_id>/` 分层 | 重跑不覆盖旧产物，可对比两次提取 |
-| 卡片正文存库内 `cards.body_json` | 不落盘；`distilled_root` 本期不使用 |
+| 卡片正文存库内 `cards.body_json` | 不落盘 |
 
 **版本与文件命名**
 
@@ -262,8 +275,6 @@ vector_root/                                向量索引
 
 ## 4 提取全文与图表
 
-<a id="data-extractions"></a>
-
 ### 表 `extractions`（提取结果）
 
 | 字段 | 含义 |
@@ -271,24 +282,21 @@ vector_root/                                向量索引
 | `id` | 提取编号｜系统生成 |
 | `paper_id` | 所属文献｜指向 `papers` |
 | `source_file_id` | 被提取的文件｜指向 `files` 中 `role=pdf`、`sha256` 非空的行 |
-| `engine` | 主引擎：pymupdf（文本）/ pdfplumber（表格）/ grobid（结构化）/ ocr（扫描件）｜负责正文抽取，一次提取只记一个 |
-| `table_engine` | 表格引擎｜负责表格抽取，通常为 pdfplumber；未单独抽取表格时为空 |
-| `engine_version` | 引擎版本｜写入时取当前安装版本或配置锁定版本 |
+| `engine` | 提取引擎：mineru｜MinerU 统一处理 PDF 正文、版式、表格与 OCR；本期固定，一次提取只记一个 |
+| `engine_version` | 提取引擎版本｜写入时取当前安装的 MinerU 版本或配置锁定版本 |
 | `pages` | 页数｜从 PDF 结构读出，成功时写入 |
 | `text_file_id` | 正文 Markdown｜指向 `files` 中 `role=text` 的行；成功时必填，进行中或失败为 NULL |
-| `layout_file_id` | 版式坐标 JSON｜指向 `files` 中 `role=layout` 的行，保存每行文字的页码与 PDF 坐标；引擎能输出坐标时成功必填，否则为 NULL |
+| `layout_file_id` | 版式坐标 JSON｜指向 `files` 中 `role=layout` 的行，保存每行文字的页码与 PDF 坐标；MinerU 能输出坐标时成功必填，否则为 NULL |
 | `assets` | 图片与表格清单 JSON｜`[{"file_id":"01J...","kind":"figure","page":3,"caption":"..."}]`，`kind` 只取 `figure` 或 `table`，按原文阅读顺序排列；`kind` 必须与对应 `files.role` 一致，两处同一次事务写入 |
 | `status` | 状态：running（进行中）/ ok（成功）/ failed（失败）｜开始时写 running，结束后改写 |
-| `at` | 提取开始时间｜写入时刻；每次重试或换引擎都新建一行 |
+| `at` | 提取开始时间｜写入时刻；每次重试或引擎版本变化都新建一行 |
 
-**作用**：记录每一次提取尝试，同篇可保留多行用于比较引擎或版本；当前提取结果取同篇 `status='ok'` 且 `text_file_id` 非空、`at` 最新的一行。产物路径一律从 `files` 查，本表只存 `file_id`。输入只取同族最新版；非最新版、本文献有未结或已驳回的 `reviews(kind=version)` 的，都停在 `archived`，不提取（只有 `approved` 放行）。
+**作用**：记录每一次提取尝试，同篇可保留多行用于比较不同提取尝试或版本；当前提取结果取同篇 `status='ok'` 且 `text_file_id` 非空、`at` 最新的一行。产物路径一律从 `files` 查，本表只存 `file_id`。输入只取同族最新版；非最新版或存在未结、已撤销的 `reviews(kind=version)` 的文献停在 `archived`，不提取。
 **调用**：模块 5 按 `text_file_id`、`layout_file_id`、`assets` 取正文、坐标、图表作卡片素材与锚点依据；模块 9 不直接切正文，只以 `text_file_id` 对应文件的哈希判断卡片是否过期；模块 10 定位到具体页。
 
 ---
 
 ## 5 撰写卡片与翻译
-
-<a id="data-cards"></a>
 
 ### 表 `cards`（卡片）
 
@@ -297,19 +305,20 @@ vector_root/                                向量索引
 | `card_id` | 卡片编号｜系统生成 |
 | `paper_id` | 所属文献｜指向 `papers` |
 | `source_extraction_id` | 依据的提取｜指向 `extractions` 中 `status='ok'` 的行；卡片的正文、锚点与 `source_hash` 都以这次提取为准 |
-| `lang` | 语言：en（英文）/ zh（中文）｜生成时指定 |
+| `source_card_id` | 来源英文主卡片｜英文主卡片本字段为 NULL；中文译本必填，指向同 `paper_id`、同 `source_extraction_id` 的英文主卡片，且该英文卡当前有效 |
+| `lang` | 语言：en（英文主卡片）/ zh（中文译本）｜英文是唯一内容来源，中文必须由英文翻译而来 |
 | `version` | 同语言重写时递增｜同一 `paper_id`+`lang` 已有行则取最大版本 +1，不同语言分别计数 |
-| `title` | 卡片标题｜模型产出 |
-| `tldr` | 一句话摘要｜模型产出 |
-| `body_json` | 卡片正文 JSON｜含分节与段落，每段带 `refs` 锚点引用；存库内，不落盘 |
+| `title` | 卡片标题｜英文由模型产出；中文为英文标题的译文 |
+| `tldr` | 一句话摘要｜英文由模型产出；中文为英文摘要的译文 |
+| `body_json` | 卡片正文 JSON｜含分节与段落，每段带 `refs` 锚点引用；中文译本保留英文的节 key、block_id、refs、数字与单位；存库内，不落盘 |
 | `source_hash` | 生成时依据正文的哈希｜对 `source_extraction_id` 对应 `text_file_id` 的文件字节算 SHA-256，与 `files.sha256` 同算法、可直接比较；不一致即卡片过期 |
-| `model` | 模型名与版本｜调用时记录 |
+| `model` | 模型名与版本｜英文记录生成模型，中文记录翻译模型 |
 | `status` | 状态：generating（生成中）/ ok（成功）/ failed（失败）/ superseded（已被替代）｜开始时写 generating，结束后改写；superseded 不参与检索。同 `paper_id`+`lang` 重写产生新版本时，旧 `ok` 卡改此状态 |
 | `created_at` | 生成时间｜写入时刻 |
 
-**多语言**：en 与 zh 各自依据 `source_extraction_id` 生成，互不派生，以同一次提取关联；一种语言重写不影响另一种语言。生成成功即推进 `papers.stage` 到 `carded`（只前进）。
+**多语言**：英文主卡片由 LLM 读取当前提取内容生成，并按 FR-303 定位原文建立锚点。中文译本只在英文主卡片 `ok` 后，以英文主卡片的 `title`、`tldr`、`body_json`（含节 key、block_id、refs、数字与单位）为输入翻译；不重新读取 PDF、不重新提取证据、不建锚点、不生成标签。中文译本必须保留相同的节 key、block_id、refs、数字与单位，`source_card_id` 指向该英文主卡片，`source_extraction_id` 与 `source_hash` 与英文主卡片一致。英文主卡片重写或被替代时，旧中文译本必须置 `superseded`，并在新英文主卡片 `ok` 后重译；中文翻译失败只重试中文，不影响英文主卡片。英文主卡片成功即推进 `papers.stage` 到 `carded`（只前进）。
 
-**展示规则**：对外的知识卡片按当前版本的 `paper_id` 显示一张，页面提供 en/zh 切换；旧版本及 `superseded` 卡片不显示。中英语言卡片独立生成、独立重试、独立索引；一种语言失败不影响另一种语言。
+**展示规则**：对外的知识卡片按当前版本的 `paper_id` 显示一张，页面提供 en/zh 切换；旧版本及 `superseded` 卡片不显示。英文主卡片是唯一主内容，中文译本可用时展示同一张卡片的中文视图，不把两种语言当作两个独立板块；英文主卡片不可用时不得只展示中文译本，中文译本不可用时只展示英文主卡、不伪造中文。锚点与校验属于英文主卡片，切换语言不改变锚点目标；中文卡片详情返回源英文主卡片的锚点。
 
 `body_json` 结构：
 
@@ -317,17 +326,15 @@ vector_root/                                向量索引
 {
   "schema": 1,
   "sections": [
-    {"key": "background", "heading": "背景", "blocks": [
-      {"id": "b1", "text": "段落正文……", "refs": ["01JANCHOR01"]}
+    {"key": "background", "heading": "Background", "blocks": [
+      {"id": "b1", "text": "Paragraph text...", "refs": ["01JANCHOR01"]}
     ]},
-    {"key": "methods", "heading": "方法", "blocks": []},
-    {"key": "results", "heading": "结果", "blocks": []},
-    {"key": "conclusion", "heading": "结论", "blocks": []}
+    {"key": "methods", "heading": "Methods", "blocks": []},
+    {"key": "results", "heading": "Results", "blocks": []},
+    {"key": "conclusion", "heading": "Conclusion", "blocks": []}
   ]
 }
 ```
-
-<a id="data-anchors"></a>
 
 ### 表 `anchors`（引用锚点）
 
@@ -336,7 +343,7 @@ vector_root/                                向量索引
 | 字段 | 含义 |
 |---|---|
 | `anchor_id` | 锚点编号｜系统生成 |
-| `card_id` | 所属卡片｜指向 `cards` |
+| `card_id` | 所属英文主卡片｜指向 `cards` 中 `lang=en` 的行；中文译本不建锚点，中文正文的 `refs` 复用该英文主卡片的锚点 |
 | `block_id` | 卡片里的段落编号｜指向 `body_json` 的 `blocks[].id` |
 | `kind` | 类型：text（文字）/ number（数字）｜由被标注内容决定；图表锚点等有图像坐标后再加 |
 | `value` | 数值｜仅 `kind=number` 时填，从原文抽取 |
@@ -352,12 +359,11 @@ vector_root/                                向量索引
 
 > 不必给每句话都建锚点，只给**有出处价值**的建：具体数字、引用性结论、图表说明。
 > 一段引用多处原文时写多行锚点，段落的 `refs` 里列出多个 `anchor_id`。
-
-<a id="data-card_chunks"></a>
+> 锚点只建立在英文主卡片上；中文译本必须使用相同的 `block_id`、`refs`、数字与单位，不另建锚点。
 
 ### 表 `card_chunks`（卡片分块）
 
-把卡片正文切成可检索的片段，文本取自 `cards.body_json` 的段落，不涉及 PDF 原文。
+把英文主卡片和中文译本的正文分别切成可检索的片段，文本取自 `cards.body_json` 的段落，不涉及 PDF 原文；分块通过 `card_id` 归属到具体语言卡片。
 
 | 字段 | 含义 |
 |---|---|
@@ -370,10 +376,8 @@ vector_root/                                向量索引
 | `content_hash` | 片段文本哈希｜与向量化时记录的哈希不同即需重算 |
 | `created_at` | 创建时间｜写入时刻 |
 
-**作用**：卡片是检索单位，分块让长卡片能被精确命中并回到具体段落。
+**作用**：卡片是检索单位，英文主卡片和中文译本各自分块，让中文和英文查询都能命中对应语言的内容并回到具体段落；同一段落的中英文分块不合并。
 **调用**：本表由模块 9 在构建索引时写入，模块 5 只写 `cards` 与 `anchors`；模块 10 检索命中后按 `block_id` 回到卡片段落并高亮；`content_hash` 供模块 9 判断是否需要重建向量。
-
-<a id="data-card_vectors"></a>
 
 ### 表 `card_vectors`（卡片向量）
 
@@ -393,15 +397,13 @@ vector_root/                                向量索引
 
 ## 6 自动校验
 
-<a id="data-checks"></a>
-
 ### 表 `checks`（校验结果）
 
 | 字段 | 含义 |
 |---|---|
 | `id` | 校验编号｜系统生成 |
 | `anchor_id` | 被校验的锚点｜指向 `anchors`；一次校验一个锚点 |
-| `card_text` | 校验时的卡片原文｜从 `body_json` 对应段落截取，存快照 |
+| `card_text` | 校验时的英文主卡片原文｜从英文主卡片 `body_json` 对应段落截取，存快照；中文译本不单独校验 |
 | `source_text` | 校验时的 PDF 原文｜按锚点页码与坐标从 `layout.json` 取出，存快照 |
 | `model` | 判定用模型｜LLM 校验时记录 |
 | `verdict` | 结果：pass（一致）/ fail（不一致）/ uncertain（证据不足）｜模型或规则输出 |
@@ -409,10 +411,10 @@ vector_root/                                向量索引
 | `reason` | 判定理由｜写清差在哪，如「卡片写 2.5 nM，原文为 2.3 nM」 |
 | `at` | 校验时间｜写入时刻 |
 
-**作用**：用 LLM 对卡片中已建锚点的内容（数字锚点与文字锚点）与对应的 PDF 原文逐条比对；两侧文本各存一份快照，卡片或原文日后改动仍能解释当时的结论。未建锚点的卡片句子不在自动校验范围内。
+**作用**：用 LLM 对英文主卡片中已建锚点的内容（数字锚点与文字锚点）与对应的 PDF 原文逐条比对；两侧文本各存一份快照，卡片或原文日后改动仍能解释当时的结论。中文译本共享这些锚点，不单独校验；未建锚点的句子不在自动校验范围内。
 **调用**：`uncertain` 开 `reviews` 工单交模块 7；`fail` 回模块 5 重写；`papers.stage` 推进到 checked 依赖该卡全部锚点通过。
 
-**校验流程**：取该卡片下 `kind=number` 与已建锚点的 `kind=text` 段落 → 逐条取卡片段落与 PDF 原文段 → 调 LLM 判定 → 写一行 `checks` → 按下表回写锚点状态。
+**校验流程**：取英文主卡片下 `kind=number` 与已建锚点的 `kind=text` 段落 → 逐条取卡片段落与 PDF 原文段 → 调 LLM 判定 → 写一行 `checks` → 按下表回写锚点状态。
 
 **结果与去向**：
 
@@ -430,58 +432,31 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 
 ## 7 人工复核
 
-<a id="data-reviews"></a>
-
 ### 表 `reviews`（复核工单）
 
 | 字段 | 含义 |
 |---|---|
 | `review_id` | 工单编号｜系统生成 |
 | `kind` | 类型：card（卡片复核）/ version（版本替换待决）｜开单时指定 |
-| `paper_id` | 所属文献｜指向 `papers`；`kind=version` 时为待决的新版本 |
-| `card_id` | 送审卡片｜指向 `cards`；`kind=version` 时为旧版本的 `ok` 卡片，旧版本每张 `ok` 语言卡片各开一行 |
+| `paper_id` | 所属文献｜指向 `papers`；`kind=version` 时为待决的新版本（替换目标），连续出现更高版本时更新为最新当前版本 |
+| `card_id` | 送审英文主卡片｜指向 `cards` 中 `lang=en` 的行；`kind=card` 为存疑锚点所属英文主卡片；`kind=version` 为旧版本英文主卡片，同一旧版本同一时刻至多一张待决工单，中文译本不单独开单 |
 | `check_id` | 触发本工单的校验｜仅 `kind=card` 且由 `uncertain` 转来时填，指向 `checks.id`；其余为空。每个 `uncertain` 锚点开一张工单，同一卡片可能有多张 pending |
-| `status` | 状态：pending（待处理）/ in_review（处理中）/ approved（通过）/ rejected（驳回）｜由人工操作改变；可先领取为 `in_review`；没有工单即无需复核 |
+| `status` | 状态：pending（待处理）/ in_review（处理中）/ approved（通过，人工判定替换）/ rejected（驳回，人工撤销替换）｜由人工操作改变；更高版本到达时系统可将 `in_review` 退回 `pending`；没有工单即无需复核 |
 | `reviewer` | 复核人｜领取或提交结论时记录调用方传入的名字 |
 | `opened_at` | 开单时间｜送审时刻 |
 | `closed_at` | 结单时间｜`status` 变为 approved/rejected 时写入 |
 | `comment` | 结论说明｜人工填写 |
 
-**作用**：可选分支；没有工单即**无需**复核，不是未复核。两种来源：校验 `uncertain` 转人工、预印本被正式版替代的决策。
+**作用**：可选分支；没有工单即**无需**复核，不是未复核。两种来源：校验 `uncertain` 转人工、版本替换决策。
 **调用**：模块 9 按可索引谓词过滤，未结单的卡片不索引（不要求卡片一定开过工单）；模块 10 结果中显示复核状态；`papers.stage` 只在该篇存在工单且全部结单后推进到 `reviewed`，无工单的篇目跳过本阶段。
 
-**校验不确定转人工**（`kind=card`）：
+**校验存疑**（`kind=card`）：`checks.verdict='uncertain'` 时，为每个存疑锚点建一张工单，`check_id` 指向该条 checks，`card_id` 指向英文主卡片。复核者只依据 checks 中的 `card_text`/`source_text` 快照裁决；通过置 `verified`，驳回置 `disputed` 并回模块 5 重写；`fail` 不走工单。
 
-```
-checks.verdict = uncertain
-  → 开 reviews(kind=card, check_id=该条 checks, card_id=卡片, status=pending)
-  → 人工看 checks 里的 card_text 与 source_text 两个快照裁决
-      approved → 该锚点改 verified，卡片可继续推进
-      rejected → 该锚点保持 disputed，回模块 5 重写
-```
-
-人看到的是 `checks` 里已存的两个快照，不重新取文本，避免卡片又改过导致对不上。`fail` 不走工单，直接回模块 5 重写。
-
-**版本替换流程**（`kind=version`）：
-
-```
-预印本已建卡（status=ok）
-  → 正式版入库，判为 create_version，parent_id 指向该作品根行（此处即预印本行）
-  → 对旧版本每张 ok 语言卡片各开一张 reviews(kind=version, paper_id=正式版, card_id=旧卡, status=pending)
-  → 人工决定：
-      替代    → 关闭该组工单，旧版本全部 ok 语言卡片 status=superseded，正式版继续提取/建卡
-      不替代  → 关闭该组工单，正式版只做书目记录不建卡，不提取；理由写 comment
-```
-
-同一新版本 `paper_id` 下未结的 `kind=version` 工单为一组，由一次人工决定同时处理；工单待决期间新版本不提取，旧版本卡片按未结工单规则不可索引。
-
-正式版先到、预印本后到时不需要人工：预印本判为非最新版，停在 `archived`，不建卡。
+**版本替换**（`kind=version`）：同一旧版本英文主卡片同一时刻至多一张待决工单；`card_id` 为分组键，`paper_id` 为最新替换目标。连续更高版本的合并、人工替换/撤销和重开规则见 PRD FR-404。替换通过后旧版本英文主卡片及中文译本置 `superseded`；撤销后旧版本卡片保留，高版本保持 `archived`。正式版先到、预印本后到时，预印本为非当前版本，不建卡。
 
 ---
 
 ## 8 项目关联
-
-<a id="data-projects"></a>
 
 ### 表 `projects`（项目）
 
@@ -493,37 +468,35 @@ checks.verdict = uncertain
 | `active` | 1 有效 / 0 已停用｜人工开关；停用项目不参与检索筛选 |
 | `created_at` | 建立时间｜写入时刻 |
 
-<a id="data-project_papers"></a>
-
 ### 表 `project_papers`（项目↔文献）
 
 | 字段 | 含义 |
 |---|---|
 | `project_id` | 项目｜指向 `projects` |
 | `paper_id` | 文献｜指向 `papers` |
-| `role` | 角色：core（核心）/ reference（参考）/ to_read（待读）｜人工设定 |
+| `role` | 角色：core（核心）/ reference（参考）/ to_read（待读）｜人工设定；系统自动关联新建时默认 `to_read` |
 | `active` | 1 有效 / 0 已取消｜**取消关联时置 0，不删行，保住历史** |
 | `added_at` | 关联时间｜写入时刻 |
 
 **作用**：一篇可属多个项目，关系必须独立成表。
-**调用**：模块 10 按项目过滤检索；模块 11 订阅绑定 `project_id`；卡片可带项目上下文。
+**调用**：模块 1 在投递得到 `paper_id` 且 `intake.project_id` 非空时自动建立或恢复项目关联；模块 10 按项目过滤检索；模块 11 订阅可选绑定 `project_id`；卡片可带项目上下文。
+
+**自动关联规则**：投递得到 `paper_id` 且 `intake.project_id` 非空时（`create_paper`/`create_version`/`duplicate`/`attach_file`），系统按该项目建立或恢复本行；未带项目时不自动关联。新建行的 `role` 默认 `to_read`；已有 `active=1` 的行保持角色不变，已有 `active=0` 的行恢复为 `active=1` 且保留原角色。同一项目+文献始终一行；自动关联不复制文献或卡片内容。
 
 ---
 
 ## 9 建立检索索引
-
-<a id="data-index_builds"></a>
 
 ### 表 `index_builds`（构建记录）
 
 | 字段 | 含义 |
 |---|---|
 | `id` | 构建编号｜系统生成 |
-| `target` | 构建对象｜MVP 固定 `cards`，只做卡片向量化 |
+| `target` | 构建对象｜本期固定 `cards`，只做卡片向量化 |
 | `is_current` | 是否当前构建：1/0｜同一 target 至多一行 1；成功构建自动成为当前，人工可指定任一成功旧构建替代；查询固定按它取当前索引 |
 | `scope` | 范围：full（全量）/ incremental（增量）/ paper（单篇）｜由触发方式决定；`incremental` 与 `paper` 只重算变化项，但产出的 `collection` 仍是完整快照（其余向量从当前构建复制） |
 | `collection` | 向量集合名｜向量库中的 vec0 表名；每次构建用独立命名空间，换模型不覆盖旧集合 |
-| `embed_model` | 模型名称｜构建时记录，如 `BAAI/bge-m3` |
+| `embed_model` | 模型名称｜构建时记录，如 `Qwen3-Embedding-0.6B` |
 | `embed_version` | 模型版本或权重版本｜构建时记录 |
 | `embedding_dim` | 向量维度｜由模型输出确定 |
 | `config_hash` | 配置哈希｜对切块参数、文本拼接方式、归一化等计算；相同才可复用旧向量 |
@@ -534,57 +507,30 @@ checks.verdict = uncertain
 | `note` | 失败阶段或备注｜失败时记「读取分块 / 向量化 / 写入」中的哪一个 |
 
 **作用**：只管索引的版本与重建，不产出内容。记录每次构建的模型配置与结果；模型名、维度、集合名只记在本表，`card_vectors` 不重复。
-**调用**：只为满足可索引谓词的卡片建向量；模块 10 按 `is_current=1` 的当前构建选择集合；`card_vectors.index_build_id` 指向本表；是否需要重建按可索引谓词、卡片来源哈希和分块内容哈希变化判断。
+**调用**：只为满足可索引谓词的英文主卡片和中文译本建向量，二者进入同一构建；模块 10 按 `is_current=1` 的当前构建选择集合；`card_vectors.index_build_id` 指向本表；是否需要重建按可索引谓词、卡片来源哈希和分块内容哈希变化判断。
 
 **当前索引**：取 `target='cards'` 且 `is_current=1` 的唯一一行；查询/问答固定使用当前构建，并在 `chat_log.index_build_id` 记录所用构建。
 
-- 新构建成功时自动成为当前，原当前改为 0；人工可把任一成功（`ok=1`、`finished_at` 非空）的旧构建设为当前，实现回退。
 - 失败或未完成的构建不能设为当前；切换当前不重算向量。
-- 换模型或 `config_hash` 变化时新建一行与一个新 `collection`，旧向量和旧记录保留，新构建须用 `full`，成功后才能切换。
 
 **构建规则**：
 
 - 每个 `collection` 都是完整快照，不能只含本次重算的向量；新集合写完前，旧构建仍是当前构建。
-- `full`：全部重算。
-- `incremental` / `paper`：先复制当前构建中仍有效的向量，只重算新增或变动的分块。
 - `embed_model` 或 `config_hash` 变化只能用 `full`。
 - 同一 target 同一时刻只允许一个运行中构建。
 
-**可索引谓词**：一张卡片进入索引须同时满足 1–6：
+**可索引谓词**：
 
-1. `cards.status='ok'`
-2. 该卡不存在 `anchors.state <> 'verified'` 的锚点（完全不建锚点不算不通过）
-3. 该卡不存在 `reviews.status IN ('pending','in_review')` 的工单
-4. `cards.source_hash` 等于该卡所用 `text` 文件的当前 `files.sha256`（未过期）
-5. 卡片所属版本是同族当前版本
-6. 卡片所属文献未撤稿（`retracted_at IS NULL`）
+- 英文主卡片同时满足：`status='ok'`；不存在 `anchors.state <> 'verified'` 的锚点（完全不建锚点不算不通过）；不存在 `reviews.status IN ('pending','in_review')` 的工单；`source_hash` 等于所用 `text` 文件的当前 `files.sha256`；所属版本为同族当前版本；所属文献未撤稿（`retracted_at IS NULL`）。
+- 中文译本同时满足：自身 `status='ok'`、`source_hash` 与当前正文一致，且 `source_card_id` 指向同篇、同提取、满足上述条件的当前英文主卡片。中文译本没有自己的锚点或卡片复核工单，索引资格跟随英文主卡片。
 
-复核是可选分支：**没有工单的卡片满足 1、2、4、5、6 即可索引**；有工单的卡片结单后索引。`approved` 只是有工单时的放行路径，不是索引前提。当前版本由版本规则在上层判定，不存字段。
-
-```sql
-SELECT c.card_id
-FROM cards c
-JOIN papers p      ON p.paper_id = c.paper_id
-JOIN extractions e ON e.id = c.source_extraction_id
-JOIN files f       ON f.file_id = e.text_file_id
-WHERE c.status = 'ok'
-  AND p.retracted_at IS NULL
-  AND f.sha256 = c.source_hash
-  AND NOT EXISTS (SELECT 1 FROM anchors a
-                  WHERE a.card_id = c.card_id AND a.state <> 'verified')
-  AND NOT EXISTS (SELECT 1 FROM reviews r
-                  WHERE r.card_id = c.card_id AND r.status IN ('pending','in_review'));
-```
-
-> 上面的 SQL 展开可索引字段条件；第 5 条“当前版本”由版本对应关系在上层查询/写入时保证。
+复核是可选分支：没有工单的英文主卡片可直接索引；有工单的结单后索引，`approved` 不是索引前提。当前版本由版本规则在上层判定，不存字段。
 
 `checked` 由模块 6 在全部锚点 verified 时写入；`reviewed` 只在存在工单时写入；`indexed` 由本模块在至少一张卡写入构建后写入。`stage` 不回退，也不等于检索开关。
 
 ---
 
 ## 10 检索、阅读与问答
-
-<a id="data-chat_log"></a>
 
 ### 表 `chat_log`（问答记录）
 
@@ -610,8 +556,6 @@ WHERE c.status = 'ok'
 
 ## 11 订阅与增量发现
 
-<a id="data-subscriptions"></a>
-
 ### 表 `subscriptions`（订阅源）
 
 | 字段 | 含义 |
@@ -619,21 +563,19 @@ WHERE c.status = 'ok'
 | `sub_id` | 订阅编号｜系统生成 |
 | `kind` | 类型：author（作者）/ topic（主题）/ journal（期刊）｜人工配置 |
 | `value` | 订阅值（作者名、主题词或刊名）｜人工填写 |
-| `project_id` | 关联项目｜人工绑定，指向 `projects` |
+| `project_id` | 关联项目｜可选，人工绑定，指向 `projects`；带项目时发现的投递继承该项目 |
 | `active` | 是否启用｜人工开关 |
 | `cursor` | 上次同步位置｜**本次轮询成功后才推进；失败保持原值以便重放** |
 | `last_ok_at` | 最近成功时间｜**轮询成功时写入** |
 | `last_error` | 最近错误｜**轮询失败时写入，成功后清空** |
 | `created_at` | 建立时间｜写入时刻 |
 
-**作用**：游标是订阅的属性，不单独建表；发现的新文献直接写 `intake`。
-**调用**：模块 1 收件；模块 2 判重。
+**作用**：游标是订阅的属性，不单独建表；发现的新文献直接写 `intake`。项目不是订阅的必填项，有项目时沿用其项目上下文。
+**调用**：模块 1 收件时把非空的 `project_id` 写入 `intake`；模块 2 判重；得到 `paper_id` 后，只有带项目的订阅才由模块 8 自动关联到该项目。带项目且项目停用时该订阅不再产生新投递，恢复启用后从保留的游标继续；无项目订阅不受项目停用影响。
 
 ---
 
 ## 12 失败与重试处理
-
-<a id="data-failures"></a>
 
 ### 表 `failures`（失败队列）
 
@@ -651,7 +593,7 @@ WHERE c.status = 'ok'
 **作用**：统一的重跑、巡检与转人工调度表。
 **调用**：调度器扫 `next_retry_at` 重跑；巡检把卡住的步骤写入本表；报表取 `attempts>=3` 且 `resolved_at` 为空。
 
-**统一规则**：所有后台处理模块自动重试上限 **3** 次总尝试；`attempts>=3` 且 `resolved_at` 为空＝待人工。人工可随时重试未解决项，继续累计 `attempts`，成功后写 `resolved_at`，失败后不再自动排期。一次重跑从最早未完成的步骤开始，已完成的步骤不重做。`reviews` 不重跑；同步问答失败不进本表。
+**重试规则**：自动重试上限、退避、人工重试和超时补扫见 PRD FR-701、FR-702；本表记录失败与调度字段，各模块重跑单元见下表。
 
 **各模块重跑约定**：
 
@@ -660,8 +602,8 @@ WHERE c.status = 'ok'
 | intake | `decision IN ('failed','incomplete_metadata')`；`doi_status='failed'` | 一次投递 | `needs_review` 不进本表，人工改判后重跑；`doi_status='failed'` 即重查 DOI |
 | papers | `intake.decision` | 一篇 | 唯一冲突按命中处理，不重复建行 |
 | files | `sha256` 为空 | 一个文件 | 先删半成品 |
-| extractions | `status='failed'` 或 `running` 超时 | 一篇 | 超限转 OCR 或人工 |
-| cards | `status='failed'` 或 `generating` 超时 | 一张卡片（一种语言） | 重跑前比 `source_hash`，未变且已有 `ok` 则复用；旧 `ok` 卡转 `superseded` |
+| extractions | `status='failed'` 或 `running` 超时 | 一篇 | 超限转人工 |
+| cards | `status='failed'` 或 `generating` 超时 | 一张卡片（英文主卡片或中文译本） | 英文主卡片重跑前比 `source_hash`，未变且已有 `ok` 则复用；英文主卡片重跑成功后旧中文译本转 `superseded` 并重新翻译；中文重试只读其 `source_card_id` 所指的英文主卡片，不重新生成英文主卡片；旧 `ok` 卡转 `superseded` |
 | checks | `verdict='fail'` 且已重写卡片 | 一个锚点 | 超限留 `disputed` 等人工 |
 | project_papers | 联合主键冲突 | 一条关联 | 已存在即视为成功 |
 | index_builds | `ok=false`，或运行中超过阈值 | 整批 | 本次 `collection` 作废，重跑用新构建 |
@@ -669,20 +611,11 @@ WHERE c.status = 'ok'
 | subscriptions | `last_error` 非空或 `cursor` 未推进 | 一个源 | 重放同一区间 |
 | backups | `ok=false` | 一个目标 | 失败记录保留，不覆盖上次成功 |
 
-`reviews` 不重跑：等待不是失败，只看 `status`。
-
-**断点恢复约定**：
-
-- **先落库再推进**：每一步先写完本模块的数据行，再推进下一步；重跑先查已有产物（`intake.paper_id` 已回填、`files.sha256` 非空、`extractions.text_file_id` 非空、`cards.status='ok'`），有就复用；唯一约束冲突按命中处理。
-- **进行中有超时**：`extractions.status='running'`、`cards.status='generating'`、`index_builds.finished_at` 为空且超过阈值，由巡检判失败（`extractions`/`cards` 置 `failed`，`index_builds` 写 `ok=0` 并记 `note`）并写入本表；阈值与扫描周期见《[产品需求文档](product-requirements.md)》第 5 章和《[工程规范](engineering-standards.md)》。
-- **落地前复查**：慢任务结束时若本行已被判失败或被新尝试替代，丢弃产物，不覆盖新结果。
-- **卡住补扫**：按状态找“应继续但没有在跑”的投递与篇——`intake` 已判 `create_paper`/`create_version` 但 `paper_id` 为空；`archived` 有 PDF 且无 `running`/`ok` 的提取；`extracted` 无 `generating`/`ok` 的卡片；`carded` 有锚点但无 `checks`。只扫同族最新版，被版本规则或版本工单挡住的篇不算卡住；仅元数据、无 PDF 的文献不算卡住；提取重跑后正文哈希变化的旧卡（`source_hash` 失配）排队重写。已有未解决失败记录的同一任务由失败队列处理，补扫、索引协调和订阅调度不得重复发起。
+`reviews` 不重跑：等待不是失败，只看 `status`。同步问答失败不进本表。
 
 ---
 
 ## 13 备份与恢复
-
-<a id="data-backups"></a>
 
 ### 表 `backups`（备份记录）
 
@@ -707,11 +640,11 @@ WHERE c.status = 'ok'
 
 | 表 | 索引 / 唯一约束 |
 |---|---|
-| `intake` | `doi`、`file_sha256` |
-| `papers` | 唯一：`slug`、`doi`、`pmid`、`arxiv_id`；索引：`title_key`、`stage`、`year`、`parent_id` |
+| `intake` | 索引：`project_id`、`doi`、`file_sha256` |
+| `papers` | 唯一：`slug`、`doi`、`pmid`、`arxiv_id`；索引：`title_key`、`stage`、`year`、`journal`、`parent_id` |
 | `files` | 唯一：`path`；索引：`sha256`、`paper_id`、`extraction_id` |
 | `extractions` | 索引：`paper_id`、`status` |
-| `cards` | 唯一：`(paper_id, lang, version)`；索引：`paper_id`、`status` |
+| `cards` | 唯一：`(paper_id, lang, version)`；索引：`paper_id`、`status`、`source_card_id` |
 | `anchors` | 索引：`card_id`、`block_id`、`kind` |
 | `card_chunks` | 唯一：`(card_id, seq)`；索引：`card_id` |
 | `card_vectors` | 唯一：`(chunk_id, index_build_id)`；索引：`index_build_id` |
