@@ -255,6 +255,18 @@ MVP 实现边界（只限定范围，不改契约）：
 - **验证**：`pytest` 全部通过（新增默认 top_k、QA 上下文预算与配置校验测试）；`ruff check` / `ruff format --check`、`mypy clb`、`mkdocs build --strict`；`work/eval/test_run_task.py` 6 项通过；`clb-main-v1` / `clb-main-v2` validate 仍 OK。
 - **下一步（按优先级待定）**：语料扩样（`work/lit-candidates/` 7 篇候选未入库）→ 新题集/难题 → 其他（6b、前端）。
 
+### 扩样记录：论文 01 与 03（2026-12-23）
+
+- **对象**：`work/lit-candidates/01-trem2-atv-bbb-2023.pdf`（TREM2 ATV BBB，34 页）、`work/lit-candidates/03-ferritin-tfr1-cryoem-2019.pdf`（ferritin–TfR1 cryo-EM，9 页）；均通过主库 `POST /api/v1/intake/file` 直接入库，未建临时库或额外副本。
+- **改动前备份**：`backups/expand-01-03-20261223-before/`（`clb.db` + `vectors.sqlite` + `SHA256SUMS`）。
+- **入库结果**：
+  - `paper-01magmzx`（`01MAGMZXQSMHTJ6M8R14B6NCRT`，Cryo-EM structure…）：卡片 `01MAGMZXVWR0EYHA3SZYRVMQCZ` v1 `ok`，13 blocks，49 个锚点全部 `verified`。
+  - `paper-01magn10`（`01MAGN10KGWFFB0J41E2CNA6G0`，TREM2 ATV BBB）：卡片 `01MAGN118ER3VJ16DKFZKQZ5SR` v1 `ok`，17 blocks，76 个锚点全部 `verified`。
+  - 每篇新论文仅 1 个卡片版本；无未解决失败。旧 6 篇的 ok 卡片/锚点状态与旧 3 个 index build 记录未变（仅旧当前构建的 `is_current` 变为 0）。
+- **索引重建**：node-a GPU Embedding 作业（Qwen3-Embedding-0.6B）+ 本地隧道，`POST /api/v1/index-builds {"scope":"full"}` 生成构建 `01MAGNWQA7TR660927HD3SW0WD`（`ok=1`，116 docs = 86 + 30），自动成为当前构建；旧构建 `01MAEBPJRHXWEJM818AVSMMREP` 保留可回退。8 篇论文均 `stage=indexed`。作业与隧道已停止。
+- **抽查**：两篇新论文相关查询 top-5 均命中对应新卡片块；当前构建检索返回的 `index_build_id` 与新构建一致；`data/clb.db` 已 checkpoint，无 `-wal`/`-shm` 残留；日志/ID 记录在 `work/ingest-20261223/`（不入库）。
+- **兼容性**：frozen 评测集 `clb-main-v1` / `clb-main-v2` 仍绑定快照 `main-20261222` 与旧构建 `01MAEBPJRHXWEJM818AVSMMREP`；在评测侧新建快照/题集版本前，不要用旧题集跑 live 检索（`run_task.py` 的 replay 任务不受影响）。
+
 不设期限，每阶段验收通过再往下；卡住时先记录问题和现状，不绕过去堆代码。
 
 ## 9. 工作规矩（防止堆脚本和废话）
