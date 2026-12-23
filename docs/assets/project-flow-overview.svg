@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="850" viewBox="0 0 1600 850" role="img" aria-labelledby="ovTitle ovDesc">
+  <title id="ovTitle">CLB 项目全景图</title>
+  <desc id="ovDesc">CLB 的主流程：DOI、链接、PDF 和订阅进入 intake 收件；预解析、识别题录并校验判重后形成文献和原件；经 MinerU 全文提取、英文主卡片与锚点、中文译本、自动校验和必要复核，满足资格后进入索引；最终通过当前索引进行检索、阅读和问答。业务记录写主库 SQLite，文件落文件存储，向量落独立向量库。</desc>
+
+  <defs>
+    <linearGradient id="pageBg" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#F6F9FF"/>
+      <stop offset="0.55" stop-color="#FAFCFF"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="storeBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#182C4C"/>
+      <stop offset="1" stop-color="#11213A"/>
+    </linearGradient>
+    <filter id="softShadow" x="-12%" y="-10%" width="124%" height="128%">
+      <feDropShadow dx="0" dy="7" stdDeviation="11" flood-color="#203B72" flood-opacity="0.09"/>
+    </filter>
+    <marker id="arrowMain" viewBox="0 0 10 10" refX="8.4" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#627696"/>
+    </marker>
+    <marker id="arrowSmall" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#8294AF"/>
+    </marker>
+    <marker id="arrowStep" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#A8B6CB"/>
+    </marker>
+  </defs>
+
+  <style>
+    text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif; }
+    .h1 { font-size: 42px; font-weight: 700; letter-spacing: 0.3px; fill: #13213E; }
+    .source-label { font-size: 16px; font-weight: 700; fill: #243657; }
+    .source-pill { fill: #FFFFFF; stroke: #C6D2E8; stroke-width: 1.5; }
+    .source-text { font-size: 16.5px; font-weight: 600; fill: #243657; text-anchor: middle; }
+    .connect { fill: none; stroke: #8294AF; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrowSmall); }
+    .bus { fill: none; stroke: #8294AF; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .stage-title { font-size: 25px; font-weight: 700; fill: #12213D; }
+    .stage-sub { font-size: 14.5px; fill: #63748D; }
+    .number { font-size: 16px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+    .step-card { fill: #FFFFFF; stroke: #DCE5F1; stroke-width: 1.2; }
+    .step-optional { fill: #FFFFFF; stroke: #CFC6EE; stroke-width: 1.2; stroke-dasharray: 5 4; }
+    .step-title { font-size: 17px; font-weight: 700; fill: #182943; }
+    .step-sub { font-size: 12.5px; fill: #60718A; }
+    .step-link { fill: none; stroke: #A8B6CB; stroke-width: 1.5; marker-end: url(#arrowStep); }
+    .result-text { font-size: 14.5px; font-weight: 700; fill: #28529A; }
+    .out-label { font-size: 11.5px; font-weight: 700; fill: #73839B; letter-spacing: 0.6px; }
+    .flow-arrow { fill: none; stroke: #627696; stroke-width: 3; marker-end: url(#arrowMain); }
+    .context-bg { fill: #ECF2FA; }
+    .context-text { font-size: 13.5px; fill: #495C79; }
+    .store-title { font-size: 18px; font-weight: 700; fill: #FFFFFF; }
+    .store-sub { font-size: 13px; fill: #B9C8DD; }
+    .store-label { font-size: 11px; font-weight: 700; letter-spacing: 1px; fill: #88A2C5; }
+    .divider { stroke: #2A4264; stroke-width: 1; }
+  </style>
+
+  <rect x="0" y="0" width="1600" height="850" fill="url(#pageBg)"/>
+
+  <!-- 页眉 -->
+  <text x="56" y="92" class="h1">一篇文献，如何变成可检索、可问答的知识</text>
+
+  <!-- 入口 -->
+  <text x="56" y="174" class="source-label">入口</text>
+
+  <rect x="56" y="188" width="108" height="40" rx="20" class="source-pill"/>
+  <text x="110" y="214" class="source-text">DOI / 链接</text>
+  <rect x="176" y="188" width="108" height="40" rx="20" class="source-pill"/>
+  <text x="230" y="214" class="source-text">PDF 上传</text>
+  <rect x="296" y="188" width="108" height="40" rx="20" class="source-pill"/>
+  <text x="350" y="214" class="source-text">订阅发现</text>
+
+  <path d="M110 228 V250 M350 228 V250 M110 250 H350" class="bus"/>
+  <path d="M230 228 V293" class="connect"/>
+
+  <!-- 阶段 01：收件与入库 -->
+  <rect x="56" y="300" width="339" height="358" rx="22" fill="#F8FAFF" stroke="#C8D8F2" stroke-width="1.5" filter="url(#softShadow)"/>
+  <circle cx="100" cy="339" r="19" fill="#2563EB"/>
+  <text x="100" y="345" class="number">01</text>
+  <text x="131" y="347" class="stage-title">收件与入库</text>
+  <text x="131" y="371" class="stage-sub">先收进来，再成为文献</text>
+
+  <rect x="80" y="385" width="291" height="60" rx="12" class="step-card"/>
+  <text x="95" y="407" class="step-title">intake 收件</text>
+  <text x="95" y="426" class="step-sub">DOI / 链接 / PDF / 订阅统一留痕</text>
+  <path d="M225.5 445 V452" class="step-link"/>
+
+  <rect x="80" y="454" width="291" height="60" rx="12" class="step-card"/>
+  <text x="95" y="476" class="step-title">PDF 预解析（仅文件）</text>
+  <text x="95" y="494" class="step-sub">元数据 / 前 2 页文本层</text>
+  <text x="95" y="508" class="step-sub">无文本层 → MinerU 限页 OCR</text>
+  <path d="M225.5 514 V521" class="step-link"/>
+
+  <rect x="80" y="523" width="291" height="60" rx="12" class="step-card"/>
+  <text x="95" y="545" class="step-title">识别 → 校验 → 判重</text>
+  <text x="95" y="563" class="step-sub">DOI → Crossref，必要时 PubMed</text>
+  <text x="95" y="577" class="step-sub">建文献 / 新版本 / 挂文件</text>
+
+  <rect x="80" y="594" width="291" height="40" rx="12" fill="#EDF4FF"/>
+  <text x="94" y="619" class="out-label">产物</text>
+  <text x="130" y="619" class="result-text">文献记录 + 原件</text>
+
+  <!-- 阶段 02：提炼与成卡 -->
+  <rect x="439" y="300" width="339" height="358" rx="22" fill="#FAF9FF" stroke="#D8D0F2" stroke-width="1.5" filter="url(#softShadow)"/>
+  <circle cx="483" cy="339" r="19" fill="#6D4FD8"/>
+  <text x="483" y="345" class="number">02</text>
+  <text x="514" y="347" class="stage-title">提炼与成卡</text>
+  <text x="514" y="371" class="stage-sub">英文主卡片是唯一内容源</text>
+
+  <rect x="463" y="385" width="291" height="60" rx="12" class="step-card"/>
+  <text x="478" y="407" class="step-title">全文提取</text>
+  <text x="478" y="425" class="step-sub">MinerU → 正文 / 版式 / 图表</text>
+  <text x="478" y="439" class="step-sub">同时提取作者关键词</text>
+  <path d="M608.5 445 V452" class="step-link"/>
+
+  <rect x="463" y="454" width="291" height="60" rx="12" class="step-card"/>
+  <text x="478" y="476" class="step-title">英文主卡片 + 锚点</text>
+  <text x="478" y="494" class="step-sub">LLM 生成卡片；系统定位原文证据</text>
+  <path d="M608.5 514 V521" class="step-link"/>
+
+  <rect x="463" y="523" width="291" height="60" rx="12" class="step-optional"/>
+  <text x="478" y="545" class="step-title">中文译本（可选）</text>
+  <text x="478" y="563" class="step-sub">英文 ok 后，LLM 翻译</text>
+  <text x="478" y="577" class="step-sub">复用结构、锚点与数字</text>
+
+  <rect x="463" y="594" width="291" height="40" rx="12" fill="#F2EFFF"/>
+  <text x="477" y="619" class="out-label">产物</text>
+  <text x="513" y="619" class="result-text" style="fill:#5A44AD">提取结果 + 中英卡片 + 锚点</text>
+
+  <!-- 阶段 03：校验与复核 -->
+  <rect x="822" y="300" width="339" height="358" rx="22" fill="#F7FCFB" stroke="#C6E6E0" stroke-width="1.5" filter="url(#softShadow)"/>
+  <circle cx="866" cy="339" r="19" fill="#0D9488"/>
+  <text x="866" y="345" class="number">03</text>
+  <text x="897" y="347" class="stage-title">校验与复核</text>
+  <text x="897" y="371" class="stage-sub">证据通过，才有索引资格</text>
+
+  <rect x="846" y="385" width="291" height="60" rx="12" class="step-card"/>
+  <text x="861" y="407" class="step-title">逐锚点自动校验</text>
+  <text x="861" y="425" class="step-sub">校验模型比对卡片与原文证据</text>
+  <text x="861" y="439" class="step-sub">两侧快照与结论留痕</text>
+  <path d="M991.5 445 V452" class="step-link"/>
+
+  <rect x="846" y="454" width="291" height="60" rx="12" class="step-card"/>
+  <text x="861" y="476" class="step-title">人工复核（按需）</text>
+  <text x="861" y="494" class="step-sub">存疑锚点 / 版本替换开复核工单</text>
+  <text x="861" y="508" class="step-sub">结单前卡片不能进入索引</text>
+  <path d="M991.5 514 V521" class="step-link"/>
+
+  <rect x="846" y="523" width="291" height="60" rx="12" class="step-card"/>
+  <text x="861" y="545" class="step-title">确认索引资格</text>
+  <text x="861" y="563" class="step-sub">当前版本 · 有效卡片 · 哈希一致</text>
+  <text x="861" y="577" class="step-sub">无未结复核 / 未撤稿</text>
+
+  <rect x="846" y="594" width="291" height="40" rx="12" fill="#E9F8F4"/>
+  <text x="860" y="619" class="out-label">出口</text>
+  <text x="896" y="619" class="result-text" style="fill:#0A766D">可索引的有效卡片</text>
+
+  <!-- 阶段 04：索引与使用 -->
+  <rect x="1205" y="300" width="339" height="358" rx="22" fill="#F8FAFD" stroke="#D3DDEC" stroke-width="1.5" filter="url(#softShadow)"/>
+  <circle cx="1249" cy="339" r="19" fill="#2F5D89"/>
+  <text x="1249" y="345" class="number">04</text>
+  <text x="1280" y="347" class="stage-title">索引与使用</text>
+  <text x="1280" y="371" class="stage-sub">只查当前构建 · 可重建、可回退</text>
+
+  <rect x="1229" y="385" width="291" height="60" rx="12" class="step-card"/>
+  <text x="1244" y="407" class="step-title">构建当前索引</text>
+  <text x="1244" y="425" class="step-sub">可索引卡片 → 分块 → 嵌入模型</text>
+  <text x="1244" y="439" class="step-sub">每次构建使用独立向量集合</text>
+  <path d="M1374.5 445 V452" class="step-link"/>
+
+  <rect x="1229" y="454" width="291" height="60" rx="12" class="step-card"/>
+  <text x="1244" y="476" class="step-title">切换当前构建</text>
+  <text x="1244" y="494" class="step-sub">构建成功后才生效</text>
+  <text x="1244" y="508" class="step-sub">失败或超时不覆盖当前构建</text>
+  <path d="M1374.5 514 V521" class="step-link"/>
+
+  <rect x="1229" y="523" width="291" height="60" rx="12" class="step-card"/>
+  <text x="1244" y="545" class="step-title">检索 / 阅读 / 问答</text>
+  <text x="1244" y="563" class="step-sub">只查当前构建，命中再验资格</text>
+  <text x="1244" y="577" class="step-sub">返回卡片与出处，锚点回原文</text>
+
+  <rect x="1229" y="594" width="291" height="40" rx="12" fill="#EDF2F8"/>
+  <text x="1243" y="619" class="out-label">产物</text>
+  <text x="1279" y="619" class="result-text" style="fill:#2F5D89">当前索引 + 带出处的回答</text>
+
+  <!-- 阶段之间的主流程箭头 -->
+  <path d="M401 479 H432" class="flow-arrow"/>
+  <path d="M784 479 H815" class="flow-arrow"/>
+  <path d="M1167 479 H1198" class="flow-arrow"/>
+
+  <!-- 贯穿上下文 -->
+  <rect x="56" y="684" width="735" height="30" rx="15" class="context-bg"/>
+  <text x="74" y="704" class="context-text">项目（可选）：投递 / 订阅可带项目 → 判重后关联 → 检索时过滤</text>
+  <rect x="803" y="684" width="741" height="30" rx="15" class="context-bg"/>
+  <text x="821" y="704" class="context-text">异常兜底：后台失败 / 超时进入 failures → 从最早未完成步骤继续，已完成步骤复用</text>
+
+  <!-- 数据底座 -->
+  <rect x="56" y="728" width="1488" height="96" rx="20" fill="url(#storeBg)"/>
+  <text x="80" y="751" class="store-label">数据落点</text>
+
+  <text x="80" y="778" class="store-title">主库 SQLite</text>
+  <text x="80" y="801" class="store-sub">业务记录 · 状态 · 索引映射</text>
+  <path d="M540 744 V810" class="divider"/>
+
+  <text x="568" y="778" class="store-title">文件存储</text>
+  <text x="568" y="801" class="store-sub">原件 / 派生文件；files 登记路径与哈希</text>
+  <path d="M1018 744 V810" class="divider"/>
+
+  <text x="1048" y="778" class="store-title">独立向量库</text>
+  <text x="1048" y="801" class="store-sub">SQLite + sqlite-vec；按构建使用独立集合</text>
+
+</svg>

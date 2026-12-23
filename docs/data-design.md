@@ -23,7 +23,7 @@
 
 | 模块 | 表 | 主键 | 主要外键 | 用途 |
 |---|---|---|---|---|
-| 1 获取文献 | `intake` | `id` | `project_id` → `projects`；`paper_id` → `papers` | 四种入口的收件流水；未入库的投递也留档；项目可选 |
+| 1 获取文献 | `intake` | `id` | `project_id` → `projects`；`paper_id` → `papers` | 四种来源的收件流水；未入库的投递也留档；项目可选 |
 | 2 识别与去重 | `papers` | `paper_id` | `parent_id` → `papers` | 一篇文献一行，同作品多版本归族 |
 | 3 归档原件 | `files` | `file_id` | `paper_id` → `papers`；`extraction_id` → `extractions` | 原件与派生文件的唯一登记处 |
 | 4 提取全文与图表 | `extractions` | `id` | `paper_id`；`source_file_id` / `text_file_id` / `layout_file_id` → `files` | 每次提取尝试；当前结果取最新 `ok` |
@@ -87,18 +87,18 @@ erDiagram
 |---|---|
 | `id` | 收件编号｜系统生成 |
 | `project_id` | 所属项目｜用户投递和订阅投递均可选；提供时必须存在且 `active=1`；订阅带项目时继承 `subscriptions.project_id` |
-| `channel` | 途径：`by_doi`（只给 DOI）/ `by_link`（只给链接）/ `by_file`（上传文件）/ `by_subscription`（订阅发现）｜由投递入口决定 |
+| `channel` | 途径：`by_doi`（只给 DOI）/ `by_link`（只给链接）/ `by_file`（上传文件）/ `by_subscription`（订阅发现）｜由投递来源决定；用户提交 DOI 与链接共用入口，按输入形式分别记 `by_doi`/`by_link` |
 | `actor` | 提交者：用户名 / `admin` / `ai:<sub_id>`｜订阅场景记 `ai:<sub_id>` |
-| `input_value` | 投递值，形态随 `channel`：DOI / URL / 文件绝对路径 / 订阅条目 ID｜投递方提供 |
+| `input_value` | 投递值，形态随 `channel`：DOI / URL / 文件投递时为上传时的原始文件名（不是服务器路径）/ 订阅条目 ID｜投递方提供 |
 | `at` | 收件时间｜写入时刻 |
 | `file_sha256` | 文件哈希｜**拿到文件时才计算；命中 `files` 即同一文件** |
-| `doi` | 归一化后的 DOI｜**由输入、链接、PDF 元数据、PDF 文本、arXiv 号或 CrossRef 反查取得；确实没有则留空** |
+| `doi` | 归一化后的 DOI｜**由输入、链接、PDF 元数据、PDF 文本、PDF 内 URL、arXiv 号或 CrossRef 反查取得；确实没有则留空** |
 | `doi_status` | `pending`（待查）/ `found`（已拿到）/ `not_found`（查不到）/ `failed`（查询失败）｜`found` 才可用于判重；`not_found` 走无 DOI 流程；`failed` 进 `failures` 重试。DOI 提取率按本列统计 |
-| `doi_source` | DOI 从哪来：`from_input` / `from_link` / `from_pdf_metadata` / `from_pdf_text` / `from_arxiv_id` / `from_crossref`｜解析步骤回写 |
+| `doi_source` | DOI 从哪来：`from_input` / `from_link` / `from_pdf_metadata` / `from_pdf_text` / `from_pdf_url` / `from_arxiv_id` / `from_crossref`｜解析步骤回写；`from_pdf_url` 表示从 PDF 内识别到的 URL 再解析出 DOI |
 | `raw_metadata_crossref` | CrossRef 返回的 `message` 原文（JSON 文本）｜写入前删除 `reference` 数组（参考文献列表，单条可达数 MB），其余不改动；未调用时为空 |
 | `raw_metadata_pubmed` | PubMed 返回的 `result.<uid>` 原文（JSON 文本）｜仅 CrossRef 无记录时回退写入，正常流程为空 |
 | `metadata_json` | 规范化元数据，固定 8 键 `title`、`kind`、`doi`、`year`、`authors`、`journal`、`pmid`、`arxiv_id`｜由上面两列之一解析而来；无 DOI 时可从 PDF 元数据/正文抽取；`papers` 只读这一列 |
-| `metadata_status` | `ok`（校验通过）/ `incomplete`（必填缺失或格式非法）/ `conflict`（校验结果自相矛盾）/ `failed`（解析不出必填项）｜`ok` 才允许建 `papers`；必填 `title`、`kind`、`year`，作者缺失仍可按 `title`+`year` 判重 |
+| `metadata_status` | `ok`（校验通过）/ `incomplete`（已取得内容，但必填缺失或格式非法）/ `conflict`（校验结果自相矛盾）/ `failed`（读取或获取失败，未能得到可校验结果）｜`ok` 才允许建 `papers`；必填 `title`、`kind`、`year`，作者缺失仍可按 `title`+`year` 判重 |
 | `metadata_conflict` | 校验不通过的证据，如 `{"doi":"期望 x，返回 y"}`｜仅 `conflict` 时填 |
 | `decision` | 判重结论：`create_paper`（新作品，建新文献）/ `create_version`（同作品的新版本，建行并设 `parent_id`）/ `attach_file`（同一版本，只补文件）/ `duplicate`（同一版本且文件已在库，丢弃）/ `needs_review`（同名但判不出，留档待人工）/ `incomplete_metadata`（元数据未通过校验，待人工）/ `failed`（执行失败，重试）｜判重步骤回写 |
 | `dedup_by` | 命中的判重层：`by_file_hash`（文件哈希相同）/ `by_doi`（DOI 相同）/ `by_pmid`（PMID 相同）/ `by_arxiv_id`（arXiv 编号相同）/ `by_title`（标题族：`title_key`+年份+首作者姓）｜仅命中时填 |
@@ -110,10 +110,25 @@ erDiagram
 
 **项目关联**：投递带 `project_id` 时，项目须存在且有效；不提供时仍可收件，不自动建立项目关联，之后可人工关联。判重得到 `paper_id` 后（`create_paper`/`create_version`/`duplicate`/`attach_file`），由模块 8 按非空的 `intake.project_id` 自动建立或恢复 `project_papers` 关联；新建关联的 `role` 默认 `to_read`，已存在且有效的关联不覆盖角色，已取消的关联恢复同一行并置 `active=1`。关联唯一约束冲突按已存在处理；关联失败按统一失败处理，不重复建关联。
 
-**作用**：四种入口（DOI / 链接 / 文件 / 订阅）的唯一入口，统一解析、校验与判重；未入库的也留档。有无 DOI 走同一套流程。
+**PDF 投递预解析（FR-107）**：仅 `channel=by_file` 且上传文件角色为 `pdf` 的投递执行。文件此时只存在于 `incoming_root/<intake_id>/` 暂存区，还没有 `files` 行和 `paper_id`。预解析读取 PDF 信息字典/XMP 元数据、前 `intake.pdf_preparse_pages` 页（默认 2）的文本层；无文本层时由 MinerU 只对这些页做 OCR/文本提取。结果只写 `intake` 的 `doi`、`doi_source`、`doi_status`、`metadata_json`、`metadata_status` 等既有字段，不建新表，不写 `extractions`/`files`/`anchors`，也不建 `papers`。`input_value` 保存原始文件名，暂存路径由 `intake_id` 与服务端生成的安全文件名确定，不通过 API 暴露。
+
+**预解析来源**：PDF 元数据中的 DOI 记 `from_pdf_metadata`；前若干页正文中的 DOI 记 `from_pdf_text`；前若干页 URL 中直接识别或经配置的标识解析适配器得到的 DOI 记 `from_pdf_url`；都取不到时 `doi_status='not_found'` 并走无 DOI 流程。PDF 加密/损坏、OCR 失败或超时属于读取失败，`doi_status`/`metadata_status` 记 `failed`、结论 `failed` 并写 `failures(module='intake', ref_id=intake.id)`；可读但题录缺必填项则记 `incomplete`/`incomplete_metadata`。`failures` 的重试单元是一次投递，从预解析步骤重跑。
+
+**作用**：四个来源（DOI / 链接 / 文件 / 订阅）的唯一入口，统一解析、校验与判重；未入库的也留档。有无 DOI 走同一套流程。DOI 与链接共用用户投递入口，但 `channel` 和 `doi_source` 仍分别记录；文件投递在建文献前按 FR-107 做 PDF 预解析。
 **调用**：模块 2 用 `file_sha256`、`doi`/`pmid`/`arxiv_id` 与 `title_key` 判重，用 `metadata_json` 建 `papers`；模块 8 在 `intake.project_id` 非空时按该项目与 `paper_id` 建立或恢复项目关联；模块 11 以 `channel=by_subscription` 写入，带项目时继承订阅的 `project_id`；按 `doi_source` 统计 DOI 提取率，按 `decision` 统计新增/版本数量及新增占比，按 `metadata_status` 统计元数据合格率。
 
-`needs_review` 不是失败、不进 `failures`：人工在 `intake` 上把 `decision` 改为 `create_paper` / `create_version` / `duplicate` 后，重跑单元仍是一次投递。
+`needs_review` 不是失败、不进 `failures`：人工在 `intake` 上把 `decision` 改为 `create_paper` / `create_version` / `duplicate` / `attach_file` 后，重跑单元仍是一次投递。
+
+**字段写入时序**（同一张 `intake` 的字段按阶段写入/更新，未列字段不在该阶段提前写入）：
+
+| 阶段 | 写入或更新字段 |
+|---|---|
+| 投递接收 | `id`、`project_id`、`channel`、`actor`、`input_value`、`at`、`doi_status='pending'`；`channel='by_file'` 时另写 `file_sha256` |
+| PDF 预解析（仅 `channel='by_file'` 且 `role='pdf'`） | `doi`、`doi_source`、`doi_status`、`metadata_json`、`metadata_status` |
+| 标识解析与元数据补全/校验 | 非 PDF 标识解析写 `doi`、`doi_source`、`doi_status`；写 `raw_metadata_crossref`、`raw_metadata_pubmed`、`metadata_json`、`metadata_status`、`metadata_conflict` |
+| 判重 | `decision`、`dedup_by`、`paper_id` |
+
+`raw_metadata_*` 按实际调用写，`metadata_conflict` 仅冲突时写；`dedup_by` 仅命中时写，`paper_id` 在无命中或待人工判定时为 NULL。
 
 ### 无 DOI 与版本判定
 
@@ -607,7 +622,7 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 
 | 模块 | 判据 | 重跑单元 | 特例 |
 |---|---|---|---|
-| intake | `decision IN ('failed','incomplete_metadata')`；`doi_status='failed'` | 一次投递 | `needs_review` 不进本表，人工改判后重跑；`doi_status='failed'` 即重查 DOI |
+| intake | `decision IN ('failed','incomplete_metadata')`；`doi_status='failed'`；PDF 预解析超时 | 一次投递 | `needs_review` 不进本表，人工改判后重跑；`doi_status='failed'` 即重查 DOI；文件投递从 PDF 预解析步骤重跑，不重复创建文献 |
 | papers | `intake.decision` | 一篇 | 唯一冲突按命中处理，不重复建行 |
 | files | `sha256` 为空 | 一个文件 | 先删半成品 |
 | extractions | `status='failed'` 或 `running` 超时 | 一篇 | 超限转人工 |

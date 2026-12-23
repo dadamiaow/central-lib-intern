@@ -2,11 +2,11 @@
 
 > 适用范围：CLB 后端 API、后台任务、SQLite / 向量库、文件存储、AI 与外部服务适配、测试、CI 和运维。业务规则以[产品需求文档](product-requirements.md)（PRD）为准，接口契约以[接口设计文档](interface-design.md)为准，字段与约束以[数据与记录设计](data-design.md)为准；后文分别简称 PRD、接口设计、数据设计。
 >
-> 本规范说明怎么实现、怎么验证、怎么运行；与源文档冲突时，以源文档为准，先回写源文档，再同步本规范。本期是单机、内部、受信任网络使用的系统，不做登录和权限。前端技术栈与视觉实现不在本规范范围内；前端按接口设计对接。
+> 本规范说明怎么实现、怎么验证、怎么运行；与源文档冲突时，以源文档为准，先回写源文档，再同步本规范。本期是单机、内部、受信任网络使用的系统，不做登录和权限。前端技术栈见第 2 节，接口契约以接口设计为准，卡片展示以卡片内容规范为准。
 >
 > 规范用语：**必须 / 不得**为强制要求；**应 / 不应**为默认要求，偏离需在评审中说明；**可**为允许选项。
 >
-> 阅读顺序：工程拓扑 → 第 1–3 节（原则、基线、运行形态）→ 第 4–12 节（实现与测试）→ 第 13–15 节（发布、运维与安全）→ 第 16 节（文档与交付检查）→ 第 17 节（未决事项）。
+> 阅读顺序：工程拓扑 → 第 1–3 节（原则、基线、运行形态）→ 第 4–12 节（实现与测试）→ 第 13–15 节（发布、运维与安全）→ 第 16 节（文档与交付检查）→ 第 17 节（后续版本）。
 
 ## 工程拓扑 {: #engineering-topology }
 
@@ -48,13 +48,22 @@ flowchart LR
 | 调度 | APScheduler，进程内调度；不接外部队列 |
 | 后台执行 | `concurrent.futures.ThreadPoolExecutor`，与 HTTP 线程池分开 |
 | 外部 HTTP | httpx，显式超时 |
-| PDF | MinerU |
-| 模型 | 卡片/校验/问答/嵌入均走适配器，具体供应商由配置决定 |
-| 测试 | pytest；API 用 FastAPI TestClient/ASGI transport |
+| PDF | MinerU `4.4.6`（精确锁定），独立环境无状态调用；正式提取 `standard` 档并显式 `--pages all`；无文本层时预解析 `flash` 档并限 `--pages 1-N` |
+| 模型 | DeepSeek 官方 API：`deepseek-v4-pro` 用于英文主卡片和问答，`deepseek-flash` 用于中文翻译和自动校验 |
+| 嵌入 | 本机 `Qwen/Qwen3-Embedding-0.6B`（revision `97b0c614`），1024 维、归一化，中英文共用 |
+| 订阅源 | Crossref REST API（polite pool），统一支持 author / topic / journal |
+| 前端 | React 19 + TypeScript + Vite 8 单页应用；构建产物由 FastAPI 同源托管，生产不运行 Node |
+| 测试 | 后端 pytest + FastAPI TestClient/ASGI transport；前端 Vitest、Testing Library、Playwright |
 | 质量工具 | Ruff、mypy |
 | 文档 | Markdown + MkDocs Material 文档站；接口由 FastAPI 导出 OpenAPI 3.1 |
 
 依赖版本在锁文件中固定；升级按 PR 评审，不能只在一台机器上“跑得起来”。
+
+- **MinerU**：版本精确锁定 `4.4.6`，装在独立虚拟环境；适配器通过 `mineru-kit` CLI 或 Python SDK 无状态调用，不使用 MinerU 的 Doclib 文档库。设置 `MINERU_MODEL_SOURCE=local`，模型预下载并校验，关闭更新检查与 LLM 辅助后处理。正式提取用 `--tier standard --pages all`（4.x CLI 默认只读前 10 页，不能省略页范围）；PDF 投递预解析只在无可用文本层时用 `--tier flash --pages 1-N`，N 取 `intake.pdf_preparse_pages`。OCR 使用该版本自带的中英模型，不另装语言包；实际版本写入 `extractions.engine_version`。
+- **大模型**：统一走 DeepSeek 官方 OpenAI 兼容 API：`models.card`、`models.qa` 用 `deepseek-v4-pro`（DeepSeek-V4-Pro-0813），`models.translate`、`models.check` 用 `deepseek-flash`（DeepSeek-V4.1-Flash-1214）；凭据只从环境变量读取，记录实际返回的模型版本。
+- **嵌入**：本机加载 `Qwen/Qwen3-Embedding-0.6B`（revision `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3`），1024 维、归一化，中英文共用同一向量空间，不调用外部嵌入 API。查询加该模型规定的查询指令前缀，文本不加；前缀随嵌入配置计入 `config_hash`。
+- **订阅源**：只接 Crossref REST API。author 用 `query.author`（有 ORCID 时用 `orcid` 过滤），topic 用 `query.bibliographic`，journal 先把刊名解析为 ISSN 再用 `issn` 过滤。增量轮询用 `from-created-date` 时间窗，相邻窗口保留 10 分钟重叠，重复条目由现有判重吸收；整轮所有页成功后推进游标。请求带 polite pool 的 `mailto` 和 User-Agent，遵守 3 请求/秒的限额。
+- **前端**：`web/` 是 React 19 + TypeScript + Vite 8 的 SPA；React Router 管路由，TanStack Query 管服务端状态，Tailwind CSS v4 + shadcn/ui 做组件，react-hook-form + zod 做表单，pdfjs-dist 做 PDF 预览与锚点坐标高亮。Node 24 LTS + pnpm 只用于构建与测试，`pnpm build` 的产物由 FastAPI 同源托管（开发期 Vite 把 `/api` 代理到 FastAPI），不引入 SSR，也不在生产运行 Node 进程。Vitest + Testing Library 做组件测试，Playwright 做端到端测试。
 
 ## 3 运行形态与任务模型
 
@@ -123,6 +132,7 @@ clb/
   prompts/                # 提示词模板（版本随 Git）
   tests/
   docs/
+  web/                    # 前端 SPA（React 19 + TypeScript + Vite 8）
   clb-config.yaml         # 非密钥配置
   pyproject.toml
 ```
@@ -133,6 +143,7 @@ clb/
 - 跨模块调用走域服务，不直接写别的模块的表；`papers.keywords`、`papers.domains`、`papers.stage` 等共享列的写入也必须由对应模块服务完成。
 - 适配器只处理外部协议/格式，不写业务表、不决定业务状态。
 - 表模型、迁移、数据设计必须一一对应；改表必须同时改迁移和数据设计。
+- 前端 `web/` 只通过 HTTP 接口与后端通信，不直接访问数据库或文件系统；其类型按 OpenAPI 对齐。
 
 ## 5 配置与密钥
 
@@ -141,9 +152,9 @@ clb/
 默认读取仓库根目录 `clb-config.yaml`，可用环境变量指定其他路径。启动时用 Pydantic 校验配置，配置错误直接启动失败；配置不在运行时热加载。至少校验：
 
 - 数据库、存储根目录等文件系统路径必填，启动时可创建且可写；
-- 上传大小、并发数、重试上限、扫描周期、超时、分块大小和 `top_k` 为正整数；`chunk_overlap_tokens < chunk_max_tokens`、`top_k_default <= top_k_max`，退避秒数递增；
+- 上传大小、并发数、重试上限、扫描周期、超时、PDF 预解析页数、分块大小、`top_k`、小时快照周期和保留小时数为正整数；`chunk_overlap_tokens < chunk_max_tokens`、`top_k_default <= top_k_max`，退避秒数递增；
 - cron 表达式可解析，时区为有效 IANA 时区；外部服务地址使用 http/https；
-- 文件角色、PDF 引擎和模型配置取已定义的枚举或实现名；`engines.pdf` 本期固定为 `mineru`；模型配置要能确定 provider、name 和版本标识，嵌入维度为正整数；
+- 文件角色、PDF 引擎和模型配置取已定义的枚举或实现名；`engines.pdf` 本期固定为 `mineru`；模型配置至少包含 `card`、`translate`、`check`、`qa`、`embed`，能确定 provider、name 和版本标识，嵌入维度为正整数；
 - 凭据只写环境变量名，不写密钥值。
 
 下面给出对齐 PRD 的关键配置项示例；实际文件按部署填写，带“默认”的值为本期默认值。
@@ -169,6 +180,15 @@ uploads:
 engines:
   pdf: mineru                    # 统一处理正文、版式、表格与 OCR
 
+mineru:
+  version: "4.4.6"
+  extract_tier: standard
+  preparse_tier: flash
+  model_source: local
+
+intake:
+  pdf_preparse_pages: 2           # 只读 PDF 元数据和前 N 页文本/OCR
+
 worker:
   max_concurrent_tasks: 4
 
@@ -177,11 +197,17 @@ scheduler:
   stuck_scan_seconds: 300
   index_scan_seconds: 300
   subscription_poll_seconds: 3600
-  backup_cron: "0 2 * * *"
+  backup_cron: "0 2 * * *"               # 每日全量：db / files / config
+  db_snapshot_interval_minutes: 60       # db 在线快照（主库 + 向量库）
+  db_snapshot_retention_hours: 72
   timezone: "Asia/Shanghai"
+
+backup:
+  root: /mnt/clb-backup             # 异机或 NAS 挂载点
 
 timeouts:
   extraction_seconds: 1800
+  intake_preparse_seconds: 120
   card_generation_seconds: 600
   index_build_seconds: 3600
 
@@ -196,17 +222,20 @@ search:
   top_k_max: 50
 
 models:
-  card:    {provider: "configured-provider", name: "...", version: "..."}
-  check:   {provider: "configured-provider", name: "...", version: "..."}
-  qa:      {provider: "configured-provider", name: "...", version: "..."}
-  embed:   {provider: "configured-provider", name: "Qwen3-Embedding-0.6B", version: "...", dim: 1024}
+  card:      {provider: "deepseek", name: "deepseek-v4-pro", version: "DeepSeek-V4-Pro-0813"}
+  translate: {provider: "deepseek", name: "deepseek-flash", version: "DeepSeek-V4.1-Flash-1214"}
+  check:     {provider: "deepseek", name: "deepseek-flash", version: "DeepSeek-V4.1-Flash-1214"}
+  qa:        {provider: "deepseek", name: "deepseek-v4-pro", version: "DeepSeek-V4-Pro-0813"}
+  embed:     {provider: "local", name: "Qwen/Qwen3-Embedding-0.6B", version: "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3", dim: 1024}
 
 external:
   crossref:    {base_url: "https://api.crossref.org"}
   pubmed:      {base_url: "https://eutils.ncbi.nlm.nih.gov"}
+  deepseek:    {base_url: "https://api.deepseek.com", api_key_env: "DEEPSEEK_API_KEY"}
 ```
 
-- PDF 统一由 MinerU 解析，正文、版式、表格和 OCR 均在 MinerU 管线内完成。
+- 正式 PDF 提取统一由 MinerU 解析，使用 `standard` 档并显式传 `--pages all`，正文、版式、表格和 OCR 均在 MinerU 管线内完成。PDF 投递预解析不是正式提取：先读 PDF 信息字典/XMP 和前 N 页文本层；前 N 页没有可用文本层时才调用 MinerU `flash` 档限页 OCR，不运行整篇解析；预解析不产生 `extractions`、派生文件或锚点。
+- `scheduler.db_snapshot_interval_minutes`（默认 60）控制 `db` 在线快照周期，`scheduler.db_snapshot_retention_hours`（默认 72）控制保留时长；`scheduler.backup_cron` 触发三类每日全量备份，`backup.root` 必须在异机或 NAS 上。
 - 模型/订阅源适配器还需要 `base_url`、`api_key_env` 等凭据引用；配置里只写“环境变量名”，不写密钥本身。
 - 备份输出目录、日志级别、监听地址等部署参数也放配置或环境变量。
 - `scheduler.timezone` 决定每日备份的本地时点；数据中的时间始终存 UTC。
@@ -264,11 +293,12 @@ external:
 ## 7 文件与存储
 
 - 存储路径遵循数据设计的 `raw_root`、`extracted_root` 规范；`vector_root` 放向量库。
-- 上传暂存：`incoming_root/<intake_id>/<安全文件名>`。归档成功后，原件移动到 `raw_root/<slug>/...` 并在 `files` 中登记；暂存副本可删除；`files` 表是之后的唯一权威。清理暂存不得删除已登记原件。
+- 上传暂存：`incoming_root/<intake_id>/<安全文件名>`。归档成功后，原件移动到 `raw_root/<slug>/...` 并在 `files` 中登记；暂存副本可删除；`files` 表是之后的唯一权威。清理暂存不得删除已登记原件。文件投递的 `intake.input_value` 只保存原始文件名；PDF 预解析由 `intake_id` 定位暂存文件，不把服务器绝对路径写进 `intake` 或任何 HTTP 接口。
 - 写入必须原子：临时文件写完、flush/fsync、计算 `sha256` 后 rename 到最终路径；中断留下的半成品不得被登记为完整文件。
 - 路径只由服务端按 slug/序号生成；拒绝客户端传入路径、文件名中含路径分隔符或 `..`。读取时规范化路径并限制在配置根目录下。
 - 派生文件按 `extraction_id` 隔离；失败的派生文件可按该 ID 清理，原件不清理。同名文件按数据设计序号规则递增，不覆盖。
 - 文件类型/大小限制按配置；PDF 解析前检查文件完整性。`files` 表登记前要同时有 `sha256` 和 `bytes`。
+- PDF 预解析只读取信息字典/XMP 和前 `intake.pdf_preparse_pages` 指定页数的文本层；无文本层时调用 MinerU 限页 OCR。若当前 MinerU 版本没有页范围参数，适配器必须先把输入限制到这些页再解析，不能对整篇文件跑提取充当预解析。预解析只写 `intake` 的字段，不建 `extractions`/`files`/`anchors`/`papers`；它仍受任务超时、失败记录和重试规则约束。
 - 卡片正文在 `cards.body_json`、向量在向量库，均不进 `files`。备份只处理原件。
 - 本期 `files` 不设来源字段。后续全文获取能力启用时，只按数据设计增加 `source`/`source_url`/`source_provider` 等最小来源字段，不建获取流水表；不另设获取时间字段，也不在文件上记录触发入口。
 
@@ -307,6 +337,7 @@ external:
 - 模型输出一律视为不可信文本：不执行其中指令、不把它当 HTML 直接渲染、不据此访问工具/网络。问答引用必须落在本次命中的卡片/分块中，否则按生成失败处理。
 - 外部 PDF 内容同样视为不可信输入，防止提示词注入、脚本/宏、异常结构和大文件造成资源耗尽。
 - 抓取用户提交的链接时只解析标识；不要直接请求任意用户 URL（防 SSRF）。只允许访问配置的元数据服务地址。
+- PDF 内识别到的 URL 同样只用于解析 DOI/arXiv 等标识或交给已配置的解析服务，不能直接请求任意目标；PDF 文本、元数据和 OCR 输出均视为不可信输入。
 - PubMed/CrossRef 的限流、超时、无记录、格式错误分别映射到数据设计的状态和失败规则；原始元数据写入前按数据设计裁剪 `reference`。
 - 嵌入向量必须校验数量、顺序和维度；查询向量必须使用当前索引构建的同一嵌入模型/配置。嵌入模型必须支持中文和英文；同一构建中英文主卡片和中文译本共用同一个模型和向量空间，不按语言拆成两个不兼容模型；中文查询直接编码，不先翻译。
 
@@ -317,6 +348,8 @@ external:
 - 错误响应、HTTP 状态码、分页、游标、布尔字段、过滤语义、文件上传和下载均按接口设计实现；异步接口返回 202 和资源编号。
 - 不实现登录和权限接口；`actor`/`reviewer` 仅在接口规定的位置接收并写入。启动时生成 FastAPI OpenAPI 文档，用于开发联调。
 - 投递接口接收可选的 `project_id`；提供时必须校验项目存在且有效，校验失败按接口设计返回 404/409；未提供时不阻断投递。判重产生文献后，带项目时的 `project_papers` 关联由域服务自动写入，路由不得绕过。
+- DOI 与链接共用 `POST /api/v1/intakes`，由 `input_value` 的输入形式识别渠道并分别记录 `by_doi`/`by_link`；不得为两种输入形式各建路由。文件上传使用 `POST /api/v1/intakes/file`，接受文件后异步执行 PDF 预解析。
+- 只读查询按资源集合实现为 `GET /api/v1/<resources>`；单条记录用同一接口的主键过滤参数读取（如 `?intake_id=...`），不为单条记录另建 `GET /{id}` 详情路由，不按父资源复制列表路由。`limit`、`cursor` 和全部过滤参数按接口设计实现。列表只返回摘要时，用 `view=summary|detail` 在同一路由切换完整视图。
 - 限流、请求体大小、上传大小等防护在 API 层实现；返回错误不包含堆栈、密钥或服务器路径以外的内部信息。
 - OpenAPI 3.1 文档在实现后由 FastAPI 自动导出；接口 Markdown 是当前阶段契约，不能出现两套字段定义。
 
@@ -335,7 +368,9 @@ external:
 - 用 pytest；测试数据库用临时 SQLite，执行 Alembic 后运行；不得依赖开发者本机数据。
 - 外部模型、提取器、CrossRef/PubMed、订阅源必须有测试替身；默认测试不访问网络。模型输出测试使用固定结构化返回和非法返回两类。
 - 必须覆盖的关键不变量：
-  - 四入口（项目均可选，订阅带项目时继承）、五层判重顺序、版本归族与 slug 规则；
+  - 四种来源（DOI、链接、文件、订阅；项目均可选，订阅带项目时继承）、五层判重顺序、版本归族与 slug 规则；
+  - DOI 与链接共用一个投递入口但分别记 `channel`/`doi_source`；非法输入被拒绝且不写 `intake`；
+  - PDF 预解析能从元数据、前 N 页文本和限页 OCR 取得 DOI/URL；无 DOI 但题录完整时可入库；读取失败/超时进入失败队列；预解析不产生 `extractions`/派生文件/锚点，正式提取仍执行；
   - 同版本英文主卡片至多一张 `ok`，中文译本必须跟随当前英文主卡片，同族仅当前版本有 `ok`，版本替换与工单合并；
   - 连续更高版本合并到同一待决版本工单、人工替换/撤销、撤销后新版本重开、已结单工单不复用；
   - 中文译本结构/`block_id`/`citations`/`refs`/数字跟随英文，英文重写后旧译本失效并重译，中文不建锚点、不单独校验；
@@ -374,11 +409,12 @@ external:
 
 - 部署形态：单节点、一个服务进程；建议由反向代理终止 TLS 并限制访问来源。健康检查使用 `GET /healthz`。
 - 服务将结构化日志输出到 stdout/文件，由部署环境负责轮转；日志不是业务事件日志，不能代替 `failures`、`checks`、`chat_log`、`backups`。
-- 备份按 PRD 的每日配置执行：`db` 包含主库和向量库，`files` 只包含 `files.role` 为原件且已完成登记的文件，`config` 包含非密钥配置。
+- 备份按 PRD 4.8.2 的调度执行：每日 02:00 全量备份 `db`、`files`、`config`，其中 `db` 包含主库和向量库，`files` 只包含 `files.role` 为原件且已完成登记的文件，`config` 包含非密钥配置。另按 `scheduler.db_snapshot_interval_minutes`（默认 60 分钟）用 SQLite 在线备份 API 只对 `db` 做快照，快照期间不停服；主库与向量库各自得到一致副本，向量库可重建，恢复后以索引校验为准。小时快照保留 `scheduler.db_snapshot_retention_hours`（默认 72 小时）。
+- 恢复目标：结构化数据（`db`）RPO ≤ 1 小时，原件与配置 RPO ≤ 24 小时；主机整体故障时按异机保存的每日副本计。每日备份产物（`backup.root`）必须写到异机或 NAS，本地独立备份盘上的备份不单独计作容灾。RTO ≤ 4 小时（从开始恢复到健康检查、checksum 校验和索引校验通过），其中恢复主库并恢复核心读写 ≤ 1 小时；每季度做一次恢复演练并记录实测时间。
 - 备份产物登记 `backups`，写条数、大小、校验和和结果；失败记录保留，不覆盖上次成功。备份文件权限仅服务/运维账号可读。
 - 恢复必须按受控维护流程停机执行：取对应类型最近一条 `ok` 记录，先校验 checksum，再恢复；文件按 `sha256` 抽检，不一致的写失败队列。恢复后先跑健康检查和索引校验，再恢复调度器。
 - 索引构建失败、文件写入失败、巡检/补扫和人工重试的结果都要能在接口或运维查询中查到；不另建通用事件日志。
-- 本期的 MinerU 版本、OCR 语言包与运行方式、模型提供方、订阅数据源由部署配置确定，但这些依赖的版本和配置必须记录到对应业务记录或日志中。
+- MinerU `4.4.6`、DeepSeek 模型、`Qwen/Qwen3-Embedding-0.6B` 和 Crossref 订阅源的固定选型见第 2 节；每次提取、卡片、翻译、校验和索引构建记录的引擎/模型/嵌入版本与配置（含 `config_hash`）必须可追溯，升级按 PR 评审并保留回滚能力。
 
 ## 15 安全与隐私
 
@@ -406,10 +442,6 @@ external:
 5. 不提交密钥、运行数据、派生文件；日志脱敏；
 6. 通过代码评审与 CI。
 
-## 17 待确认与后续
+## 17 后续版本
 
-1. 前端技术栈和页面实现不在本次技术基线内，需另行约定。
-2. MinerU 的具体版本、OCR 语言包与运行方式、模型供应商/模型名、订阅源数据提供方由部署阶段确定。
-3. 是否需要打包成容器或由 systemd 管理、反向代理和 TLS 方案，需结合部署环境确定。
-4. NFR 的规模/性能目标（[PRD 第 5 章](product-requirements.md#5)）为本期暂定，需要业务确认。
-5. 全文获取属于后续版本，设计已定：实现为独立 `fulltext` 域服务和来源适配器，按 [PRD 6.3](product-requirements.md#63)、[接口设计 API-209](interface-design.md#api-209) 及数据设计的来源/状态字段执行。临时失败由 `failures` 接管，无可用开放全文不算失败；本期不实现自动获取或 API-209，不建获取流水表。
+全文获取属于后续版本，设计已定：实现为独立 `fulltext` 域服务和来源适配器，按 [PRD 6.3](product-requirements.md#63)、[接口设计 API-206](interface-design.md#api-206) 及数据设计的来源/状态字段执行。临时失败由 `failures` 接管，无可用开放全文不算失败；本期不实现自动获取或 API-206，不建获取流水表。
