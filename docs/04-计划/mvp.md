@@ -265,7 +265,7 @@ MVP 实现边界（只限定范围，不改契约）：
   - 每篇新论文仅 1 个卡片版本；无未解决失败。旧 6 篇的 ok 卡片/锚点状态与旧 3 个 index build 记录未变（仅旧当前构建的 `is_current` 变为 0）。
 - **索引重建**：node-a GPU Embedding 作业（Qwen3-Embedding-0.6B）+ 本地隧道，`POST /api/v1/index-builds {"scope":"full"}` 生成构建 `01MAGNWQA7TR660927HD3SW0WD`（`ok=1`，116 docs = 86 + 30），自动成为当前构建；旧构建 `01MAEBPJRHXWEJM818AVSMMREP` 保留可回退。8 篇论文均 `stage=indexed`。作业与隧道已停止。
 - **抽查**：两篇新论文相关查询 top-5 均命中对应新卡片块；当前构建检索返回的 `index_build_id` 与新构建一致；`data/clb.db` 已 checkpoint，无 `-wal`/`-shm` 残留；日志/ID 记录在 `work/ingest-20261223/`（不入库）。
-- **兼容性**：frozen 评测集 `clb-main-v1` / `clb-main-v2` 仍绑定快照 `main-20261222` 与旧构建 `01MAEBPJRHXWEJM818AVSMMREP`；在评测侧新建快照/题集版本前，不要用旧题集跑 live 检索（`run_task.py` 的 replay 任务不受影响）。
+- **兼容性（题集与语料/索引版本解耦）**：`clb-main-v1` / `clb-main-v2` 的 frozen manifest 保留出题依据（快照 `main-20261222` / 旧构建 `01MAEBPJRHXWEJM818AVSMMREP`）作为出处记录，不再限制可评哪些语料；本次评测的语料快照与索引构建由任务配置 `index` 指定。旧题集用 `replay` 仍可复现旧构建结果；也可新建任务（`index` 指向新构建 `01MAGNWQA7TR660927HD3SW0WD`、`source.kind=live`）评新语料（8 篇 / 116 docs），作为同题集跨语料的回归/鲁棒性对照，摘要会注明。`run_task.py` 新增 `evidence_coverage` 报告证据块在目标构建中的覆盖，缺失按 `corpus_gap` 计并在摘要列出，不阻止运行。题集版本只在题目/证据选择器变化时升级，语料扩样不升题集版本。
 
 不设期限，每阶段验收通过再往下；卡住时先记录问题和现状，不绕过去堆代码。
 
