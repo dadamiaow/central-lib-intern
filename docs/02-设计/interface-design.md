@@ -220,7 +220,9 @@
 }
 ```
 
-- 答案只引用本次命中内容；服务端校验引用必须落在命中分块/卡片范围内。
+- 检索命中 `hits` 按排名从高到低排列，`score` 为余弦相似度（越接近 1 越相似）；`index_build_id` 是产生本次命中的当前索引构建，检索与问答响应都必须返回。
+- 答案只引用本次命中内容；`citations[].chunk_id` 必须来自本次 `hits`，`anchor_ids` 是该命中块上的锚点；服务端校验引用必须落在命中分块/卡片范围内。
+- 问答上下文按命中排名顺序取 `hits` 送入模型，总 token 预算由 `search.qa_context_max_tokens` 配置（默认 12000，估算口径同切块的 `estimate_tokens`）；超出预算的命中仍写入 `retrieval.hits` 快照，但不送入模型；至少保留排名第 1 的命中。
 - 命中为空的问答仍生成一条 `chat_log`：`retrieval.hits=[]`、`answer` 为固定的“未检索到可用卡片内容”提示、`citations=[]`、`model=null`，不调用模型、不编造。
 - 模型调用失败时 HTTP 返回 502 `UPSTREAM_FAILED`；失败记录可写 `chat_log`（`answer` 为 `null`），不自动重跑，用户重新提问。
 
@@ -588,11 +590,11 @@
 {
   "query": "抗体亲和力的关键结果是什么？",
   "filters": {"project_id": null, "tags": ["antibody-design"], "stage": null},
-  "top_k": 8
+  "top_k": 20
 }
 ```
 
-- `top_k` 默认 8，最大 50。过滤语义同 API-201；`tags` 组内 OR，不同字段 AND。
+- `top_k` 默认 20（`search.top_k_default`），最大 50（`search.top_k_max`）。过滤语义同 API-201；`tags` 组内 OR，不同字段 AND。
 - 使用当前索引构建，只返回满足 PRD 3.5 节索引谓词的卡片；返回 `hits`（结构见 2.3）和 `index_build_id`。
 - 纯检索不写 `chat_log`。
 
@@ -605,12 +607,13 @@
   "question": "抗体亲和力的关键结果是什么？",
   "session_id": "01J...",
   "filters": {"project_id": null, "tags": [], "stage": null},
-  "top_k": 8
+  "top_k": 20
 }
 ```
 
 - `session_id` 可选；没有则新建 ULID 并返回；有则沿用。`chat_log` 会记录问题、回答、过滤条件、命中和索引构建。
-- 返回 2.3 节的问答响应。
+- `top_k` 默认值与上限同 API-703（默认 20，最大 50）。
+- 返回 2.3 节的问答响应；送入模型的命中片段受 `search.qa_context_max_tokens` 上下文预算约束（规则见 2.3 节）。
 - 无命中时：200、`answer` 为固定无命中提示、`citations=[]`、`retrieval.hits=[]`、`model=null`；仍写 `chat_log`。
 - 模型调用失败：502 `UPSTREAM_FAILED`，可写 `chat_log` 记录 `answer=null`；不自动重试，用户重新提问生成新记录。
 

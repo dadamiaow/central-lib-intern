@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -29,7 +30,7 @@ from clb.db.models import (
     ProjectPaper,
 )
 from clb.db.vector import VectorStore, vector_db_path
-from clb.domain.qa import NO_HIT_ANSWER
+from clb.domain.qa import NO_HIT_ANSWER, select_context_hits
 from clb.main import create_app
 
 CHUNK_VECTORS: dict[str, list[float]] = {
@@ -159,6 +160,8 @@ def test_search_ranking_hit_shape_anchors_and_no_chat_log(
     sample_result: ExtractResult,
 ) -> None:
     settings4 = _settings_dim4(settings)
+    # 把默认 top_k 调小，验证接口省略 top_k 时按配置取值，而不是写死常量。
+    settings4.search.top_k_default = 2
     embedder = MappingEmbedder(CHUNK_VECTORS)
     app = create_app(
         settings4,
@@ -229,11 +232,71 @@ def test_search_ranking_hit_shape_anchors_and_no_chat_log(
 
         default_top_k = _search(client, query="TfR1 是什么？", top_k=None)
         assert default_top_k.status_code == 200
-        assert len(default_top_k.json()["hits"]) == 4
+        assert len(default_top_k.json()["hits"]) == 2
 
     with session_factory() as session:
         assert session.scalars(select(ChatLog)).all() == []
         assert session.scalars(select(Failure)).all() == []
+
+
+def test_select_context_hits_takes_rank_prefix_and_always_keeps_first() -> None:
+    hits = [
+        SimpleNamespace(text="甲" * 10),
+        SimpleNamespace(text="乙" * 5),
+        SimpleNamespace(text="丙" * 10),
+    ]
+
+    selected = select_context_hits(hits, 16)
+
+    assert [hit.text for hit in selected] == ["甲" * 10, "乙" * 5]
+
+    # 单条命中本身超过预算时仍保留第 1 条，避免模型收到空上下文。
+    assert [hit.text for hit in select_context_hits(hits, 3)] == ["甲" * 10]
+    assert select_context_hits([], 100) == []
+
+
+def test_qa_context_budget_limits_prompt_hits_but_keeps_retrieval_snapshot(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    sample_result: ExtractResult,
+) -> None:
+    settings4 = _settings_dim4(settings)
+    # b1 文本 "TfR1 是转铁蛋白受体。" 估算 10 tokens；预算 10 只容纳排名第 1 的 b1。
+    settings4.search.qa_context_max_tokens = 10
+    llm = FakeLLM()
+    app = create_app(
+        settings4,
+        extractor=FakeExtractor(sample_result),
+        llm=llm,
+        embedder=MappingEmbedder(CHUNK_VECTORS),
+    )
+    with TestClient(app) as client:
+        _upload(client)
+        build_id = _build(client)
+        chunks = _chunks_by_block(session_factory)
+        llm.qa_response = {
+            "answer": "TfR1 是转铁蛋白受体。",
+            "citations": [chunks["b1"].chunk_id],
+        }
+
+        response = client.post("/api/v1/qa", json={"question": "TfR1 是什么？", "top_k": 4})
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["index_build_id"] == build_id
+        assert len(body["retrieval"]["hits"]) == 4
+        assert len(llm.qa_calls) == 1
+        _system, user = llm.qa_calls[0]
+        assert "TfR1 是什么？" in user
+        assert chunks["b1"].chunk_id in user
+        for block_id in ("b2", "b3", "b4"):
+            assert chunks[block_id].chunk_id not in user
+        assert "TfR1 是转铁蛋白受体。" in user
+
+    with session_factory() as session:
+        log = session.get(ChatLog, body["chat_log_id"])
+        assert log is not None
+        assert len(log.retrieval["hits"]) == 4
 
 
 def test_search_cosine_score_stays_accurate_for_unnormalized_model_output(

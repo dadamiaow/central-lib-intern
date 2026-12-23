@@ -1,12 +1,14 @@
 """带引用问答领域服务（表 chat_log）。
 
-流程：读取当前索引构建 → 检索命中 → 调 LLM 生成严格 JSON 答案与 chunk_id 引用
-→ 服务端校验引用只落在本次命中集合内 → 写 chat_log。同步失败按约定写
+流程：读取当前索引构建 → 检索命中 → 按 ``search.qa_context_max_tokens`` 预算从
+排名前缀选取送入模型的片段 → 调 LLM 生成严格 JSON 答案与 chunk_id 引用 →
+服务端校验引用只落在本次命中集合内 → 写 chat_log。同步失败按约定写
 chat_log（answer=NULL），不进入 failures 自动重试队列。
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,6 +25,7 @@ from clb.core.ids import new_id
 from clb.db.models import ChatLog
 from clb.db.vector import IndexNotAvailableError
 from clb.domain import retrieval
+from clb.domain.chunking import estimate_tokens
 from clb.domain.qa_schema import QaOutput
 from clb.prompts.qa_v1 import build_qa_prompt
 
@@ -49,6 +52,27 @@ class QaResult:
     index_build_id: str
     model: str | None
     retrieval: dict[str, Any]
+
+
+def select_context_hits(
+    hits: Sequence[retrieval.SearchHit],
+    max_tokens: int,
+) -> list[retrieval.SearchHit]:
+    """按排名顺序选取送入问答模型的命中片段，直到 token 估算超过预算。
+
+    预算按 ``chunking.estimate_tokens`` 口径估算；命中按检索排名依次纳入，遇到
+    下一条会超出预算时停止（保证上下文始终是排名的前缀）；至少保留第 1 条命中。
+    未纳入的命中仍保留在 ``retrieval.hits`` 快照中，但不送给模型。
+    """
+    selected: list[retrieval.SearchHit] = []
+    used = 0
+    for hit in hits:
+        cost = estimate_tokens(hit.text)
+        if selected and used + cost > max_tokens:
+            break
+        selected.append(hit)
+        used += cost
+    return selected
 
 
 def _retrieval_snapshot(
@@ -195,7 +219,10 @@ def answer_question(
             retrieval=snapshot,
         )
 
-    prompt = build_qa_prompt(question_text, search_result.hits)
+    prompt = build_qa_prompt(
+        question_text,
+        select_context_hits(search_result.hits, settings.search.qa_context_max_tokens),
+    )
     try:
         raw = llm.answer_question(system=prompt.system, user=prompt.user)
         output = QaOutput.model_validate(raw)

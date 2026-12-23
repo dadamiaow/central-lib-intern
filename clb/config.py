@@ -181,16 +181,24 @@ class EmbedModelSettings(BaseModel):
 
 
 class SearchSettings(BaseModel):
-    """切块与检索参数；切块参数变化会计入 config_hash，必须全量重建。"""
+    """切块、检索与问答上下文参数。
+
+    切块参数变化会计入 config_hash，必须全量重建索引；``top_k_default``、
+    ``top_k_max`` 与 ``qa_context_max_tokens`` 只影响查询和问答，不改变索引。
+    ``qa_context_max_tokens`` 是 QA 送入模型的命中片段总 token 预算（按切块的
+    ``estimate_tokens`` 口径估算），默认值覆盖默认 top_k 下的最坏情况
+    （20 × 512 = 10240）。
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     chunk_max_tokens: int = 512
     chunk_overlap_tokens: int = 64
-    top_k_default: int = 8
+    top_k_default: int = 20
     top_k_max: int = 50
+    qa_context_max_tokens: int = 12000
 
-    @field_validator("chunk_max_tokens", "top_k_default", "top_k_max")
+    @field_validator("chunk_max_tokens", "top_k_default", "top_k_max", "qa_context_max_tokens")
     @classmethod
     def _positive_int(cls, value: int) -> int:
         if value <= 0:
@@ -210,6 +218,8 @@ class SearchSettings(BaseModel):
             raise ValueError("search.chunk_overlap_tokens must be < chunk_max_tokens")
         if self.top_k_default > self.top_k_max:
             raise ValueError("search.top_k_default must be <= top_k_max")
+        if self.qa_context_max_tokens < self.chunk_max_tokens:
+            raise ValueError("search.qa_context_max_tokens must be >= chunk_max_tokens")
         return self
 
 

@@ -187,8 +187,9 @@ failure:
 search:
   chunk_max_tokens: 512
   chunk_overlap_tokens: 64
-  top_k_default: 8
+  top_k_default: 20
   top_k_max: 50
+  qa_context_max_tokens: 12000     # QA 上下文总 token 预算（估算口径同切块）
 
 models:
   card:    {provider: "configured-provider", name: "...", version: "..."}

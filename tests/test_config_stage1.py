@@ -49,6 +49,11 @@ def test_stage1_sections_have_defaults_and_parse_values(tmp_path: Path) -> None:
     assert defaults.models.card.name == "qwen3.8-flash"
     assert defaults.models.card.timeout_seconds == 600
     assert defaults.models.card.json_mode is True
+    assert defaults.search.chunk_max_tokens == 512
+    assert defaults.search.chunk_overlap_tokens == 64
+    assert defaults.search.top_k_default == 20
+    assert defaults.search.top_k_max == 50
+    assert defaults.search.qa_context_max_tokens == 12000
 
     _write_config(
         cfg,
@@ -110,6 +115,16 @@ def test_invalid_upload_limit_is_rejected(tmp_path: Path) -> None:
         load_settings(cfg)
 
 
+def test_qa_context_budget_must_cover_at_least_one_chunk(tmp_path: Path) -> None:
+    cfg = tmp_path / "clb-config.yaml"
+    _write_config(
+        cfg,
+        "\nsearch:\n  chunk_max_tokens: 512\n  qa_context_max_tokens: 100\n",
+    )
+    with pytest.raises(ValueError, match="invalid config"):
+        load_settings(cfg)
+
+
 def test_repo_config_file_is_valid() -> None:
     root = Path(__file__).resolve().parents[1]
     settings = load_settings(root / "clb-config.yaml")
@@ -124,6 +139,9 @@ def test_repo_config_file_is_valid() -> None:
     assert settings.models.embed.batch_size == 16
     assert settings.search.chunk_max_tokens == 512
     assert settings.search.chunk_overlap_tokens == 64
+    assert settings.search.top_k_default == 20
+    assert settings.search.top_k_max == 50
+    assert settings.search.qa_context_max_tokens == 12000
 
 
 def test_load_env_file_does_not_override_existing(

@@ -104,8 +104,9 @@ models:
 search:
   chunk_max_tokens: 512
   chunk_overlap_tokens: 64
-  top_k_default: 8
+  top_k_default: 20
   top_k_max: 50
+  qa_context_max_tokens: 12000
 
 extraction:
   provider: mineru
@@ -243,6 +244,16 @@ MVP 实现边界（只限定范围，不改契约）：
 - **检索验收**：见 `work/stage6b/search.json`。单篇主题查询 top_k=5 时，论文 02、05、06 的 5 条命中全部属于目标论文，01 命中 2/5、03 命中 4/5、04 命中 2/5（其余为相近的 TfR1/递送论文）；“TfR 抗体在疾病治疗和脑内递送中的应用”top_k=20 覆盖 03/05/01/04/06 五篇；`tags=["blood-brain-barrier-delivery"]` 仅命中 04/05；`stage="indexed"` top_k=50 覆盖全部 6 篇；不存在的 `project_id` 返回 0 命中；所有命中均来自新构建且锚点 `verified`。
 - **问答验收**：见 `work/stage6b/qa.json`。论文 01 问题（“还原剂抵抗的 TfR1 二聚体在铁死亡中起什么作用？”）3 条引用均来自 01；“TfR 抗体在疾病治疗和脑内递送中的应用有哪些？”8 条引用来自 04/05；跨新入库三篇的问题 9 条引用来自 01/02/06；不存在的标签过滤下返回固定回复“未检索到可用卡片内容”、`citations=[]`、`model=null`。引用均落在本次命中集合内；`chat_log` 新增 4 条（共 8 条），新记录均关联新构建。
 - **遗留**：number 类型 `uncertain` 仍跳过自动修复；修正历史只有应用日志，如需入库先做契约设计；API-605 索引回退与人工复核（API-403–406）仍待后续阶段。
+
+### 迭代记录：检索 top_k 默认 20 与评测任务框架（2026-12-23）
+
+- **背景**：用户方向调整为「契约先行 + 任务框架 + 快速交付可运行版本，按优先级迭代」；frozen `clb-main-v1` 上的 top_k 扫描显示扩大 top_k 是当前最直接、唯一的明确召回收益。
+- **生产改动**：`search.top_k_default` 8→20（`clb-config.yaml`、`SearchSettings`、API-703/704 文档同步；最大 50 不变）；新增 `search.qa_context_max_tokens`（默认 12000，按 `chunking.estimate_tokens` 口径估算），`clb/domain/qa.py` 的 `select_context_hits` 按排名前缀选取送入模型的片段，超预算的命中仍写入 `retrieval.hits` 但不送入模型、至少保留第 1 条；配置校验要求预算不小于 `chunk_max_tokens`。预算不进入 `config_hash`，不需要重建索引。
+- **契约同步**：`docs/02-设计/interface-design.md` §2.3 补充命中排序/引用/`index_build_id` 与上下文预算规则，API-703/704 `top_k` 示例与默认值改为 20；`docs/03-工程规范/engineering-standards.md` 与本文配置示意同步；评测侧最小契约见 `work/eval/TASK_CONTRACT.md`（`case_set_version` / `corpus_snapshot` / `index_build_id` 绑定，任务配置 → `results.json`/`ranks.json`/`summary.md`）。
+- **评测任务框架**：`work/eval/run_task.py`（唯一活跃入口）+ `work/eval/tasks/clb-main-v1-question-topk{10,20}.json`；阶段 1/2 实验脚本与测试归档到 `work/eval/archive/`（只读复现）。
+- **对照结果**（`work/eval/runs/clb-main-v1-question-topk20/summary.md`）：基线 k=10 62/78（micro 0.7949 / macro 0.8420）；top_k=20 70/78（micro 0.8974 / macro 0.9253；dev 55/59 0.9322 / 0.9524；blind 15/19 0.7895 / 0.8542 不变）；`failure_counts` 仅 `ranking_loss` 16→8；配对 both 62 / a_only 0 / b_only 8 / neither 8，精确双侧 McNemar p=0.0078125；验收检查（micro 不降、无丢失项、p≤0.05）全部 PASS。代价是进入上下文/回答的 chunk 数约 2×（20 条，默认预算内全部可送入模型）。
+- **验证**：`pytest` 全部通过（新增默认 top_k、QA 上下文预算与配置校验测试）；`ruff check` / `ruff format --check`、`mypy clb`、`mkdocs build --strict`；`work/eval/test_run_task.py` 6 项通过；`clb-main-v1` / `clb-main-v2` validate 仍 OK。
+- **下一步（按优先级待定）**：语料扩样（`work/lit-candidates/` 7 篇候选未入库）→ 新题集/难题 → 其他（6b、前端）。
 
 不设期限，每阶段验收通过再往下；卡住时先记录问题和现状，不绕过去堆代码。
 
