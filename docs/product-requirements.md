@@ -41,9 +41,9 @@
 | 当前索引构建 | 当前用于检索的 `index_builds` 记录 |
 | 失败记录 | `failures` 中一条可重试/待人工处理的记录 |
 | 操作者标识 | 调用方传入的人名；系统不做登录校验，只记录 |
-| 投递 | 通过 DOI、链接、文件或订阅进入 `intake` 的一次提交；项目可选，订阅带项目时继承订阅项目 |
-| PDF 投递预解析 | 文件投递后、创建文献前，从 PDF 元数据和前若干页文本/OCR 读取标识与题录的轻量步骤；不属于 `extractions` |
-| 全文获取能力 | 给定文献或标识，从配置的开放获取来源取得全文 PDF 的独立能力；本期不实现，后续供订阅、投递和人工触发共用 |
+| 投递 | 通过前置准备并取得 PDF 后进入 `intake` 的一次提交；`channel` 保留 DOI/链接/文件/订阅来源，项目可选 |
+| PDF 投递预解析 | 创建 `intake` 后、创建文献前，从 PDF 元数据和前若干页文本/OCR 读取标识与题录的轻量步骤；不属于 `extractions` |
+| 全文获取能力 | 给定 DOI、链接、订阅条目或已有缺文件文献，从配置的开放获取来源取得 PDF；成功后才交回统一 `intake` 管线；本期不实现，见 6.3 |
 
 ## 2 产品概述
 
@@ -71,16 +71,16 @@ CLB 是一个以**可核验的知识卡片**为中心的中央文献库。它不
 
 | 人员 | 典型操作 |
 |---|---|
-| 提交者 | 投递 DOI、链接或文件；给已有文献补传原件 |
+| 提交者 | 直接投递 PDF 文件；给已有文献补传原件（DOI / 链接 / 订阅自动获取 PDF 属于后续获取能力） |
 | 复核者 | 处理 `needs_review` 改判；处理校验存疑工单和版本替换工单 |
 | 管理员/运维 | 管理项目、订阅、索引构建与回退；处理失败队列；触发备份与恢复 |
-| 系统任务 | 解析元数据、判重、提取、生成英文主卡片、翻译中文译本、校验、索引、轮询订阅、失败重试 |
+| 系统任务 | 轻量解析 PDF 元数据、判重、提取、生成英文主卡片、翻译中文译本、校验、索引、轮询订阅、失败重试 |
 
-典型场景：DOI 入库、无 DOI 文件入库、扫描 PDF 投递预解析、补充原件、项目归档与检索问答、正式版替换预印本、校验存疑复核、撤稿、失败恢复、备份恢复。
+典型场景：PDF 文件入库、无 DOI 文件入库、扫描 PDF 投递预解析、重复投递及已有文献补挂 PDF、项目归档与检索问答、正式版替换预印本、校验存疑复核、撤稿、失败恢复、备份恢复。
 
 ### 2.5 本期范围与不做
 
-**本期范围**：数据设计中的 13 个模块；对外检索单位仅卡片；流程与调度见 4.8 节。用户投递和订阅都可选择项目，提供项目时必须有效；带项目的投递判重得到文献后自动建立项目关联，不带项目的不自动关联。
+**本期范围**：数据设计中的 13 个模块；对外检索单位仅卡片；流程与调度见 4.8 节。对外唯一直接写入口为 PDF 文件投递 `POST /api/v1/intakes`（逻辑命名）；文件类型、大小、魔数、文件名、原子暂存和 `sha256` 在前置准备阶段同步完成且不写库，只有全部通过才创建 `intake` 并入队。`intake.channel` 保留 `by_doi`、`by_link`、`by_file`、`by_subscription`，本期直接投递使用 `by_file`。PDF 轻量解析可使用本地证据，外部元数据补全为可选适配器且默认离线。用户直接投递可选择项目，提供项目时必须有效；带项目的投递判重得到文献后自动建立项目关联，不带项目的不自动关联。
 
 **本期不做**：
 
@@ -90,7 +90,7 @@ CLB 是一个以**可核验的知识卡片**为中心的中央文献库。它不
 - 自动撤稿检测；撤稿只由人工标记。
 - 图表/图片的坐标锚点；锚点只支持文字与数字。
 - 对 PDF 全文做检索；检索只针对卡片分块。
-- 自动获取全文 PDF；本期仅凭 DOI/链接不下载全文，缺少 PDF 时等待用户补传。自动获取是后续版本的独立全文获取能力，不绑定订阅，见 6.3。
+- DOI / 链接自动获取 PDF（acquisition），以及通过直接 HTTP 投递 DOI/链接创建 `intake`；直接投递缺少 PDF 不创建 `intake` 或只有元数据的文献。订阅轮询本期暂按 FR-602，启用 6.3 后同样改为先 acquisition。
 - 元数据的系统内人工补录/编辑；不合格元数据只能重试或重新投递。
 - 统计报表页面；本期只要求按 4.9.3 节口径可查询。
 
@@ -113,10 +113,13 @@ CLB 是一个以**可核验的知识卡片**为中心的中央文献库。它不
 
 ```mermaid
 flowchart LR
-    S[订阅源] --> I[intake 收件]
-    D[DOI / 链接 / 文件] --> I
-    I --> P[papers 文献与版本族]
+    A[PDF 文件投递（本期）] --> B[前置准备（不写库）]
+    B --> I[intake 收件]
+    I --> M[PDF 轻量解析与元数据门禁]
+    M --> J[判重与 decision]
+    J --> P[papers 文献与版本族]
     P --> F[files 原件与派生文件]
+    J -. duplicate 且缺 PDF .-> F
     F --> E[extractions 提取]
     E --> C[cards / anchors]
     C --> K[checks 校验]
@@ -124,46 +127,61 @@ flowchart LR
     R --> X[index_builds 索引构建]
     X --> Q[检索 / 阅读 / 问答]
     P -.-> PR[projects / project_papers]
-    I --> FL[failures]
+    M -. 门禁未通过 .-> FL[failures]
+    J -. 待人工 .-> RV[人工改判]
+    RV --> J
     F --> BK[backups]
+    M -. 可选补全，默认离线 .-> MX[元数据适配器]
+    FUT[DOI / 链接 / 订阅（后续 acquisition）] -. 取得并校验 PDF .-> A
 ```
 
 - 一篇作品可以有多个版本；`papers` 一行对应一个版本，`parent_id` 指向根行。
 - 其余模块以 `paper_id` 或卡片等引用关联，不保存文件路径以外的重复实体。
 - 项目只做关联与检索过滤，不复制卡片正文；同一文献在不同项目中共享同一张知识卡片。
+- 本期对外直接 HTTP 投递只接收 PDF 并写 `channel='by_file'`；`by_doi`、`by_link` 保留给后续 acquisition，`by_subscription` 本期暂按 FR-602 的内部订阅轮询执行。启用 6.3 后，三种非文件来源都在成功获取 PDF 后沿用原始来源和 `input_value` 交回同一条 `intake` 管线。
+- 前置准备同步完成文件类型、大小、`%PDF-` 魔数、原始文件名安全检查、受控临时目录原子暂存和 `sha256`，此阶段不写库。暂存目录不依赖尚不存在的 `intake_id`；校验通过后预分配 `intake_id`，把同一文件原子移入 `incoming_root/<intake_id>/`，再提交 `intake` 行并入队。无对应 `intake` 行的 incoming 目录按孤儿回收；数据库行已提交但入队失败时由巡检重新入队，不得重建第二条 `intake`；已提交行文件缺失或校验失败时记失败并等待补传或恢复。
+- 元数据门禁只检查 `title`、`kind`、`year`；失败、未完成或冲突写入 `doi_status`、`metadata_status` 与 `failures`，`decision` 保持为空，不得绕过门禁创建 `papers`。
+- 查询返回的 `state` 是推导视图状态，不新增重复数据库状态列；优先级为 `completed`（`decision` 为 `duplicate`/`create_version`/`create_paper` 且 `paper_id` 非空）> `needs_review`（`decision='needs_review'`）> `failed`（存在未解决 `intake` 失败或内部处理状态为失败）> `processing`。
+
 **主链正常时序**（失败、复核和版本分支见 4.8 节）：
 
 ```mermaid
 sequenceDiagram
-    participant U as 提交者 / 调用方
+    participant U as 提交者
     participant A as API
-    participant W as 调度器 / 执行器
-    participant D as 数据库与文件
-    participant X as 外部适配器
-    U->>A: 提交 DOI / 链接 / 文件（project_id 可选）
-    A->>D: 写 intake（project_id 可为空）
-    A-->>U: 202 + intake_id
-    W->>D: 扫描待处理投递
-    W->>X: 解析 DOI / 获取元数据
-    X-->>W: 元数据或失败
-    W->>D: 写元数据与判重结论
-    opt 建行或挂接文件
-        W->>D: 建 papers、归档 files
+    participant F as 文件存储
+    participant D as 数据库
+    participant W as 收件 Worker
+    participant X as 可选元数据适配器
+    U->>A: POST /api/v1/intakes（PDF，project_id 可选）
+    A->>F: 同步校验类型、大小、魔数、文件名，原子暂存，计算 sha256（不写库）
+    alt 前置准备失败
+        A-->>U: 拒绝，不创建 intake，清理可回收暂存
+    else 前置准备成功
+        A->>F: 预分配 intake_id，将文件原子移入 incoming_root/intake_id/
+        A->>D: 短事务创建 intake（channel=by_file，decision 为空）
+        A->>W: 入队
+        A-->>U: 202 + intake_id、file_sha256
     end
-    W->>D: 有 project_id 时建立或恢复 project_papers
-    W->>X: 提取 PDF、生成英文主卡片
-    X-->>W: 正文、版式、英文主卡片与证据
-    W->>D: 写 extractions、英文主卡片、anchors
-    W->>X: 翻译英文主卡片为中文
-    X-->>W: 中文 tldr、body
-    W->>D: 写中文译本（source_card_id）
-    W->>X: 自动校验模型
-    X-->>W: verdict
-    W->>D: 写 checks，必要时开 reviews
-    W->>D: 更新可索引资格并触发索引构建
-    U->>A: 检索 / 提问
-    A->>D: 读取当前索引与卡片
-    A-->>U: 命中 / 带出处回答
+    W->>F: 读取 XMP / Info / 首页文本
+    opt 配置了外部元数据来源
+        W->>X: 可选补全（默认离线，不强制联网）
+        X-->>W: 元数据、来源与状态或失败
+    end
+    W->>D: 映射 kind，写 metadata_json、metadata_status、doi_status、doi_source
+    W->>D: 元数据门禁 title / kind / year
+    alt 门禁未通过
+        W->>D: 写 failures(module=intake)，decision 保持为空
+    else 门禁通过
+        W->>D: 判重并写 decision
+        alt needs_review
+            W->>D: 保留 intake，等待人工改判
+        else duplicate / create_version / create_paper
+            W->>D: 写 papers / files，按需恢复项目关联
+            W->>F: 归档 PDF
+        end
+    end
+    Note over W: 交接后续完整提取（见 FR-203）
 ```
 
 ### 3.2 知识卡片与语言
@@ -196,15 +214,20 @@ flowchart LR
     checked -. 无工单 .-> indexed
 ```
 
-分支状态不是进度：`needs_review`、`incomplete_metadata`、`failed` 是收件分支；`disputed` 是锚点分支；`superseded` 是卡片分支。失败另见 `failures`，撤稿另见 `retracted_at`。
+分支状态不是进度：`needs_review` 是 `decision` 的人工分支；`disputed` 是锚点分支；`superseded` 是卡片分支。`doi_status`、`metadata_status` 记录解析与门禁结果，失败另见 `failures`；`decision` 在门禁通过并完成判重前为空，不把 `incomplete_metadata` 或 `failed` 写入 `decision`。撤稿另见 `retracted_at`。
 
 ### 3.4 判重与版本规则摘要
 
-- 判重顺序：文件哈希 → DOI → PMID → arXiv → 标题族；命中即停，且只在元数据校验通过后执行。
-- 标题族 = `title_key` + 年份 + 首作者姓；作者缺失时可退化为 `title_key` + 年份。
-- 版本新旧不存字段，按同族已有版本实时推导：正式版（`kind=paper`）优先于预印本；同 `kind` 再比较 `year`，年份越大越新；同 `kind` 同年无法区分时，该次投递进入 `needs_review`，由人工判定。
-- `patent`、`dataset` 不进入版本族：同标题同 `kind` 走 `needs_review`，不同 `kind` 按新作品处理。
-- 只有当前版本可以提取和建卡；非当前版本停在 `archived`；版本替换由人工决定。
+- `decision` 只允许 `duplicate`、`create_version`、`create_paper`、`needs_review`，执行前为空；只在元数据门禁 `title`、`kind`、`year` 通过后判重，`kind` 只用于文献分类，不参与判重。
+- 判重顺序：
+  1. `file_sha256` 相同 → `duplicate`，复用已有 `paper_id`；已有 PDF 时不新增，缺 PDF 时补挂本次 PDF。
+  2. `DOI`、`PMID`、`arxiv_id` 任一规范值命中 → `duplicate`，复用已有 `paper_id`；同样按需补挂 PDF。
+  3. 元数据显式声明版本关系且目标文献已在库 → `create_version`，新版本挂到同一文献族。
+  4. 无强标识，但 `title_key` + 第一作者姓 + 年份高度一致 → `needs_review`，交人工确认；不自动判为重复或版本。
+  5. 以上都未命中 → `create_paper`。
+- `attach_file` 不是 `decision`：同一文献缺 PDF 时结论仍是 `duplicate`，随后补挂文件；`by_title` 不作为自动命中出口。
+- 不按 `kind + year + title` 自动推断版本或新旧；当前版本的选择与替换仍按 FR-105、FR-404 的人工确认规则处理。
+- 显式版本关系必须记录其元数据来源，不能由系统猜测；版本关系字段的具体存储由数据设计承接。
 - 带有项目的投递不丢项目上下文：本次投递得到 `paper_id` 且 `intake.project_id` 非空时，按该项目建立或恢复关联；未带项目时不自动关联。
 
 ### 3.5 检索索引资格
@@ -244,55 +267,61 @@ flowchart LR
 
 #### FR-101 投递入口
 
-- **规则**：投递来源为 `by_doi`、`by_link`、`by_file`、`by_subscription`。用户提交 DOI 或链接共用一个输入入口，由服务端按输入形式识别并写入 `channel`；文件走上传入口。每次有效投递写一条 `intake` 初始记录，写入 `id`、`project_id`、`channel`、`actor`、`input_value`、`at` 和 `doi_status='pending'`；文件投递另写 `file_sha256`。文件投递的 `input_value` 记上传时的原始文件名，不记服务器路径，文件暂存在 `incoming_root/<intake_id>/`。用户投递和订阅的 `project_id` 均可选；提供时项目须存在且有效；订阅带项目时继承 `subscriptions.project_id`，由系统写入并以 `ai:<sub_id>` 为提交者。文件投递先上传服务端，服务端生成存储路径并计算 `file_sha256`，不信任客户端提供的服务器路径。
-- **异常/边界**：格式非法的 DOI/URL、空文件或超限文件、提供但不存在或已停用的项目，在写入前直接拒绝；用户投递未提供 `project_id` 时允许接收。已接受但后续处理失败或未入库的投递必须保留记录。DOI/链接投递可以先没有 PDF；本期不自动下载全文，缺 PDF 时等待用户补传。
-- **验收**：AC-101-1 四种来源各产生一条字段完整的 `intake`，其中 DOI 与链接由同一个输入入口受理，只按输入形式区分 `channel` 与 DOI 来源；用户投递和订阅均允许 `project_id` 为空，提供项目时必须有效；AC-101-2 失败或未入库投递仍可查到；AC-101-3 订阅来源 `actor` 为 `ai:<sub_id>`，带项目时继承订阅项目；AC-101-4 提供不存在或已停用项目的投递被拒绝且不产生新 `intake`；AC-101-5 无项目的投递能正常入库并继续主链，不自动建立项目关联。
+- **规则**：本期唯一直接写入口是 PDF 文件投递 `POST /api/v1/intakes`（逻辑命名），接收 `file`、`actor` 和可选 `project_id`；`channel` 枚举保留 `by_doi`、`by_link`、`by_file`、`by_subscription`；当前对外直接投递只写 `by_file`，`by_doi`、`by_link` 仅由后续 acquisition 在取得并校验 PDF 后写入，`by_subscription` 本期暂按 FR-602 的内部轮询执行并在启用 6.3 后改走 acquisition。
+- **前置准备（不写库）**：创建 `intake` 前同步完成文件类型、大小、`%PDF-` 魔数、原始文件名安全检查、受控临时目录原子暂存和 `file_sha256` 计算，同时校验提供的项目存在且有效。全部通过后才创建 `intake` 并入队；任一检查失败直接拒绝，不写数据库，也不为本次请求产生 `intake`。
+- **路径与恢复**：前置准备阶段尚不存在 `intake_id`，文件只能留在受控临时暂存区；校验通过后预分配 `intake_id`，原子移入 `incoming_root/<intake_id>/`，再提交 `intake` 行。没有对应 `intake` 行的 incoming 目录按孤儿回收；数据库行已提交但入队失败时由巡检重新入队，不得另建第二条 `intake`；已提交行文件缺失或校验失败时记失败并等待补传或恢复。`input_value` 记上传时的原始文件名，不信任客户端提供的服务器路径。
+- **落库与状态**：成功创建 `intake` 时写入 `id`、`project_id`、`channel`、`actor`、`input_value`、`at`、`file_sha256`，`doi_status='pending'`，`decision` 为空。调用方可带 `Idempotency-Key`，由接入层短期幂等存储按 `(actor, key)` 返回同一 `intake`；该映射不计入业务表，也不替代 `file_sha256` 判重。接口查询的 `state` 是推导视图，不新增重复数据库状态列，优先级为：`completed`（`decision` 为 `duplicate`/`create_version`/`create_paper` 且 `paper_id` 非空）> `needs_review`（`decision='needs_review'`）> `failed`（存在未解决 `intake` 失败或底层处理状态为 `failed`）> `processing`。
+- **异常/边界**：空文件、超限文件、非 PDF、非法文件名、存在路径穿越或提供不存在/已停用项目，均在写库前拒绝；已创建但后续处理失败或未入库的投递必须保留，后续失败写 `failures(module='intake')`，不写入 `decision`。未提供 `project_id` 时允许接收，不自动关联项目。
+- **验收**：AC-101-1 合法 PDF 经同步前置准备后产生一条字段完整、`channel='by_file'` 的 `intake` 并入队；AC-101-2 类型、大小、魔数、文件名或项目校验失败时不产生 `intake`，且临时文件被清理或可被回收；AC-101-3 创建后处理失败或未入库的投递仍可查询，`decision` 不写 `failed` 或 `incomplete_metadata`；AC-101-4 允许 `project_id` 为空，提供项目时必须有效；AC-101-5 无项目投递继续主链时不自动建立项目关联；AC-101-6 四种 `channel` 枚举保留，当前对外直接入口只有 `by_file` 可创建 `intake`，`by_subscription` 的内部轮询例外按 FR-602；AC-101-7 查询状态按既定优先级推导，不依赖重复存储的状态列；AC-101-8 可选 `Idempotency-Key` 在接入层映射有效时对重复请求返回同一 `intake`，且幂等映射不进入业务表、不替代文件哈希判重。
 
 #### FR-102 DOI 解析
 
-- **规则**：按投递来源尽力取得 DOI：DOI 输入先校验输入值，链接输入和 PDF 内识别到的 URL 解析其中的标识，文件投递按 FR-107 预解析 PDF 元数据和前若干页正文。可用来源依次为输入、链接/URL、PDF 元数据、PDF 文本、arXiv 编号、CrossRef 反查；记录归一化 DOI、解析来源和状态（`pending`/`found`/`not_found`/`failed`）。`found` 或 `not_found` 且元数据为 `ok` 才进入判重；`not_found` 继续无 DOI 流程。处理过程不因无 DOI 而拒绝入库。
-- **链接约束**：链接投递和从 PDF 中识别到的 URL 只用于识别 DOI/arXiv/PMID，或交给配置的标识解析适配器；不得为此直接抓取任意用户网页。URL 中直接取得 DOI 记 `from_link`（PDF 内的 URL 记 `from_pdf_url`）；无法解析标识的链接仍创建 `intake`，`doi_status='not_found'`，继续无 DOI 流程；没有 PDF/题录时由 FR-103 判为 `incomplete_metadata`。
-- **异常/边界**：DOI 查询失败记为 `failed`，不建文献，进入失败队列重试；解析到多个互斥候选时不接受为 `found`。
-- **验收**：AC-102-1 指定 DOI 能解析并写入来源；AC-102-2 无 DOI 记录能够继续后续流程；AC-102-3 查询失败进入失败队列且不产生文献行；AC-102-4 链接 URL 内含 DOI 时能识别并记 `from_link`，无法识别标识的 URL 不导致拒收且不访问任意外部网页。
+- **规则**：当前 `by_file` 投递在创建 `intake` 后，从 PDF 的 XMP/Info、前若干页文本/OCR 与其中 URL 尽力提取 DOI、PMID、arXiv 标识和 kind 线索；记录的 DOI 需归一化，并写入 `doi_status`（`pending`/`found`/`not_found`/`failed`）和 `doi_source`（具体枚举按数据设计，如 PDF 元数据、PDF 文本、PDF 内 URL 等来源）。
+- **可选补全**：外部标识/元数据查询通过可配置适配器完成，CrossRef、PubMed 等只是可选适配器；默认离线，未配置来源时不发起外网请求，不因外部来源未配置而拒绝投递。
+- **链接约束**：PDF 内识别到的 URL 只用于提取标识或交给配置的适配器，不直接抓取任意用户网页，也不绕过付费墙、登录或访问控制。
+- **异常/边界**：无 DOI 不拦截收件，`doi_status='not_found'` 后继续无 DOI 路径；取得互斥候选时不写成 `found`。查询失败记 `doi_status='failed'`，`decision` 保持为空，写 `failures(module='intake')`，不得因此创建 `papers`。
+- **验收**：AC-102-1 PDF 元数据、正文或 URL 中的 DOI 可归一化并写入对应 `doi_source`；AC-102-2 无 DOI 的 PDF 可继续后续门禁流程；AC-102-3 外部查询失败只更新 `doi_status` 并进入失败队列，不产生文献或写入非法 `decision`；AC-102-4 未配置外部适配器时可完整离线运行，不访问任意外部网页；AC-102-5 解析到互斥 DOI 候选时不接受为 `found`。
 
 #### FR-103 元数据获取与校验
 
-- **规则**：取得 DOI 后优先取 CrossRef 原始记录（写入前删除 `reference` 数组），CrossRef 无记录时才回退 PubMed。将元数据规范化为固定 8 键（`title`、`kind`、`doi`、`year`、`authors`、`journal`、`pmid`、`arxiv_id`），并写入必填校验结果和冲突证据。必填字段为 `title`、`kind`、`year`；`authors` 缺失仍可继续。只有 `metadata_status='ok'` 才允许创建文献。
-- **无 DOI 情况**：用 FR-107 预解析得到的 PDF 元数据/前若干页文本及可用的标识信息形成上述 8 键；无法确定必填项或 `kind` 时结果为 `incomplete`，不创建文献。
-- **状态去向**：`metadata_status` 为 `incomplete` 或 `conflict` 时，收件结论为 `incomplete_metadata`；为 `failed` 时结论为 `failed`；二者按统一失败规则重试，达到上限后待人工。`doi_status='failed'` 同样进入失败队列。PDF 不可读、加密、OCR 失败或预解析超时属于 `failed`；能读到内容但缺必填项属于 `incomplete`，不得混为一类。
-- **验收**：AC-103-1 CrossRef 正常返回时写出固定 8 键且无 `reference`；AC-103-2 缺必填项时禁止建文献；AC-103-3 冲突时保留冲突证据；AC-103-4 PubMed 仅在 CrossRef 无记录时写入；AC-103-5 无 DOI 文件可产生 `ok` 元数据或明确进入 `incomplete_metadata`。
+- **规则**：PDF 轻量解析得到的 DOI、标题、作者、年份、期刊、arXiv/PMID 与 kind 线索，经可选外部元数据补全后映射为 `kind` 与固定 8 键 `metadata_json`，回写 `metadata_status`、`doi_status`、`doi_source`。外部补全默认离线，CrossRef/PubMed 等可配置适配器可用可不用；未配置时仍须能用 PDF 本地证据完成或明确判定不合格。
+- **门禁**：只有 `title`、`kind`、`year` 三项齐备且内部一致、`metadata_status='ok'` 时才允许继续判重与创建文献；通过前不得创建 `papers`。
+- **不合格与失败**：能读到 PDF 但缺必填项记 `metadata_status='incomplete'`，证据冲突记 `conflict`，不可读/加密/OCR 失败/超时记 `failed`；这些情况都把 `decision` 保持为空，写 `failures(module='intake', ref_id=intake.id)` 按统一规则重试，达到上限后等待人工处理。不得把 `incomplete_metadata` 或 `failed` 写成 `decision`。
+- **显式版本关系**：若来源明确给出 `is-preprint-of` / `is-version-of` 等版本关系，须记录其来源供判重使用；无显式来源时不得根据标题、`kind` 或年份推断，具体存储由数据设计承接。
+- **验收**：AC-103-1 外部适配器未配置时可用 PDF 本地证据完成映射；AC-103-2 固定 8 键元数据齐备，版本关系只采用显式来源；AC-103-3 `title`、`kind`、`year` 任一缺失或冲突时禁止创建文献，`decision` 为空且进入 `failures`；AC-103-4 外部补全失败但本地必填项完整时，不强制联网也不误拦截；AC-103-5 不可读与缺必填项分别记 `failed` 与 `incomplete`，不混为一类。
 
 #### FR-104 判重
 
-- **规则**：仅在 `doi_status` 为 `found`/`not_found` 且 `metadata_status='ok'` 后执行。依次比较文件哈希、DOI、PMID、arXiv、标题族，命中即停。回写 `decision`、`dedup_by` 和 `paper_id`：
-  - 无命中：`create_paper`，建立新文献行。
-  - 命中同一版本且文件已存在：`duplicate`，不新增文件。
-  - 命中同一版本且需要补文件：`attach_file`，把原件挂到已有文献。
-  - 命中同作品的不同版本：`create_version`，设置 `parent_id`。
-  - 同名但无法判定版本/是否相同：`needs_review`。
-  - 元数据不合格或执行失败：`incomplete_metadata` / `failed`。
+- **规则**：仅在元数据门禁通过后执行，依次检查：① `file_sha256`；② `DOI`、`PMID`、`arxiv_id` 任一规范值；③ 有显式来源的版本关系且目标文献已在库；④ 无强标识但 `title_key` + 第一作者姓 + 年份高度一致；⑤ 均未命中。
+- **decision 与动作**：
+  - ①②命中：`duplicate`，复用已有 `paper_id`；已有 PDF 时不新增文件，缺 PDF 时补挂本次已经通过前置准备的 PDF。`attach_file` 不是 `decision`。
+  - ③命中：`create_version`，建立新版本并关联目标作品；不允许仅凭 `kind`、年份或标题相似度自动建版本。
+  - ④命中：`needs_review`，保留 `intake` 等待人工确认，不自动判重、不修改已有文献。
+  - ⑤未命中：`create_paper`，建立新文献。
+- **门禁与失败**：未通过元数据门禁、解析失败或判重内部失败时不得写 `decision`，不得创建 `papers`；失败写入 `doi_status`、`metadata_status`、`failures`。
 - **项目关联**：带项目的投递得到 `paper_id` 后，按 FR-502 建立或恢复项目关联；未带项目时不自动关联。暂无 `paper_id` 的记录待后续得到文献后按同一规则处理。
-- **异常/边界**：文件名相同不构成命中；文件哈希命中以已有文件的文献归属为准。唯一约束冲突按“命中”处理，不重复建行。判重路径必须使用索引。
-- **验收**：AC-104-1 五种命中层按规定顺序执行且命中后停止；AC-104-2 命中后 `paper_id` 正确回填；AC-104-3 重复文件不重复落盘；AC-104-4 并发重复投递不产生重复文献行；AC-104-5 带项目投递判重得到文献后自动关联项目，重复/恢复关联不产生第二行且不覆盖原有角色；AC-104-6 无项目投递不建立项目关联且不报错。
+- **异常/边界**：文件名相同不构成命中；文件哈希命中以已有文件的文献归属为准；唯一约束冲突按“命中”处理，不重复建行；判重路径必须使用索引。
+- **验收**：AC-104-1 强标识命中顺序为文件哈希 → DOI/PMID/arXiv，命中即停且不按 `kind` 猜测；AC-104-2 `duplicate` 命中后 `paper_id` 正确回填，已有 PDF 不重复落盘，缺 PDF 时补挂且不产生第二个文献行；AC-104-3 只有显式版本关系命中且目标文献存在时才产生 `create_version`；AC-104-4 标题、首作者姓、年份高度一致但无强标识时只进入 `needs_review`，不自动命中；AC-104-5 门禁失败或内部异常时 `decision` 为空，不产生文献；AC-104-6 并发重复投递不产生重复文献行，带项目的投递正确建立或恢复关联且无项目时不自动关联。
 
 #### FR-105 版本归族
 
-- **规则**：新版本指向同作品根行（若命中行本身是版本，取其根行）；根行 `parent_id` 为空。版本族查询为根行及其所有直接子行。新旧按 3.4 节规则推导，不存版本序号字段。
+- **规则**：`create_version` 只在 FR-104 的显式版本关系命中且目标文献已在库时产生；新版本指向同作品根行（若命中行本身是版本，取其根行），根行 `parent_id` 为空。版本族查询为根行及其所有直接子行。当前版本的选择与替换按 FR-404 的人工确认规则处理，不按 `kind`、年份或标题自动推断，也不存版本序号字段。
 - **版本约束**：只有当前版本可提取、建卡；非当前版本只归档。一个文献族只有当前版本可以持有 `ok` 英文主卡片；中文译本必须跟随同版本的当前英文主卡片；同一版本每种语言最多一张 `ok`。出现新的当前版本且旧版有 `ok` 英文主卡片时，必须经过版本替换复核，未通过前不得为新版本建卡。
-- **验收**：AC-105-1 新版本正确挂到根行；AC-105-2 非当前版本不产生提取/卡片；AC-105-3 任何时刻同族最多一个版本拥有 `ok` 卡片；AC-105-4 专利、数据集不并入论文版本族。
+- **验收**：AC-105-1 满足显式版本关系的新版本正确挂到根行，无显式来源时不得建立版本关联；AC-105-2 非当前版本不产生提取/卡片；AC-105-3 任何时刻同族最多一个版本拥有 `ok` 卡片；AC-105-4 专利、数据集不并入论文版本族。
 
 #### FR-106 人工改判与收件失败分支
 
-- **规则**：`needs_review` 不进失败队列，记录保留；人工可将其 `decision` 改为 `create_paper`、`create_version`、`duplicate` 或 `attach_file`，并触发该次投递重跑。判定为 `duplicate` 或 `attach_file` 时必须能确定目标文献；`attach_file` 只把本次原件挂到该文献，不重复建文献行。`incomplete_metadata`、`failed` 和 `doi_status='failed'` 进入统一失败重试；重试仍从该次投递最早未完成步骤开始。改判重跑沿用原 `project_id`（可为空）；非空时，得到 `paper_id` 后同样自动建立或恢复项目关联。
-- **边界**：只改判，不合并文献行；不提供元数据人工编辑；人工改判后仍受元数据门禁、版本规则和唯一约束约束。
-- **验收**：AC-106-1 人工改判后能继续处理且不重复建行；AC-106-2 `needs_review` 不出现在失败队列；AC-106-3 未通过元数据门禁时不能靠改判绕过建文献；AC-106-4 改判重跑沿用原项目；原项目非空时，得到文献后存在项目关联；AC-106-5 人工改判 `attach_file` 时必须指定目标文献，重跑只补 `files`，不重复建 `papers`。
+- **规则**：`needs_review` 不进失败队列，保留 `intake`；人工只能将其 `decision` 改判为 `create_paper`、`create_version` 或 `duplicate`，并触发该次投递从判重/落库步骤重跑。改判为 `duplicate` 时必须指定目标文献；若目标文献缺 PDF，则重跑时补挂文件，若已有 PDF 则不新增。`attach_file` 不再作为改判选项或 `decision`。
+- **失败分支**：元数据门禁未通过、PDF 轻量解析失败、外部查询失败或处理未完成时，`decision` 保持为空，实际状态写在 `doi_status`、`metadata_status` 与 `failures(module='intake')`，按 FR-701 重试；达到重试上限后等待人工重试或重新投递，不能靠改判绕过门禁。
+- **项目与边界**：改判重跑沿用原 `project_id`（可为空）；非空时，得到 `paper_id` 后同样自动建立或恢复项目关联。只改判，不合并文献行；不提供元数据人工编辑；人工改判后仍受元数据门禁、显式版本关系和唯一约束约束。
+- **验收**：AC-106-1 人工改判后能继续处理且不重复建行；AC-106-2 `needs_review` 不出现在失败队列；AC-106-3 未通过元数据门禁时不能靠改判建文献；AC-106-4 改判重跑沿用原项目，原项目非空时得到文献后存在项目关联；AC-106-5 `duplicate` 改判必须指定目标文献，目标缺 PDF 时补挂且不重复建 `papers`；AC-106-6 `attach_file` 不再出现为 `decision` 或人工改判选项，`failed`/`incomplete_metadata` 不写入 `decision`。
 
 #### FR-107 PDF 投递预解析
 
-- **规则**：文件投递且 `role=pdf` 时，上传完成后、创建文献前执行 PDF 预解析。先读取 PDF 信息字典/XMP 元数据，再读取前 `intake.pdf_preparse_pages` 页（默认 2）的文本层；前若干页没有可用文本层时，调用 MinerU 只对这些页做 OCR/文本提取。按来源依次取得候选 DOI：PDF 元数据 → 前若干页正文 → 前若干页中的 URL（URL 内标识或配置的标识解析适配器）。`doi_source` 分别记 `from_pdf_metadata`、`from_pdf_text`、`from_pdf_url`；取得 DOI 后按 FR-103 取元数据，无 DOI 时用同一预解析结果中的题录字段按 FR-103 的无 DOI 路径。没有识别到 DOI/URL 不拦截收件：`doi_status='not_found'`，继续无 DOI 流程。
-- **边界**：预解析只取题录与标识等少量内容，默认最多读前 2 页，不运行整篇 PDF 提取，不生成 `extractions`、派生文件、锚点或 `papers`，不推进 `stage`；正式全文提取仍在文献建立后按 FR-203 执行。仅 `role=pdf` 可作为题录来源；`supplement`/`dataset`/`code` 不能单独凭文件内容建立文献或提供标识。PDF 内识别到的 URL 只用于识别标识或交给配置的标识解析服务，不能直接抓取任意用户网页（见 FR-102）。
-- **失败与重试**：PDF 加密/损坏、文本层和 OCR 均无法读取，或预解析超时，写 `failures(module='intake', ref_id=intake.id)`，将 `doi_status`/`metadata_status` 置 `failed`，结论 `failed`，按 FR-701 重试；只读得到部分内容但缺必填元数据的，按 FR-103 记 `incomplete` 和 `incomplete_metadata`。预解析失败不得绕过 FR-103 的元数据门禁创建文献。
-- **验收**：AC-107-1 PDF 元数据中的 DOI 可写入 `doi` 且 `doi_source=from_pdf_metadata`；AC-107-2 文本层中前若干页的 DOI 可写入且来源 `from_pdf_text`；AC-107-3 无文本层的扫描 PDF 经 MinerU 限页 OCR 后同样得到 DOI，读取页数受配置限制；AC-107-4 PDF 前若干页的 URL 可解析出 DOI 时来源 `from_pdf_url`，无法解析的 URL 不导致拒收；AC-107-5 无 DOI 但前若干页含完整 title/kind/year 的 PDF 可按无 DOI 路径通过元数据门禁，缺必填项时为 `incomplete_metadata`；AC-107-6 `supplement`/`dataset`/`code` 不作为题录来源；AC-107-7 预解析不新增 `extractions`、派生文件、锚点或 `papers`，不运行整篇提取；AC-107-8 解析失败/超时进入 `failures` 可重试，重试从预解析步骤开始且不重复创建文献。
+- **规则**：PDF 创建 `intake` 后、创建文献前异步执行轻量解析：读取 PDF Info/XMP，再读取前 `intake.pdf_preparse_pages` 页（默认 2）文本；无可用文本层时可调用 MinerU 仅对前若干页 OCR。提取 DOI、标题、作者、年份、期刊、arXiv/PMID 线索和 kind 线索；随后进入可选外部元数据补全与 FR-103 门禁。没有识别到标识不拦截收件，`doi_status` 记 `not_found` 后继续无 DOI 路径。
+- **边界**：只取题录与标识等少量证据，不跑整篇提取，不写 `extractions`、派生文件、锚点，不推进 `papers.stage`；完整提取仍在文献建立后按 FR-203 执行。`role` 不是 PDF 的文件不能单独作为题录和标识来源。
+- **失败与重试**：PDF 加密/损坏、文本层和 OCR 均无法读取或超时，写 `failures(module='intake', ref_id=intake.id)`，把 `doi_status`/`metadata_status` 置 `failed`，`decision` 保持为空；能读到内容但缺 `title`/`kind`/`year` 时记 `metadata_status='incomplete'`，证据冲突记 `conflict`；两者均按 FR-103 写 `failures(module='intake')`，不创建文献。重试复用已创建的 `intake` 和暂存 PDF，从最早未完成步骤继续，不重复创建 `intake` 或文献。
+- **验收**：AC-107-1 PDF 元数据、正文和 URL 中的 DOI/标识可分别记录来源；AC-107-2 扫描 PDF 经限页 OCR 后可取得题录或标识且读取页数受配置限制；AC-107-3 无 DOI 但含完整 title/kind/year 的 PDF 可按无 DOI 路径通过门禁，缺必填项时 `decision` 为空且不建文献；AC-107-4 非 PDF 文件不作为题录来源；AC-107-5 轻量解析不产生 `extractions`、派生文件、锚点或 `papers`，不推进 `stage`；AC-107-6 解析失败或超时进入 `failures(module='intake')`，重试复用原 `intake` 且不绕过元数据门禁。
 
 ### 4.2 归档与提取
 
@@ -427,6 +456,7 @@ flowchart LR
 #### FR-602 订阅轮询与增量发现
 
 - **规则**：按配置周期轮询已启用且（未设置项目或项目有效）的订阅；发现的新条目以 `channel=by_subscription`、`actor=ai:<sub_id>`、`project_id=subscription.project_id` 写入 `intake`，再走统一的解析、判重流程；有项目时，得到 `paper_id` 后自动关联到该项目，无项目时不自动关联。本次轮询全部成功后才推进游标和 `last_ok_at`，并清空 `last_error`；失败时保持游标，写 `last_error` 并进入统一失败队列，以便重放同一区间。一个订阅失败不影响其他订阅。操作员也可手动触发一次同步，语义与定时轮询相同；订阅停用，或带项目且项目停用时，手动同步不执行。
+- **与后续获取设计的边界**：本节“发现条目直接写 `intake`”是本期未启用 6.3 acquisition 时的规则；后续启用获取能力后，以 6.3 为准，订阅条目先记录 `acquisition`，取得并校验 PDF 后再交回统一 `intake` 管线。
 - **验收**：AC-602-1 成功发现会写入 intake 并推进游标；带订阅项目时继承，未设置时为空；AC-602-2 失败不推进游标且记录错误；AC-602-3 重试可重放未成功区间；AC-602-4 订阅间互不阻塞；AC-602-5 带项目的订阅发现或命中的文献自动关联到该项目；无项目订阅不自动关联；项目停用时不产生新投递。
 
 ### 4.7 失败、超时与备份
@@ -434,15 +464,16 @@ flowchart LR
 #### FR-701 失败队列与重试
 
 - **规则**：所有后台处理模块的失败写入统一 `failures`，记录模块、原表行号、错误摘要、首次失败时间、尝试次数、下次重试时间和解决时间；模块用标识符而非编号。自动重试上限为 **3 次总尝试**（含首次失败）：第 1 次失败后 30 秒重试，第 2 次失败后 2 分钟重试，第 3 次失败后转为待人工，不再自动调度。人工可随时重试未解决项；达到 3 次后只有人工可继续重试；人工重试同样累计 `attempts`，成功后写 `resolved_at`，失败后仍待人工。一次重跑从最早未完成步骤开始，已完成的步骤复用。`reviews` 不重试，等待不是失败。同步问答失败只写 `chat_log` 空回答并返回错误，用户重新提问，不进入 `failures`。
+- **收件失败归属**：前置准备失败在写库前直接拒绝，不创建 `intake`，不写 `failures`；创建 `intake` 后，PDF 轻量解析、元数据补全、元数据门禁或判重内部失败，以及未解决的 `incomplete`/`conflict`/`failed`，写 `failures(module='intake', ref_id=intake.id)`，保留实际 `doi_status`/`metadata_status`，`decision` 保持为空。重试复用原 `intake` 与暂存 PDF，从最早未完成步骤继续；`needs_review` 不属于失败。非阻断的可选外部补全失败但本地门禁已通过时，不阻断后续主链。
 - **重试档位**：10 分钟退避档仅作为配置保留，本期不启用。
-- **验收**：AC-701-1 首次失败 attempts=1 且按规则排程，第 3 次后不再自动重试；AC-701-2 人工重试成功写 `resolved_at`，失败累计次数；AC-701-3 已完成步骤不重复执行；AC-701-4 `reviews` 不进入失败队列；AC-701-5 同步问答失败不进入 `failures`。
+- **验收**：AC-701-1 首次失败 attempts=1 且按规则排程，第 3 次后不再自动重试；AC-701-2 人工重试成功写 `resolved_at`，失败累计次数；AC-701-3 已完成步骤不重复执行；AC-701-4 `reviews` 不进入失败队列；AC-701-5 同步问答失败不进入 `failures`；AC-701-6 前置准备失败不产生 `intake` 或失败记录，创建后的收件失败写 `failures(module='intake')` 且不改写非法 `decision`，重试不重复创建 `intake`。
 
 #### FR-702 超时、巡检与断点恢复
 
-- **超时判定**：`extractions.status='running'`、`cards.status='generating'`、`index_builds.finished_at` 为空且超过阈值的任务，由巡检判失败并写入失败队列；`extractions`/`cards` 置 `failed`，`index_builds` 写 `ok=0` 和失败阶段。文件投递的 PDF 预解析超过默认 2 分钟未完成时，写 `failures(module='intake')` 并把 `doi_status`/`metadata_status` 置为 `failed`。默认阈值为提取 30 分钟、卡片生成/翻译 10 分钟、索引构建 60 分钟、PDF 预解析 2 分钟。
-- **补扫范围**：发现“应继续但未运行”的任务时补建：`intake` 已判建行但 `paper_id` 为空；`by_file` 的 PDF 投递仍为 `doi_status='pending'` 且无未解决失败记录时补跑预解析；`archived` 有 PDF 且无运行/成功的提取；`extracted` 无英文主卡片生成中/成功；英文主卡片 `ok` 后无中文译本生成中/成功且无未解决失败记录；`carded` 有锚点但无校验。只处理当前版本；受版本规则或工单阻塞的文献、仅元数据无 PDF 的文献不算卡住。
-- **防重入与迟到**：补扫、自动巡检、索引协调和订阅调度不得绕过失败队列；同一任务已有未解决失败记录时，不重复发起。慢任务落库前必须复查本行状态，若已被判失败、被替代或被新尝试替代，则丢弃结果；唯一冲突按已存在处理。
-- **验收**：AC-702-1 超时任务会被判失败并进入失败队列；AC-702-2 补扫只创建缺失任务，不重复已完成步骤；AC-702-3 慢任务迟到不会覆盖新结果；AC-702-4 无 PDF 的元数据记录不会被补扫反复重试；AC-702-5 英文主卡片成功后缺少中文译本会补建翻译任务，已有未解决失败时不重复发起；AC-702-6 PDF 预解析超时会进入失败队列，未开始的 PDF 预解析会被补扫且不重复发起。
+- **超时判定**：`extractions.status='running'`、`cards.status='generating'`、`index_builds.finished_at` 为空且超过阈值的任务，由巡检判失败并写入失败队列；`extractions`/`cards` 置 `failed`，`index_builds` 写 `ok=0` 和失败阶段。文件投递的 PDF 轻量解析在 `intake` 创建后超过默认 2 分钟未完成时，写 `failures(module='intake')` 并把 `doi_status`/`metadata_status` 置为 `failed`，`decision` 保持为空。默认阈值为提取 30 分钟、卡片生成/翻译 10 分钟、索引构建 60 分钟、PDF 轻量解析 2 分钟。
+- **补扫范围**：发现“应继续但未运行”的任务时补建：已创建 `intake` 但对应文件缺失或校验失败时记失败并等待补传或恢复；入队失败的已提交 `intake` 按 `intake_id` 重新入队；`intake` 尚未完成轻量解析/元数据门禁且没有未解决失败记录时补跑；`decision` 为 `create_paper`/`create_version` 但未完成落库且没有未解决失败记录时补建落库任务；`archived` 有 PDF 且无运行/成功的提取；`extracted` 无英文主卡片生成中/成功；英文主卡片 `ok` 后无中文译本生成中/成功且无未解决失败记录；`carded` 有锚点但无校验。只处理当前版本；受版本规则或工单阻塞的文献、仅元数据无 PDF 的文献不算卡住，`needs_review` 不反复补扫为失败。
+- **防重入与迟到**：补扫、自动巡检、索引协调和订阅调度不得绕过失败队列；同一任务已有未解决失败记录时，不重复发起。worker 落库前必须复查本行当前状态；若任务已被判失败、已终结或被新尝试替代，则丢弃旧结果。调度层可用租约或等价防重入机制，不要求把租约字段写入 `intake` 表；唯一冲突按已存在处理。
+- **验收**：AC-702-1 超时任务会被判失败并进入失败队列；AC-702-2 补扫只创建缺失任务，不重复已完成步骤；AC-702-3 慢任务迟到不会覆盖新结果；AC-702-4 无 PDF 的元数据记录不会被补扫反复重试；AC-702-5 英文主卡片成功后缺少中文译本会补建翻译任务，已有未解决失败时不重复发起；AC-702-6 PDF 轻量解析超时会进入失败队列，未开始的收件解析会被补扫且不重复发起；AC-702-7 已提交 `intake` 的文件缺失或入队失败时可判失败或重新入队，且补扫不产生第二条 `intake`；AC-702-8 `needs_review` 不会被补扫自动重跑。
 
 #### FR-703 备份与恢复
 
@@ -456,17 +487,19 @@ flowchart LR
 
 | 流程 | 触发 | 顺序与出口 |
 |---|---|---|
-| FLOW-01 入库与判重 | 投递或订阅发现 | 写 `intake` →（文件投递先做 PDF 预解析）解析 DOI/元数据 → 判重 → 有 `paper_id` 时关联项目、归档并触发提取；失败或待人工转对应分支（FR-101～FR-107） |
+| FLOW-01 入库与判重 | PDF 文件投递 | 同步前置准备（不写库）→ 创建 `intake` → PDF 轻量解析与可选元数据补全 → 门禁 `title`/`kind`/`year` → 强标识判重 → `decision` → `papers`/`files`、归档并交接提取；失败写 `doi_status`/`metadata_status`/`failures`，疑似重复转 `needs_review`（FR-101～FR-107） |
 | FLOW-02 归档、提取与卡片 | 当前版本有完整 PDF 且未被阻塞 | 提取（含作者关键词） → `extracted` → 英文主卡片/领域 → `carded` → 中文译本；失败重试，英文重写或过期时旧中文失效（FR-203、FR-301、FR-302） |
 | FLOW-03 自动校验与人工复核 | 英文主卡片 `ok` | 逐锚点校验 → `pass`/`fail`/`uncertain` 分支 → 必要的人工复核 → `checked`/`reviewed`（FR-401～FR-403） |
 | FLOW-04 版本替换 | 新版本成为当前且旧版有 `ok` 英文卡片 | 新版本停在 `archived` 并开版本工单 → 更高版本合并目标（必要时退回 `pending`） → 人工替换或撤销；已结单不复用（FR-404） |
 | FLOW-05 索引构建与切换 | 周期扫描或人工触发 | 按 FR-503 发起 `full`/`incremental`/`paper` → 独立集合完整快照 → 成功后成为当前，失败不影响当前 |
 | FLOW-06 检索、阅读与问答 | 查询或问答请求 | 当前构建 → 过滤与向量检索 → 资格二次过滤 → 返回命中与引用；阅读页按锚点跳原文（FR-505、FR-506） |
-| FLOW-07 订阅轮询 | 定时轮询或手动同步 | 发现条目写 `intake(by_subscription)` → 后续走 FLOW-01；有项目时继承并关联；成功推进游标，失败保留并进失败队列（FR-601、FR-602） |
+| FLOW-07 订阅轮询（本期） | 定时轮询或手动同步 | 发现条目写 `intake(by_subscription)` → 后续走 FLOW-01；有项目时继承并关联；成功推进游标，失败保留并进失败队列（FR-601、FR-602） |
 | FLOW-08 失败重试、巡检与恢复 | 失败、超时或补扫 | 按 `next_retry_at` 重试 → 第 3 次失败后转人工；巡检/补扫补缺失步骤；写入前复查，迟到结果丢弃（FR-701、FR-702） |
 | FLOW-09 备份与恢复 | 定时（`db` 每小时，其余每日）或人工触发 | 备份 `db`/`files`/`config` → 记录校验和；恢复时校验后还原并抽检文件（FR-703） |
 
 文献元数据精确检索（FR-507）是同步查询，不依赖当前索引，不在上述后台调度流程中。
+
+> 后续启用 6.3 acquisition 后，FLOW-07 改为：订阅发现先写 `acquisition`（不写 `intake`）→ resolver 找并校验开放获取 PDF → 成功后沿用 `by_subscription` 交回 FLOW-01；无 PDF 记 `needs_pdf`，不创建只有元数据的文献，也不阻塞订阅游标。
 
 #### 4.8.2 调度与阈值默认值
 
@@ -480,7 +513,7 @@ flowchart LR
 | 索引构建 | 见 FLOW-05 | 60 分钟 | `ok=0`，不切换当前构建 |
 | 全量备份 | 每日 02:00（服务端本地时间） | — | 保留失败记录，不覆盖上次成功 |
 | `db` 小时快照 | 每 60 分钟 | 保留 72 小时 | 保留失败记录，不影响上次成功备份 |
-| PDF 投递预解析 | 文件上传完成且 `role=pdf` 后 | 读取前 2 页；120 秒超时 | 置 `failed`，失败队列 |
+| PDF 投递轻量解析 | 创建 `intake` 且为 PDF 后 | 读取前 2 页；120 秒超时 | 置 `doi_status`/`metadata_status=failed`，失败队列 |
 
 以上数值写入 `clb-config.yaml`。第 3 次失败后的人工处理不设超时。
 
@@ -494,9 +527,9 @@ flowchart LR
 
 | 编号 | 场景 | 验收要点 |
 |---|---|---|
-| E2E-01 | 正常链路 | DOI 投递并补 PDF → 判重关联 → 提取 → 双语卡片与锚点 → 校验 → 索引 → 按项目/关键词提问并带出处；同族只展示一张卡片 |
-| E2E-02 | 无 DOI | 无 DOI 文件先完成 PDF 预解析，再按标题族判重；可解析则建文献并关联项目，不能解析进入失败或人工分支，不绕过门禁 |
-| E2E-03 | 重复投递 | 重复投入产生 `duplicate`/`attach_file`，不重复文献或文件；带项目时项目关联存在 |
+| E2E-01 | 正常链路 | PDF 文件投递 → 同步前置准备不写库 → 创建 `intake` → 轻量解析与门禁 → 判重关联 → 提取 → 双语卡片与锚点 → 校验 → 索引 → 按项目/关键词提问并带出处；同族只展示一张卡片 |
+| E2E-02 | 无 DOI | 无 DOI 的 PDF 先完成轻量解析；无强标识且标题、首作者姓、年份高度一致时只进入 `needs_review`；缺必填项或解析失败时 `decision` 为空并进入 `failures`，不绕过门禁 |
+| E2E-03 | 重复投递 | 文件哈希或 DOI/PMID/arXiv 命中产生 `duplicate`；已有 PDF 不重复落盘，缺 PDF 时补挂；不产生 `attach_file` decision，不重复建文献，带项目时项目关联存在 |
 | E2E-04 | 版本替换 | 版本工单待决时新版本不提取、旧卡不索引；通过后旧卡 `superseded`、新版本继续；撤销后状态保持 |
 | E2E-05 | 校验存疑 | `uncertain` 生成工单；通过/驳回更新锚点与校验并触发后续重写；无工单卡片仍可索引 |
 | E2E-06 | 索引回退 | 成功构建可回退并改变检索所用构建；失败不影响当前；模型/配置变化只能全量构建 |
@@ -509,7 +542,7 @@ flowchart LR
 | E2E-13 | 连续更高版本 | v2 待决、v3 合并同一工单、v2 保持 `archived`；撤销保留旧卡；v4 到达重新开单 |
 | E2E-14 | 中文检索 | 中英文分块进入同一索引；中文查询命中中文分块并返回实际 `lang`；无中文时仍可跨语言检索英文 |
 | E2E-15 | 精确检索 | 作者/期刊/年份按 OR/AND 组合；无索引、无卡片或无 PDF 也能返回；入口独立于向量检索 |
-| E2E-16 | PDF 预解析 | PDF 元数据或前若干页文本/OCR 能取得 DOI 或 URL；无 DOI 但题录完整时仍可入库；预解析不产生 `extractions`/派生文件，失败可重试 |
+| E2E-16 | PDF 轻量解析 | 创建 `intake` 后从元数据或前若干页文本/OCR 取得标识与题录；无 DOI 但题录完整时可过门禁；预解析不产生 `extractions`/派生文件；失败可重试且 `decision` 为空 |
 
 #### 4.9.3 统计口径
 
@@ -518,8 +551,9 @@ flowchart LR
 | 指标 | 口径 |
 |---|---|
 | DOI 提取率 | 在已到达终态的投递中，`doi_status='found'` 的比例（终态 = `found`/`not_found`/`failed`）；可按 `doi_source` 分组统计各来源的 `found` 数量 |
-| 新增与版本 | 按 `intake.decision` 分别统计 `create_paper` 与 `create_version` 数量；新增占比 = `create_paper` / (`create_paper` + `create_version`) |
+| 新增与版本 | 仅统计元数据门禁通过后已写入的 `intake.decision`；分别统计 `create_paper` 与 `create_version` 数量，新增占比 = `create_paper` / (`create_paper` + `create_version`)；`needs_review` 和空值不计入该占比 |
 | 元数据合格率 | `metadata_status='ok'` 占已校验投递（`ok` + `incomplete` + `conflict` + `failed`）的比例 |
+| 收件状态分布 | 按推导视图状态 `completed`/`needs_review`/`failed`/`processing` 统计 `intake` 数量；失败以未解决 `intake` 失败或底层处理状态判定，不把 `incomplete_metadata`/`failed` 计作 `decision` |
 | 待人工失败 | `failures` 中 `attempts>=3` 且 `resolved_at` 为空的记录数 |
 | 问答命中率 | `chat_log` 中 `retrieval.hits` 非空的问题数 / 总问答数；命中率只作趋势，质量抽查由人工进行 |
 
@@ -540,37 +574,33 @@ flowchart LR
 
 ### 6.1 假设
 
-- 系统单机部署在内部受信任网络，不做登录、账号和权限；`actor`/`reviewer` 由调用方传入。模型、元数据和订阅源通过适配器接入：大模型用 DeepSeek 官方 API，嵌入在本机运行，订阅源用 Crossref；密钥与网络访问由部署配置决定。
-- 无原件（只有元数据）的文献允许存在，停在 `identified`，等用户补传。
+- 系统单机部署在内部受信任网络，不做登录、账号和权限；`actor`/`reviewer` 由调用方传入。模型、元数据和订阅源通过适配器接入：大模型用 DeepSeek 官方 API，嵌入在本机运行，订阅源用 Crossref；外部元数据补全默认离线，CrossRef、PubMed 等仅为部署可选的适配器，密钥与网络访问由部署配置决定。
+- 本期直接 HTTP 投递必须先取得通过前置准备的 PDF 才创建 `intake`；DOI、链接不会被直接写成 `intake`。订阅轮询暂按 FR-602 的内部例外处理；启用 6.3 后，DOI、链接和订阅都只有在取得并通过文件校验的 PDF 后才交回统一 `intake` 管线，不会生成只有元数据的 `papers`。
 
 ### 6.2 已知限制
 
 - 中文译本跟随英文，不单独抽取证据或做自动事实校验；翻译准确性依赖翻译模型与结构一致性校验，不提供独立的中文翻译人工复核。
 - 版本替换期间的知识库展示为空缺时段：旧版本卡片在工单待决时不可索引、新版本卡片尚未生成；这是按“只允许当前版本卡片”的规则得出的行为。
 
-### 6.3 后续版本设计：全文获取（本期不实现）
+### 6.3 后续版本设计：获取 PDF（acquisition，本期不实现）
 
-本期仍不自动获取全文，缺 PDF 时等待用户补传。后续版本启用时，全文获取是独立能力，不归属订阅，由订阅发现、用户投递和人工触发共用。
+本节只定义后续扩展边界，不改变本期范围。启用后，新投递由“拥有 PDF 才创建 `intake`”扩展为“先由 acquisition 获取 PDF，再交回同一条 `intake` 管线”，并替代旧版“DOI/链接无 PDF 先建收件、订阅发现直接写 `intake`、允许创建无原件文献、给已有文献挂全文”的设计。
 
-**来源与优先级**
+**流程边界**
 
-仅使用开放获取来源，按以下顺序逐级尝试：
+1. DOI、链接或订阅条目先记录一条 `acquisition`，不创建 `intake` 或 `papers`；订阅按 `(sub_id, entry_id)` 幂等，整页条目持久化后才推进 `cursor`，某一篇暂时没有 PDF 不阻塞游标。
+2. acquisition 异步通过 resolver seam 查找开放获取 PDF，受限下载并校验文件，再通过统一前置准备（类型、大小、魔数、文件名、原子暂存、`sha256`）。只有成功得到 PDF 后才创建 `intake`，保留原始 `channel`（`by_doi`/`by_link`/`by_subscription`）和 `input_value`；订阅来源继承 `project_id` 与 `actor=ai:<sub_id>`，其余来源保留原项目与提交者，后续走 FR-101～FR-107。
+3. 没有可用 PDF 时记为 `needs_pdf`，等待人工补传或重新触发；不写 `failures`、不自动重试、不创建只有元数据的 `papers`。临时网络或来源错误记为 `failed`，进入 `failures(module='acquisition')` 按统一规则重试。
+4. 获取状态可为 `queued`、`resolving`、`fetching`、`validating`、`submitted`，以及 `needs_pdf`、`failed`；同一 `acquisition` 重试交回成功时以 `acquisition_id` 幂等，不产生第二个 `intake`。worker 结果写入和交回前须校验当前尝试，迟到结果不得覆盖已提交或更新的尝试。
 
-1. 出版商/期刊官网的开放获取正式版（通过 DOI 解析或 Unpaywall 定位）；
-2. PubMed Central；
-3. arXiv；
-4. 部署配置的其他开放获取仓储。
+**resolver seam**
 
-各来源凭据、允许访问的站点范围和功能开关由部署配置决定。候选必须是 PDF，且能校验为目标文献的目标版本（标识、标题或版本一致）才可采用；不匹配时跳过并尝试下一来源。不得绕过付费墙、登录或访问控制。
+- 输入：归一化 DOI/arXiv/PMID 或从链接中抽出的标识、可选原始 URL，以及部署配置（启用来源、允许域名、单来源/本轮超时、文件大小上限）。
+- 输出：`candidates`（候选 URL、来源、是否直链 PDF、版本提示、许可信息）、`attempts`（各来源尝试结果）与 `outcome`（`found`/`none`/`error`）。resolver 只描述候选来源，下载、文件检查和目标文献匹配由 acquisition 统一完成。
+- 安全与来源：仅从配置的开放获取来源获取（出版商 OA、PMC/Europe PMC、arXiv、其他配置仓储）；不绕过付费墙、登录或访问控制，不直接抓取用户输入的任意 URL。只允许 HTTPS 与允许域名，禁止内网/回环地址，每次重定向重新校验，并检查大小上限、`%PDF-` 魔数和目标文献匹配。
+- 默认离线与超时：未配置任何来源时不发外网请求；单来源查询 5 秒、本轮总查询 15 秒、下载 30 秒，均可配置。部分来源报错但仍有其他来源可继续尝试；全部来源报错才记 `failed`，来源正常但没有匹配 PDF 记 `needs_pdf`。必须能用本地 fake resolver 离线验证命中、无候选、超时、来源报错和重试恢复。
 
-**触发与状态**
+**启用影响**
 
-- 功能启用后，当前版本没有完整 PDF 且 `fulltext_state='unchecked'` 时自动进入获取队列：在文献被判定为当前版本后触发，并由周期巡检补扫存量文献。版本替换待决不阻塞文件获取，提取、建卡仍按 FR-404；项目不是获取的前提。
-- 获取成功时把 PDF 挂到目标文献的当前版本（不新建 `intake` 或文献），按文件哈希去重后进入归档和后续流程；已有完整 PDF 不重复获取。
-- 获取中为 `searching`，成功为 `available`；临时失败置 `failed` 并写入 `failures`，按统一规则重试；无可用开放全文置 `unavailable`，不写 `failures`、不自动重试。
-- `unavailable` 后只通过人工上传或人工重新获取；人工上传成功置 `available`，自动获取不得覆盖或删除人工原件。人工上传与自动获取并发时以人工上传为准，迟到的获取结果丢弃。
-
-**提示与人工入口**
-
-- 文献列表和详情页按 `fulltext_state` 提示：`unavailable` 显示“未找到可用的开放获取全文，请手动上传 PDF”，提供“上传 PDF”和“重新获取”入口；`failed` 显示获取失败并按失败队列引导重试；`searching` 显示“正在获取全文”；`available` 不显示待补提示。
-- “上传 PDF”使用补传入口；“重新获取”使用 `POST /api/v1/papers/{paper_id}/fulltext/acquire`，仅当前版本、无完整 PDF 且状态为 `unchecked`/`unavailable` 时可用；`failed` 使用失败重试入口，`searching`、已有 PDF 或功能关闭时不可触发。
+- 启用 acquisition 后，FR-602 / §4.8 FLOW-07 的订阅入口改按上述路径执行；FR-101 的 `by_doi`、`by_link` 也只会在 PDF 通过前置准备之后产生 `intake`，不再允许无 PDF 直接写 `intake`。
+- 启用后不再由 acquisition 自动给已有当前版本“补挂全文”，也不允许新投递创建无原件文献；存量缺文件文献若需补挂 PDF，只复用同一获取与校验能力作为补文件动作，不改变新投递的 PDF-first 规则。启用前必须在数据设计中补充 `acquisition` 的记录、状态与 `failures(module='acquisition')` 归属。

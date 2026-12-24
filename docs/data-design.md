@@ -4,7 +4,7 @@
 >
 > 本文只保留字段与数据约束；业务行为见产品需求文档。
 
-> 主键 `paper_id` 贯穿全库。共 **17 张表**。
+> 主键 `paper_id` 贯穿全库。本期共 **17 张表**；`acquisition` 为后续版本预留表，不计入本期表数。
 > 字段含义后标 `｜` 的，说明**这个值是怎么算出来或判断出来的**。
 > 本文件只写数据与记录；触发、调度、超时阈值等流程细节见《产品需求文档》4.8 节。
 
@@ -17,13 +17,13 @@
 - **外键**：开启 `PRAGMA foreign_keys=ON`；外键一律 `RESTRICT`，不级联删除；`failures.module`+`ref_id` 是逻辑引用，不建外键。
 - **只增不删**：业务行不物理删除。撤稿用 `retracted_at`，取消项目关联用 `project_papers.active=0`，旧版本卡片用 `superseded`，校验历史保留；仅派生文件可按 `extraction_id` 清理半成品。
 - **进度流**：`identified → archived → extracted → carded → checked → [reviewed] → indexed`；`reviewed` 仅在该篇有复核工单时出现。失败看 `failures`，撤稿看 `retracted_at`。`needs_review`、`disputed`、`superseded` 等是分支状态，不是进度。
-- **边界**：不做文献合并（错判的重复行不建卡、不索引；错判可人工改 `intake.decision`，但不合并行）；不建用户表，`actor`/`reviewer` 记调用方传入的名字，不校验身份；本期不做登录与权限；本期不实现自动获取全文，缺 PDF 时等用户补传；流程事件与日志本期不设计；图表锚点等有图像坐标后再加。
+- **边界**：不做文献合并（错判的重复行不建卡、不索引；错判可人工改 `intake.decision`，但不合并行）；不建用户表，`actor`/`reviewer` 记调用方传入的名字，不校验身份；本期不做登录与权限；本期不实现自动获取全文，缺 PDF 时等用户补传，后续版本由模块 1 预留的 `acquisition` 承接 DOI / 链接 / 订阅获取 PDF（本期不建表）；流程事件与日志本期不设计；图表锚点等有图像坐标后再加。HTTP `Idempotency-Key` 的短保留期映射属于接入层基础设施，不计入 17 张业务表，也不替代 `file_sha256` 判重。
 
 ## 总览
 
 | 模块 | 表 | 主键 | 主要外键 | 用途 |
 |---|---|---|---|---|
-| 1 获取文献 | `intake` | `id` | `project_id` → `projects`；`paper_id` → `papers` | 四种来源的收件流水；未入库的投递也留档；项目可选 |
+| 1 获取文献 | `intake` | `id` | `project_id` → `projects`；`paper_id` → `papers` | 统一收件流水；本期直接上传入口为 `by_file`，订阅发现（FR-602 当前语义）可写 `by_subscription`，后续 acquisition 成功交回时保留 `by_doi`/`by_link`/`by_subscription`；未入库也留档；项目可选 |
 | 2 识别与去重 | `papers` | `paper_id` | `parent_id` → `papers` | 一篇文献一行，同作品多版本归族 |
 | 3 归档原件 | `files` | `file_id` | `paper_id` → `papers`；`extraction_id` → `extractions` | 原件与派生文件的唯一登记处 |
 | 4 提取全文与图表 | `extractions` | `id` | `paper_id`；`source_file_id` / `text_file_id` / `layout_file_id` → `files` | 每次提取尝试；当前结果取最新 `ok` |
@@ -40,6 +40,8 @@
 | 11 订阅与增量发现 | `subscriptions` | `sub_id` | `project_id` → `projects` | 订阅源与同步游标 |
 | 12 失败与重试处理 | `failures` | `id` | —（`module`+`ref_id` 逻辑引用） | 失败队列、巡检与转人工 |
 | 13 备份与恢复 | `backups` | `id` | — | 备份清单与恢复依据 |
+
+> 后续版本预留：`acquisition`（获取请求）不计入本期 17 张表，见模块 1 末尾。
 
 ## 关系图
 
@@ -75,7 +77,7 @@ erDiagram
     }
 ```
 
-> 仅画主要外键关系；完整约束见各表字段。`papers.parent_id` 为版本族自关联；`failures`、`backups` 没有数据库外键，单独列出。
+> 仅画主要外键关系；完整约束见各表字段。`papers.parent_id` 为版本族自关联；`failures`、`backups` 没有数据库外键，单独列出。后续版本预留的 `acquisition` 不计入本期关系图；启用后每条 `acquisition` 至多交回一条 `intake`（`intake_id`，可空）。
 
 ---
 
@@ -86,62 +88,75 @@ erDiagram
 | 字段 | 含义 |
 |---|---|
 | `id` | 收件编号｜系统生成 |
-| `project_id` | 所属项目｜用户投递和订阅投递均可选；提供时必须存在且 `active=1`；订阅带项目时继承 `subscriptions.project_id` |
-| `channel` | 途径：`by_doi`（只给 DOI）/ `by_link`（只给链接）/ `by_file`（上传文件）/ `by_subscription`（订阅发现）｜由投递来源决定；用户提交 DOI 与链接共用入口，按输入形式分别记 `by_doi`/`by_link` |
-| `actor` | 提交者：用户名 / `admin` / `ai:<sub_id>`｜订阅场景记 `ai:<sub_id>` |
-| `input_value` | 投递值，形态随 `channel`：DOI / URL / 文件投递时为上传时的原始文件名（不是服务器路径）/ 订阅条目 ID｜投递方提供 |
+| `project_id` | 所属项目｜用户投递和订阅投递均可选；提供时必须存在且 `active=1`；订阅带项目时继承 `subscriptions.project_id`，后续 acquisition 交回时继承 `acquisition.project_id` |
+| `channel` | 途径：`by_file`（上传文件，本期直接上传入口）/ `by_doi`（DOI 获取）/ `by_link`（链接获取）/ `by_subscription`（订阅发现）｜本期直接上传入口只产生 `by_file`；订阅发现（FR-602 当前语义）仍可写 `by_subscription`；未来 acquisition 拿到 PDF 后沿用来源记录 `by_doi`/`by_link`/`by_subscription` |
+| `actor` | 提交者：用户名 / `admin` / `ai:<sub_id>`｜订阅场景记 `ai:<sub_id>`；acquisition 交回时继承其 `actor` |
+| `input_value` | 投递值，形态随 `channel`：文件投递时为上传时的原始文件名（不是服务器路径）/ 本期订阅发现时为订阅条目 ID / 未来 acquisition 交回时为 DOI / URL / 订阅条目 ID｜投递方或 acquisition 提供 |
 | `at` | 收件时间｜写入时刻 |
-| `file_sha256` | 文件哈希｜**拿到文件时才计算；命中 `files` 即同一文件** |
-| `doi` | 归一化后的 DOI｜**由输入、链接、PDF 元数据、PDF 文本、PDF 内 URL、arXiv 号或 CrossRef 反查取得；确实没有则留空** |
-| `doi_status` | `pending`（待查）/ `found`（已拿到）/ `not_found`（查不到）/ `failed`（查询失败）｜`found` 才可用于判重；`not_found` 走无 DOI 流程；`failed` 进 `failures` 重试。DOI 提取率按本列统计 |
-| `doi_source` | DOI 从哪来：`from_input` / `from_link` / `from_pdf_metadata` / `from_pdf_text` / `from_pdf_url` / `from_arxiv_id` / `from_crossref`｜解析步骤回写；`from_pdf_url` 表示从 PDF 内识别到的 URL 再解析出 DOI |
-| `raw_metadata_crossref` | CrossRef 返回的 `message` 原文（JSON 文本）｜写入前删除 `reference` 数组（参考文献列表，单条可达数 MB），其余不改动；未调用时为空 |
-| `raw_metadata_pubmed` | PubMed 返回的 `result.<uid>` 原文（JSON 文本）｜仅 CrossRef 无记录时回退写入，正常流程为空 |
-| `metadata_json` | 规范化元数据，固定 8 键 `title`、`kind`、`doi`、`year`、`authors`、`journal`、`pmid`、`arxiv_id`｜由上面两列之一解析而来；无 DOI 时可从 PDF 元数据/正文抽取；`papers` 只读这一列 |
-| `metadata_status` | `ok`（校验通过）/ `incomplete`（已取得内容，但必填缺失或格式非法）/ `conflict`（校验结果自相矛盾）/ `failed`（读取或获取失败，未能得到可校验结果）｜`ok` 才允许建 `papers`；必填 `title`、`kind`、`year`，作者缺失仍可按 `title`+`year` 判重 |
+| `file_sha256` | 文件哈希｜前置准备阶段计算，创建 `intake` 时写入；命中 `files.sha256` 即同一文件 |
+| `doi` | 归一化后的 DOI｜由 PDF 元数据（XMP/Info）、首页文本、首页 URL、arXiv 号、未来输入或可选外部补全取得；确实没有则留空 |
+| `doi_status` | `pending`（待查）/ `found`（已拿到）/ `not_found`（查不到）/ `failed`（查询失败）｜`found` 可用于强标识判重；`not_found` 走无 DOI 判重；`failed` 进 `failures` 重试；`pending` 不进入判重 |
+| `doi_source` | DOI 从哪来：`from_input` / `from_link` / `from_pdf_metadata` / `from_pdf_text` / `from_pdf_url` / `from_arxiv_id` / `from_crossref`｜由 PDF 轻量解析或可选外部补全回写；`from_input`/`from_link` 保留给未来 DOI/链接获取，`from_pdf_url` 表示从 PDF 首页 URL 识别 |
+| `raw_metadata_crossref` | CrossRef 返回的 `message` 原文（JSON 文本）｜可选外部元数据补全启用且来源为 CrossRef 时写入；写入前删除 `reference` 数组（参考文献列表，单条可达数 MB），其余不改动；默认离线或未调用时为空 |
+| `raw_metadata_pubmed` | PubMed 返回的 `result.<uid>` 原文（JSON 文本）｜可选外部元数据补全启用且来源为 PubMed 时写入，可仅在 CrossRef 无记录时回退写入；默认离线或未调用时为空 |
+| `metadata_json` | 规范化元数据，固定 8 键 `title`、`kind`、`doi`、`year`、`authors`、`journal`、`pmid`、`arxiv_id`｜由 PDF 轻量解析（XMP/Info/首页文本）与可选外部补全得到，其中 `kind` 由解析线索映射为 `paper`/`preprint`/`patent`/`dataset`；不扩充键；`papers` 只读这一列 |
+| `metadata_status` | `ok`（校验通过）/ `incomplete`（已取得内容，但必填缺失或格式非法）/ `conflict`（校验结果自相矛盾）/ `failed`（读取或获取失败，未能得到可校验结果）｜必填 `title`、`kind`、`year`；`ok` 才允许进入判重并写 `decision`；其余值不写 `decision`、不建 `papers` |
 | `metadata_conflict` | 校验不通过的证据，如 `{"doi":"期望 x，返回 y"}`｜仅 `conflict` 时填 |
-| `decision` | 判重结论：`create_paper`（新作品，建新文献）/ `create_version`（同作品的新版本，建行并设 `parent_id`）/ `attach_file`（同一版本，只补文件）/ `duplicate`（同一版本且文件已在库，丢弃）/ `needs_review`（同名但判不出，留档待人工）/ `incomplete_metadata`（元数据未通过校验，待人工）/ `failed`（执行失败，重试）｜判重步骤回写 |
-| `dedup_by` | 命中的判重层：`by_file_hash`（文件哈希相同）/ `by_doi`（DOI 相同）/ `by_pmid`（PMID 相同）/ `by_arxiv_id`（arXiv 编号相同）/ `by_title`（标题族：`title_key`+年份+首作者姓）｜仅命中时填 |
-| `paper_id` | 指向 `papers`｜建成新行时回填新行；未建行时回填命中的文献；无命中为 NULL |
+| `version_relation_json` | 显式版本关系 JSON，可空，如 `{"relation":"is-preprint-of","target_doi":"10.xxxx/..."}`｜仅记录 PDF 元数据、解析或可选外部补全中明确声明的版本关系，目标用 DOI / arXiv_id / PMID 之一指定；只用于 `create_version` 判重与 `parent_id` 关联，不从 `kind`/`year`/标题相似度推断；不扩充 `metadata_json` 的固定 8 键 |
+| `decision` | 判重结论（执行前或门禁未过为 NULL）：`create_paper`（新作品，建新文献）/ `create_version`（元数据显式声明版本关系且目标已在库，建新行并设 `parent_id`）/ `duplicate`（已有同一文献/同一版本，复用已有 `paper_id`）/ `needs_review`（无强标识但疑似重复，留档待人工）｜判重步骤回写；`attach_file`、`incomplete_metadata`、`failed` 不再是 `decision` 值 |
+| `dedup_by` | 命中的判重依据：`by_file_hash`（文件哈希相同）/ `by_doi`（DOI 相同）/ `by_pmid`（PMID 相同）/ `by_arxiv_id`（arXiv 编号相同）/ `by_version_relation`（显式版本关系命中）｜仅自动命中时填；`title_key` 候选只生成 `needs_review`，不写自动命中依据 |
+| `paper_id` | 指向 `papers`｜`create_paper`/`create_version` 回填新建行；`duplicate` 回填命中的已有文献；门禁未过、`needs_review` 或未执行判重时为 NULL |
 
-**判重顺序**：文件哈希 → DOI → PMID → arXiv 编号 → 标题族；命中即停。
+**判重顺序**：`file_sha256` → DOI → PMID → arXiv_id → 显式版本关系（`version_relation_json`）→ `title_key` 候选；强标识或显式版本关系命中即停并自动下结论，`title_key` 候选一致只生成 `needs_review`，不自动命中；`kind` 不参与判重。
 
-**门禁**：先尽力解析标识（DOI / PMID / arXiv）；`doi_status` 为 `found` 或 `not_found`，且 `metadata_status='ok'`，才做判重。`doi_status='failed'` 不建行，进 `failures` 重试。
+**门禁**：先完成 PDF 轻量解析与可选外部元数据补全，统一写 `metadata_json` / `metadata_status` / `doi_status` / `doi_source`。仅当 `metadata_status='ok'`（`title`、`kind`、`year` 齐全且格式合法）且 `doi_status` 为 `found` 或 `not_found` 时进入判重并写 `decision`；门禁未过（`incomplete`/`conflict`）或执行失败（`metadata_status='failed'`/`doi_status='failed'`）时 `decision` 保持 NULL，不建 `papers`，并写 `failures(module='intake', ref_id=intake.id)` 按统一失败规则重试；`needs_review` 不进失败队列。
 
-**项目关联**：投递带 `project_id` 时，项目须存在且有效；不提供时仍可收件，不自动建立项目关联，之后可人工关联。判重得到 `paper_id` 后（`create_paper`/`create_version`/`duplicate`/`attach_file`），由模块 8 按非空的 `intake.project_id` 自动建立或恢复 `project_papers` 关联；新建关联的 `role` 默认 `to_read`，已存在且有效的关联不覆盖角色，已取消的关联恢复同一行并置 `active=1`。关联唯一约束冲突按已存在处理；关联失败按统一失败处理，不重复建关联。
+**项目关联**：投递带 `project_id` 时，项目须存在且有效；不提供时仍可收件，不自动建立项目关联，之后可人工关联。判重得到 `paper_id` 后（`create_paper`/`create_version`/`duplicate`），由模块 8 按非空的 `intake.project_id` 自动建立或恢复 `project_papers` 关联；新建关联的 `role` 默认 `to_read`，已存在且有效的关联不覆盖角色，已取消的关联恢复同一行并置 `active=1`。关联唯一约束冲突按已存在处理；关联失败按统一失败处理，不重复建关联。
 
-**PDF 投递预解析（FR-107）**：仅 `channel=by_file` 且上传文件角色为 `pdf` 的投递执行。文件此时只存在于 `incoming_root/<intake_id>/` 暂存区，还没有 `files` 行和 `paper_id`。预解析读取 PDF 信息字典/XMP 元数据、前 `intake.pdf_preparse_pages` 页（默认 2）的文本层；无文本层时由 MinerU 只对这些页做 OCR/文本提取。结果只写 `intake` 的 `doi`、`doi_source`、`doi_status`、`metadata_json`、`metadata_status` 等既有字段，不建新表，不写 `extractions`/`files`/`anchors`，也不建 `papers`。`input_value` 保存原始文件名，暂存路径由 `intake_id` 与服务端生成的安全文件名确定，不通过 API 暴露。
+**前置准备与暂存（不写库）**：文件先进入独立临时暂存区，完成类型、大小、`%PDF-` 魔数、安全文件名与完整写入后的 `sha256` 校验；此阶段不写数据库，也不进入 `incoming_root/<intake_id>/`。校验通过后分配 `intake_id`，将文件原子移入 `incoming_root/<intake_id>/`（文件名为服务端生成的安全名），再插入 `intake` 行；以 `intake` 行存在且目录内文件可校验（`sha256`、字节数、约定文件名）作为前置准备完成的标志。崩溃恢复：无对应 `intake` 行的暂存/incoming 目录视为孤儿清理；有行但文件缺失或校验失败则记 intake 失败并等待补传或恢复，不重建第二条 `intake`；入队失败的已提交行按 `intake_id` 重新入队；重跑从 PDF 轻量解析继续。具体临时目录、锁和巡检实现由部署决定，数据层只约束“先原子落文件、后提交行、行存在且文件可验证”；数据库事务只覆盖 `intake` 行插入，不跨文件系统，二者通过原子改名与提交标记对账。
 
-**预解析来源**：PDF 元数据中的 DOI 记 `from_pdf_metadata`；前若干页正文中的 DOI 记 `from_pdf_text`；前若干页 URL 中直接识别或经配置的标识解析适配器得到的 DOI 记 `from_pdf_url`；都取不到时 `doi_status='not_found'` 并走无 DOI 流程。PDF 加密/损坏、OCR 失败或超时属于读取失败，`doi_status`/`metadata_status` 记 `failed`、结论 `failed` 并写 `failures(module='intake', ref_id=intake.id)`；可读但题录缺必填项则记 `incomplete`/`incomplete_metadata`。`failures` 的重试单元是一次投递，从预解析步骤重跑。
+**PDF 投递预解析（FR-107）**：只对已创建 `intake` 的 PDF 文件执行（本期直接上传入口 `channel='by_file'`，未来 acquisition 交回后同样执行）。文件此时位于 `incoming_root/<intake_id>/`，尚无 `files` 行和 `paper_id`。轻量解析读取 XMP、Info、首页文本（前 `intake.pdf_preparse_pages` 页，默认 2），提取 DOI、标题、作者、年份、期刊、arXiv/PMID 线索、kind 线索及显式版本关系；结果只写 `intake` 的 `doi`、`doi_source`、`doi_status`、`metadata_json`、`metadata_status`、`metadata_conflict`、`version_relation_json`，不建新表，不写 `extractions`/`files`/`anchors`，不建 `papers`，也不调用完整 MinerU 提取。`input_value` 保存原始文件名；暂存路径由 `intake_id` 与服务端生成的安全文件名确定，不通过 API 暴露。
 
-**作用**：四个来源（DOI / 链接 / 文件 / 订阅）的唯一入口，统一解析、校验与判重；未入库的也留档。有无 DOI 走同一套流程。DOI 与链接共用用户投递入口，但 `channel` 和 `doi_source` 仍分别记录；文件投递在建文献前按 FR-107 做 PDF 预解析。
-**调用**：模块 2 用 `file_sha256`、`doi`/`pmid`/`arxiv_id` 与 `title_key` 判重，用 `metadata_json` 建 `papers`；模块 8 在 `intake.project_id` 非空时按该项目与 `paper_id` 建立或恢复项目关联；模块 11 以 `channel=by_subscription` 写入，带项目时继承订阅的 `project_id`；按 `doi_source` 统计 DOI 提取率，按 `decision` 统计新增/版本数量及新增占比，按 `metadata_status` 统计元数据合格率。
+**预解析来源**：PDF 元数据（XMP/Info）中的 DOI 记 `from_pdf_metadata`；首页文本中的 DOI 记 `from_pdf_text`；首页 URL 中直接识别或经解析适配器得到的 DOI 记 `from_pdf_url`；由 arXiv 号反查记 `from_arxiv_id`；可选外部补全为 CrossRef 时记 `from_crossref`；都取不到时 `doi_status='not_found'` 并走无 DOI 判重。PDF 加密/损坏、读取或解析失败/超时记 `metadata_status='failed'`（需要重试 DOI 查询时同时记 `doi_status='failed'`），不写 `decision`，写 `failures(module='intake', ref_id=intake.id)`；可读但缺 `title`/`kind`/`year` 或格式非法记 `metadata_status='incomplete'`，自相矛盾记 `metadata_status='conflict'` 并写 `metadata_conflict`，均不写 `decision`、不建 `papers`，并写 `failures(module='intake')` 按统一失败规则重试，达到上限后等待人工处理。`failures` 的重试单元是一次投递，从 PDF 轻量解析步骤重跑，不重复创建文献。
 
-`needs_review` 不是失败、不进 `failures`：人工在 `intake` 上把 `decision` 改为 `create_paper` / `create_version` / `duplicate` / `attach_file` 后，重跑单元仍是一次投递。
+**可选外部元数据补全（resolver seam，默认离线）**：仅当部署配置启用外部来源时调用；默认不联网，未调用时 `raw_metadata_crossref` / `raw_metadata_pubmed` 为空，`doi`、`metadata_json` 保持轻量解析结果。启用后只补全已有线索并遵循同一门禁；CrossRef/PubMed 原文分别写现有 `raw_metadata_crossref` / `raw_metadata_pubmed`，本期不新增联网字段；其他 resolver 来源记录在后续详细设计中确定。外部补全超时或报错属于执行失败，不写 `decision`，写 `failures(module='intake')`；重跑从可选外部补全步骤继续，不重复创建 `intake`。
+
+**作用**：统一收件流水；本期直接上传入口只有上传 PDF（`channel='by_file'`），订阅发现（FR-602 当前语义）本期仍可直接写 `intake`（`by_subscription`）；后续版本由 `acquisition` 成功获取 PDF 后沿用 `channel='by_doi'/'by_link'/'by_subscription'` 与 `input_value` 交回同一管线；未入库的也留档。有无 DOI 走同一套流程。
+
+**调用**：模块 2 用 `file_sha256`、强标识与 `version_relation_json` 判重，用 `metadata_json` 建 `papers`，`title_key` 只用于生成 `needs_review` 候选；模块 8 在 `intake.project_id` 非空时按该项目与 `paper_id` 建立或恢复项目关联；模块 11 本期订阅发现直接写 `intake`（`channel='by_subscription'`），后续版本先写 `acquisition`，成功交回时保留 `channel='by_subscription'` 并继承订阅的 `project_id`；按 `doi_source` 统计 DOI 提取率，按 `decision` 统计新增/版本数量及新增占比，按 `metadata_status` 统计元数据合格率。
+
+`needs_review` 不是失败、不进 `failures`：人工在 `intake` 上把 `decision` 改为 `create_paper` / `create_version` / `duplicate` 后，重跑单元仍是一次投递；改判 `duplicate` 时回填已有 `paper_id`，缺 PDF 则补挂文件。
 
 **字段写入时序**（同一张 `intake` 的字段按阶段写入/更新，未列字段不在该阶段提前写入）：
 
 | 阶段 | 写入或更新字段 |
 |---|---|
-| 投递接收 | `id`、`project_id`、`channel`、`actor`、`input_value`、`at`、`doi_status='pending'`；`channel='by_file'` 时另写 `file_sha256` |
-| PDF 预解析（仅 `channel='by_file'` 且 `role='pdf'`） | `doi`、`doi_source`、`doi_status`、`metadata_json`、`metadata_status` |
-| 标识解析与元数据补全/校验 | 非 PDF 标识解析写 `doi`、`doi_source`、`doi_status`；写 `raw_metadata_crossref`、`raw_metadata_pubmed`、`metadata_json`、`metadata_status`、`metadata_conflict` |
-| 判重 | `decision`、`dedup_by`、`paper_id` |
+| 投递接收（前置准备通过后） | `id`、`project_id`、`channel`、`actor`、`input_value`、`at`、`doi_status='pending'`；本期 `channel='by_file'` 另写 `file_sha256`；不写 `decision` |
+| PDF 轻量解析 | `doi`、`doi_source`、`doi_status`、`metadata_json`、`metadata_status`、`metadata_conflict`（仅冲突时）、`version_relation_json`（仅显式关系时） |
+| 可选外部元数据补全（默认离线） | 启用时写 `raw_metadata_crossref`、`raw_metadata_pubmed`，并更新 `doi`、`doi_source`、`doi_status`、`metadata_json`、`metadata_status`、`metadata_conflict`、`version_relation_json`；未调用时不写 |
+| 元数据门禁 | 写 `metadata_status`（`ok`/`incomplete`/`conflict`/`failed`）及 `metadata_conflict`（仅冲突时）；门禁未过不写 `decision` |
+| 判重 | `decision`、`dedup_by`、`paper_id`；仅门禁通过后写 |
 
-`raw_metadata_*` 按实际调用写，`metadata_conflict` 仅冲突时写；`dedup_by` 仅命中时写，`paper_id` 在无命中或待人工判定时为 NULL。
+`raw_metadata_*` 按实际调用写，`metadata_conflict` 仅冲突时写；`dedup_by` 仅自动命中时写；`needs_review` 时 `paper_id` 为 NULL；`decision` 在执行前或门禁未过时为 NULL。
+
+**接口层 state（推导值，不新增数据库列）**：接口返回的 `state` 由现有字段推导，不新增 `intake.state` 列，优先级为 `completed` > `needs_review` > `failed` > `processing`：`completed`＝`decision` 为 `duplicate`/`create_version`/`create_paper` 且 `paper_id` 非空；`needs_review`＝`decision='needs_review'`；`failed`＝存在未解决的 `failures(module='intake', ref_id=intake.id)`，或 `metadata_status='failed'` / `doi_status='failed'`；其余为 `processing`。
+
+**最小重跑**：同一 `intake.id` 内重跑以 `intake.id` 为幂等键；PDF 读取失败从轻量解析重跑，外部补全失败从补全步骤重跑，判重/落库失败从判重步骤重跑，已写 `decision` 且 `paper_id` 非空时不重复建文献；不重复创建 `intake`。
 
 ### 无 DOI 与版本判定
 
-DOI 不是必填。有无 DOI 走同一套判重：标识能解析出来就先比标识，解析不出来再比标题族（`title_key` + 年份 + 首作者姓）。
+DOI 不是必填。有无 DOI 都按同一顺序判重：`file_sha256` → DOI / PMID / arXiv_id 等强标识 → 显式版本关系 → `title_key` + 第一作者姓 + 年份候选。只有强标识或显式版本关系可以自动下结论；`title_key` 只生成 `needs_review` 候选，`kind`、`year` 不参与判重或版本推断。
 
-**版本新旧不存字段**，按同族已有数据推导：`kind=paper` 的一版视为最新，其次比 `year`；同 `kind` 同年判不出，走 `needs_review`。`patent`/`dataset` 不进版本族：同标题且同 `kind` 走 `needs_review`，不同 `kind` 按新作品处理。
+`version_relation_json` 只记录来源元数据中**显式声明**的版本关系（如 `is-preprint-of` / `is-version-of` / `has-version`），目标用 DOI / arXiv_id / PMID 指定；只有该目标已在库时才 `create_version`，`parent_id` 指向目标作品根行（首次入库的行）。未声明版本关系、目标不在库或关系不明确时，不自动建版本：有强标识命中按 `duplicate`，无强标识但标题候选一致按 `needs_review`，否则 `create_paper`。
 
 | 情况 | 处理 |
 |---|---|
-| 命中标题族、两侧版本不同 | `create_version`，`parent_id` 指向该作品根行（首次入库的行） |
-| 非最新版（如正式版先到、预印本后到） | 建行归档，停在 `archived`，不提取、不建卡 |
-| 最新版且同族没有其他版本的 `ok` 卡片 | 正常提取建卡 |
-| 最新版且同族已有其他版本的 `ok` 卡片 | 停在 `archived`，开 `reviews(kind=version)`，人工「替换」后再建卡 |
+| `file_sha256` 或 DOI / PMID / arXiv_id 命中 | `duplicate`，复用已有 `paper_id`；已有文献缺 PDF 时补挂文件，不作为新的 `decision` |
+| 显式版本关系命中且目标已入库 | `create_version`，`parent_id` 指向目标作品根行 |
+| 无强标识，但 `title_key` + 第一作者姓 + 年份高度一致 | `needs_review`，保留 `intake` 等待人工确认；不自动建版本 |
+| 以上均未命中 | `create_paper`，新建文献 |
+
+版本入族后的提取、建卡与替换仍按模块 5 的复核规则处理；版本先后不由 `kind`/`year` 自动推断。
 
 **同族卡片规则**：同一文献族只在知识库中展示当前版本的一张知识卡片（英文主卡片及可用的中文译本，页面提供中/英切换）；`cards` 按语言分别存行。英文主卡片是唯一内容来源，同一版本至多一张 `ok` 的英文主卡片；中文译本必须是其英文主卡片的翻译，`source_card_id` 指向同篇、同提取的当前英文主卡片，同一版本至多一张 `ok` 中文译本。新版本替换通过时，旧版本英文主卡片及全部中文译本置 `superseded`。建卡完成准备写 `ok` 时再查一次同族：英文主卡片遇到已有其他版本的 `ok` 卡片或已出现更新的当前版本，则不写 `ok`，改开版本工单；中文译本只在其来源英文主卡片仍为当前有效主卡片时写 `ok`。
 
@@ -160,6 +175,34 @@ FROM papers WHERE paper_id = :root OR parent_id = :root
 ORDER BY year, added_at;
 ```
 
+### 后续版本预留：表 `acquisition`（获取请求，本期不实现）
+
+> 后续版本启用 DOI / 链接 / 订阅获取 PDF 时新增本表，**不计入本期 17 张表**；本期不建表、不写数据。获取只负责找到并校验 PDF，成功后调用统一收件管线，仍经过前置准备并创建 `intake`。
+
+| 字段 | 含义 |
+|---|---|
+| `id` | 获取请求编号｜系统生成 ULID |
+| `channel` | 来源：`by_doi` / `by_link` / `by_subscription`｜由请求来源决定；不含直接文件上传 `by_file` |
+| `input_value` | 原始输入：DOI / URL / 订阅条目 ID｜请求方或订阅轮询写入 |
+| `identifier` | 归一化后的强标识（DOI / arXiv_id / PMID）或规范化 URL｜用于 resolver 查询与同规范标识请求合并；无法归一化时可为空 |
+| `project_id` | 关联项目｜可选，指向 `projects`；订阅带项目时继承 |
+| `actor` | 提交者：用户名 / `admin` / `ai:<sub_id>`｜订阅场景记 `ai:<sub_id>` |
+| `idempotency_key` | 幂等键｜可空；调用方 `Idempotency-Key` 或订阅幂等键（如 `sub:<sub_id>:<entry_id>`），非空时唯一；同一规范标识的并发请求由服务层合并 |
+| `state` | `queued`（待领取）/ `resolving`（查询候选来源）/ `fetching`（受限下载）/ `validating`（文件校验与目标匹配）/ `submitted`（已交回 `intake`）/ `needs_pdf`（来源正常但无可用 PDF）/ `failed`（硬失败）｜由获取 worker 推进 |
+| `attempt_no` | 已领取次数｜每次 worker 领取时 +1；首次为 0 |
+| `lease_token` | 当前租约令牌｜领取时生成；保存结果和交回前按 `id + lease_token + 当前 state` 条件更新，迟到结果丢弃 |
+| `last_error` | 最近错误摘要（前 2KB）｜成功或进入 `needs_pdf` 时清空 |
+| `resolver_result_json` | 来源记录（候选来源、命中 URL、尝试摘要、`outcome`）｜只记元数据与来源，不存文件内容；可空 |
+| `intake_id` | 交回成功后指向 `intake`｜可空；未交回前为 NULL；重试先查此值，已非空则不再创建 `intake` |
+| `created_at` | 创建时间｜写入时刻 |
+| `updated_at` | 最后变更时间｜任何字段变更时刷新 |
+
+**作用**：记录 DOI / 链接 / 订阅发现的获取请求，不直接写 `papers` 或 `files`；成功校验后的 PDF 仍按前置准备、`intake` 判重和归档进入统一管线。
+
+**状态与失败**：正常路径 `queued → resolving → fetching → validating → submitted`；无可用 PDF 记 `needs_pdf`（软失败，不写 `failures`，不自动重试，等待补传或手动重试）；来源超时/5xx/下载失败等硬失败记 `failed`，写 `failures(module='acquisition', ref_id=acquisition.id)` 走统一退避。
+
+**幂等与重跑**：`idempotency_key` 非空唯一，同一规范 `identifier` 的并发请求由服务层合并；失败从 `resolving` 重跑，只有“文件已校验、仅交回 `intake` 失败”时复用已校验文件与哈希。交回时在同一数据库事务中校验 `id + lease_token + state='validating'`，创建 `intake`、回填 `acquisition.intake_id` 并置 `state='submitted'`；重试先查 `intake_id`，已非空则不重复创建 `intake`。worker 领取时递增 `attempt_no` 并写入 `lease_token`，保存结果和交回时按 `id + lease_token + state` 条件更新，防止迟到的旧 worker 覆盖新结果。
+
 ---
 
 ## 2 识别与去重
@@ -171,7 +214,7 @@ ORDER BY year, added_at;
 | `paper_id` | 文献主键｜系统生成 ULID |
 | `slug` | 短名，用于文件名与 URL，唯一；建行后冻结不随 `kind` 修正而变｜格式见模块 3 的「slug 后缀表」 |
 | `title` | 标题｜取自 `intake.metadata_json.title` |
-| `title_key` | 归一化标题：对 `title` 做 NFKC 规范化（全角转半角、连字符与破折号统一）、转小写、标点替换为空格、合并多余空白｜由 `title` 生成，供 `by_title` 判重用 |
+| `title_key` | 归一化标题：对 `title` 做 NFKC 规范化（全角转半角、连字符与破折号统一）、转小写、标点替换为空格、合并多余空白｜由 `title` 生成，用于生成 `needs_review` 候选（`title_key` + 第一作者姓 + 年份），不自动命中判重 |
 | `kind` | 类型：paper（论文）/ preprint（预印本）/ patent（专利）/ dataset（数据集）｜取自 `intake.metadata_json.kind` |
 | `doi` | DOI，唯一｜取自 `intake.metadata_json.doi` |
 | `pmid` | PubMed ID，唯一｜取自 `intake.metadata_json.pmid`；无值时存 NULL |
@@ -188,17 +231,11 @@ ORDER BY year, added_at;
 | `updated_at` | 最后变更时间｜任何字段变更时刷新 |
 
 **作用**：一篇文献一行，其余模块全部指向它；同作品的多个版本按 `parent_id` 归族。
-**调用**：模块 3–9 以 `paper_id` 挂载；模块 10 按 `stage`、`keywords`/`domains` 与项目过滤（关键词过滤同时匹配两者），支持按 `authors` JSON 中的作者姓名、`journal` 和 `year` 做元数据精确检索，卡片再按可索引谓词过滤；模块 4 提取成功后回写 `keywords`，模块 5 生成卡片后回写 `domains`；模块 2 按强标识与 `title_key` 判重并挂 `parent_id`。
+**调用**：模块 3–9 以 `paper_id` 挂载；模块 10 按 `stage`、`keywords`/`domains` 与项目过滤（关键词过滤同时匹配两者），支持按 `authors` JSON 中的作者姓名、`journal` 和 `year` 做元数据精确检索，卡片再按可索引谓词过滤；模块 4 提取成功后回写 `keywords`，模块 5 生成卡片后回写 `domains`；模块 2 按强标识判重、按显式版本关系挂 `parent_id`，`title_key` 仅用于生成 `needs_review` 候选。
 
 **不支持删除**：文献只增不删。撤稿用 `retracted_at` 标记，退出项目只把 `project_papers.active` 置 0，检索时按撤稿与项目关联状态过滤。
 
-**后续扩展：全文获取状态（本期不实现）**
-
-启用全文获取后，`papers` 增加 `fulltext_state`，按文献版本记录当前获取状态，不建获取流水表：
-
-- `unchecked`：尚未自动检查（默认）；`searching`：获取中；`available`：已有完整 PDF；`unavailable`：已检查但无可用开放全文；`failed`：临时失败，存在 `failures` 记录。
-- 自动获取只针对 `unchecked` 的当前版本；成功写 `available`，无可用写 `unavailable`，临时失败写 `failed` 并记录 `failures(module='fulltext', ref_id=paper_id)`。无可用不是失败，不自动重试；人工触发由 `unchecked`/`unavailable` 转 `searching`，临时失败的重试走 `failures`。
-- 人工上传或已有完整 PDF 置 `available`；获取任务迟到时若已 `available`，不得覆盖。启用时已有完整 PDF 的文献置 `available`，其余置 `unchecked`。
+**后续扩展：全文获取不在本表维护状态**：后续版本的 DOI / 链接 / 订阅获取由模块 1 的 `acquisition` 表记录请求、尝试与结果；本表不新增 `fulltext_state`。获取成功后仍经 `intake`、统一前置准备和归档进入 `files`，`papers` 只在判重通过后建立或复用。
 
 ---
 
@@ -227,20 +264,13 @@ ORDER BY year, added_at;
 **作用**：全库文件唯一登记处，`papers` 与 `extractions` 都只存 `file_id`，不存路径。
 **调用**：模块 4 取 `role=pdf` 的行作输入、写入 `role=text`/`layout`/`figure`/`table` 的行；模块 5 按 `paper_id` 取正文与图表；模块 13 按原件角色备份。
 
-**后续扩展：自动获取全文（本期不实现）**
-
-后续版本启用自动获取时，只在 `files` 增加以下最小来源字段，不建获取流水表：
-
-- `source`：`manual_upload`（人工上传）/ `auto_fetch`（系统自动获取）；
-- `source_url`：自动获取的来源链接，人工上传为空；
-- `source_provider`：来源提供方标识，取 `publisher_oa` / `pmc` / `arxiv` / `other_oa`；Unpaywall 只作为定位方式，不作为提供方。
-
-`stored_at` 同时作为文件落盘/获取时间，不另设时间字段；触发入口不写入文件。自动获取的临时失败沿用 `failures`；无可用开放全文不进入自动重试，等待用户补传，其状态在 `papers.fulltext_state` 记录，不建获取流水表。
+**后续扩展：自动获取全文（本期不实现）**：后续版本的获取请求、尝试与来源记录由模块 1 的 `acquisition` 表承担；本表不保存获取状态，也暂不新增 `source` / `source_url` / `source_provider` 列。获取到的 PDF 仍需通过前置准备、`intake` 判重与归档，成功后按普通原件写入本表；是否把来源快照落到 `files` 在 acquisition 详细设计时再定。
 
 ### 存储路径规范
 
 ```
-incoming_root/<intake_id>/                   上传暂存；归档成功后删除，不进 files
+incoming_root/<intake_id>/                   前置准备通过后的暂存目录；仅含可验证文件；归档成功后删除，不进 files
+acquisition_root/<acquisition_id>/           后续版本预留：获取下载与校验临时区；交回 intake 后清理，不进 files
 
 raw_root/<slug>/                            原件（pdf/supplement/dataset/code），必须备份
   main.pdf
@@ -267,6 +297,10 @@ vector_root/                                向量索引
 | 图片、表格按原文顺序编号 | `fig-01`、`table-01` |
 | 派生文件按 `<extraction_id>/` 分层 | 重跑不覆盖旧产物，可对比两次提取 |
 | 卡片正文存库内 `cards.body_json` | 不落盘 |
+| 前置准备（不写库） | 文件先在独立临时暂存区完成类型、大小、`%PDF-` 魔数、安全文件名和 `sha256` 校验，不在 `incoming_root/<intake_id>/` 下落盘、不写表；通过后分配 `intake_id`，原子移入 `incoming_root/<intake_id>/`，再插入 `intake` 行 |
+| 崩溃与重跑 | 以 `intake` 行存在且目录内文件可校验（`sha256`、字节数、约定文件名）为完成标志；无对应 `intake` 行的暂存/incoming 目录视为孤儿清理；有行但文件缺失/校验失败则记 intake 失败并等待补传或恢复，不重建第二条 `intake`；重跑从 PDF 轻量解析继续 |
+| 归档提交顺序 | PDF 先写入 `raw_root/<slug>/` 的最终路径（或同目录临时名后原子改名），成功后再登记 `files` 行；`files.sha256`/`bytes` 为空表示未完成，不对外可见 |
+| 后续获取（预留） | `acquisition_root/<acquisition_id>/` 只存下载/校验临时文件；交回 `intake` 后按上述前置准备重新校验，不直接进入 `raw_root` 或 `files` |
 
 **版本与文件命名**
 
@@ -504,7 +538,7 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 **作用**：一篇可属多个项目，关系必须独立成表。
 **调用**：模块 1 在投递得到 `paper_id` 且 `intake.project_id` 非空时自动建立或恢复项目关联；模块 10 按项目过滤检索；模块 11 订阅可选绑定 `project_id`；卡片可带项目上下文。
 
-**自动关联规则**：投递得到 `paper_id` 且 `intake.project_id` 非空时（`create_paper`/`create_version`/`duplicate`/`attach_file`），系统按该项目建立或恢复本行；未带项目时不自动关联。新建行的 `role` 默认 `to_read`；已有 `active=1` 的行保持角色不变，已有 `active=0` 的行恢复为 `active=1` 且保留原角色。同一项目+文献始终一行；自动关联不复制文献或卡片内容。
+**自动关联规则**：投递得到 `paper_id` 且 `intake.project_id` 非空时（`create_paper`/`create_version`/`duplicate`；`needs_review` 人工改判得到 `paper_id` 后同样适用），系统按该项目建立或恢复本行；未带项目时不自动关联。新建行的 `role` 默认 `to_read`；已有 `active=1` 的行保持角色不变，已有 `active=0` 的行恢复为 `active=1` 且保留原角色。同一项目+文献始终一行；自动关联不复制文献或卡片内容。
 
 ---
 
@@ -588,13 +622,13 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 | `value` | 订阅值（作者名、主题词或刊名）｜人工填写 |
 | `project_id` | 关联项目｜可选，人工绑定，指向 `projects`；带项目时发现的投递继承该项目 |
 | `active` | 是否启用｜人工开关 |
-| `cursor` | 上次同步位置｜**本次轮询成功后才推进；失败保持原值以便重放** |
+| `cursor` | 上次同步位置｜本次轮询发现的整页条目持久化后推进；不因单篇无 PDF 或后续获取失败阻塞；轮询失败保持原值以便重放 |
 | `last_ok_at` | 最近成功时间｜**轮询成功时写入** |
 | `last_error` | 最近错误｜**轮询失败时写入，成功后清空** |
 | `created_at` | 建立时间｜写入时刻 |
 
-**作用**：游标是订阅的属性，不单独建表；发现的新文献直接写 `intake`。项目不是订阅的必填项，有项目时沿用其项目上下文。
-**调用**：模块 1 收件时把非空的 `project_id` 写入 `intake`；模块 2 判重；得到 `paper_id` 后，只有带项目的订阅才由模块 8 自动关联到该项目。带项目且项目停用时该订阅不再产生新投递，恢复启用后从保留的游标继续；无项目订阅不受项目停用影响。
+**作用**：游标是订阅的属性，不单独建表。本期（FR-602 当前语义）发现的新文献直接写 `intake`；后续版本启用 acquisition 后，订阅发现先写 `acquisition`（`channel=by_subscription`、`actor=ai:<sub_id>`、继承 `project_id`），整页条目持久化后推进 `cursor`，再异步获取 PDF；无可用 PDF 的条目保留 `acquisition.state='needs_pdf'`，不阻塞游标，也不创建 `intake`/`papers`。项目不是订阅的必填项，有项目时沿用其项目上下文。
+**调用**：本期模块 1 收件时把非空的 `project_id` 写入 `intake`；后续版本 `acquisition` 成功交回 `intake` 时沿用该 `project_id`。模块 2 判重；得到 `paper_id` 后，只有带项目的订阅才由模块 8 自动关联到该项目。带项目且项目停用时该订阅不再产生新投递，恢复启用后从保留的游标继续；无项目订阅不受项目停用影响。
 
 ---
 
@@ -605,7 +639,7 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 | 字段 | 含义 |
 |---|---|
 | `id` | 记录编号｜系统生成 |
-| `module` | 出错模块｜用标识符而非编号，如 `intake` / `extractions` / `cards` / `checks` / `index_builds`，避免模块顺序调整后历史记录指错 |
+| `module` | 出错模块｜用标识符而非编号，如 `intake` / `acquisition`（后续版本预留）/ `extractions` / `cards` / `checks` / `index_builds`，避免模块顺序调整后历史记录指错 |
 | `ref_id` | 原表行号｜出错方写入自己的行主键 |
 | `error` | 错误类别与前 2KB 摘要｜异常信息 |
 | `first_seen_at` | 首次失败时间｜首次写入时记录，后续重跑不改 |
@@ -622,7 +656,8 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 
 | 模块 | 判据 | 重跑单元 | 特例 |
 |---|---|---|---|
-| intake | `decision IN ('failed','incomplete_metadata')`；`doi_status='failed'`；PDF 预解析超时 | 一次投递 | `needs_review` 不进本表，人工改判后重跑；`doi_status='failed'` 即重查 DOI；文件投递从 PDF 预解析步骤重跑，不重复创建文献 |
+| intake | 解析/门禁/判重/落库抛错或超时（含 `decision` 已写但 `paper_id` 未回填）；`metadata_status IN ('incomplete','conflict','failed')`；`doi_status='failed'` | 一次投递 | `needs_review` 不进本表；`doi_status='failed'` 从 DOI 查询重跑；PDF 读取或门禁失败从轻量解析/门禁重跑；已 `decision` 且 `paper_id` 非空的投递不重复建文献 |
+| acquisition（后续版本预留） | `state='failed'` 或 `resolving`/`fetching`/`validating` 超过租约；`needs_pdf` 不进本表 | 一次获取请求 | 从 `resolving` 重跑；文件已校验、仅交回 `intake` 失败时复用已校验文件与哈希；交回事务校验 `id + lease_token + state='validating'` 后写 `intake`、回填 `acquisition.intake_id` 并置 `submitted`，不重复建 `intake`；旧 `lease_token` 的结果丢弃 |
 | papers | `intake.decision` | 一篇 | 唯一冲突按命中处理，不重复建行 |
 | files | `sha256` 为空 | 一个文件 | 先删半成品 |
 | extractions | `status='failed'` 或 `running` 超时 | 一篇 | 超限转人工 |
@@ -634,7 +669,7 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 | subscriptions | `last_error` 非空或 `cursor` 未推进 | 一个源 | 重放同一区间 |
 | backups | `ok=false` | 一个目标 | 失败记录保留，不覆盖上次成功 |
 
-`reviews` 不重跑：等待不是失败，只看 `status`。同步问答失败不进本表。
+`reviews` 不重跑：等待不是失败，只看 `status`。同步问答失败不进本表，不自动重跑。`acquisition.needs_pdf` 是软失败，不进本表。
 
 ---
 
@@ -664,6 +699,7 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 | 表 | 索引 / 唯一约束 |
 |---|---|
 | `intake` | 索引：`project_id`、`doi`、`file_sha256` |
+| `acquisition`（后续版本预留，不计入本期 17 张表） | 唯一：非空 `idempotency_key`；索引：`state`、`intake_id`、`identifier`、`(channel, input_value)` |
 | `papers` | 唯一：`slug`、`doi`、`pmid`、`arxiv_id`；索引：`title_key`、`stage`、`year`、`journal`、`parent_id` |
 | `files` | 唯一：`path`；索引：`sha256`、`paper_id`、`extraction_id` |
 | `extractions` | 索引：`paper_id`、`status` |
@@ -681,4 +717,4 @@ LLM 调用本身失败（超时、限额）不写本表，直接进 `failures` �
 | `failures` | 索引：`(resolved_at, next_retry_at)`、`(module, ref_id)` |
 | `backups` | 索引：`(kind, ok, finished_at)` |
 
-判重路径必须走索引：`intake.file_sha256` → `files.sha256`，`intake.doi` → `papers.doi`。
+判重路径必须走索引：`intake.file_sha256` → `files.sha256`，`intake.doi` → `papers.doi`；`metadata_json.pmid`/`arxiv_id` 查 `papers.pmid`/`papers.arxiv_id` 唯一索引，`title_key` 候选查 `papers.title_key` 索引。

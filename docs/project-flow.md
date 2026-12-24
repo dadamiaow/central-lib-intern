@@ -20,12 +20,12 @@
 
 *点击图片可查看原尺寸。*
 
-本节只负责把投递接住、留下可追的 `intake`，并完成 PDF 限页预解析；DOI/链接的标识解析、元数据补全与校验、判重留给第 3 节。
+本节把一次投递从入口送到 `intake`，再异步完成 PDF 轻量解析、元数据门禁和判重，最后交接给文献入库、归档与全文提取。
 
-- **先校验，再留行。** DOI 与链接共用 API-101，文件走 API-102，第 8 节的订阅发现则直接写入 `by_subscription`。有效投递写一条 `intake` 初始行并异步处理：`channel` 按来源记为 `by_doi`、`by_link`、`by_file` 或 `by_subscription`；`project_id` 可空，非空时必须存在且 `active=1`。每次有效投递都新增一条记录，重复调用不去重；写前校验不通过的请求不产生 `intake`。文件先暂存在 `incoming_root/<intake_id>/`，`input_value` 只记上传时的原始文件名，文件投递另写并返回 `file_sha256`。
-- **只有 PDF 文件投递先做预解析。** 条件是 `channel=by_file` 且上传请求的 `role=pdf`（`role` 只是请求字段，不写回 `intake`）。后台读取 PDF 信息字典/XMP 和前 N 页文本层（配置 `intake.pdf_preparse_pages`，默认 2）；前 N 页没有可用文本层时，才由 MinerU 适配器对 1–N 页做 `flash` OCR。按元数据、正文、URL 的顺序取得候选 DOI，并把 `doi`、`doi_source`、`doi_status`、`metadata_json`、`metadata_status` 回写到同一 `intake` 行。取不到 DOI 时记 `not_found`，不拦截，继续走无 DOI 流程。预解析是后台步骤，没有单独的 HTTP 接口。
-- **失败回到同一次投递。** 读取失败或超过默认 120 秒超时，写 `failures(module='intake', ref_id=intake.id)`，将 `intake` 的 `doi_status`、`metadata_status`、`decision` 置为 `failed`，由第 9 节的统一调度接手。重试的最小单元仍是本次投递（同一条 `intake`），从最早未完成步骤继续：预解析失败从预解析重跑，已完成的接收步骤复用，不重复建文献。`needs_review` 不进失败队列，其人工改判由第 3 节的 API-104 处理。
-- **不越界。** 本节不写 `papers`、`files`、`extractions`、`anchors`，不推进 `papers.stage`。识别、元数据补全与判重交第 3 节；归档与正式全文提取交第 4 节。图里的灰色虚线只表示异步转交或只读查询，预解析、自动重试和调度均不是 HTTP 接口。
+- **前置准备不写库。** 本期直接 HTTP 投递只有一个 PDF 文件入口 `POST /api/v1/intakes`。服务端先同步完成类型、大小、魔数、文件名、临时暂存和 `sha256` 校验；通过后原子移入 `incoming_root/<intake_id>/` 并创建 `intake`，入队后返回 `202`。准备失败直接拒绝，不产生 `intake`。`channel` 保留来源口径：本期直接上传记 `by_file`；后续 DOI、链接和订阅由独立 acquisition 取得 PDF 后，复用同一条 intake 管线并保留 `by_doi` / `by_link` / `by_subscription`。
+- **创建后异步解析与回写。** `intake` 创建后由后台 worker 串联处理，读取 PDF 的 XMP、Info 和前若干页文本，提取 DOI、标题、作者、年份、期刊、arXiv/PMID 与 `kind` 线索；可选的外部元数据补全靠 resolver seam，默认离线。随后映射 `kind`，回写 `metadata_json`、`metadata_status`、`doi_status` 和 `doi_source`。预解析和元数据补全没有独立 HTTP 入口。
+- **门禁后判重并落库。** `title`、`kind`、`year` 三项通过元数据门禁后才进入判重；判重按强标识优先，结论只允许 `duplicate`、`create_version`、`create_paper`、`needs_review`（执行前可为空）。随后按结论写 `papers` / `files`、归档 PDF，再向完整提取交接。元数据门禁不通过或后台执行失败时，回写对应的 `metadata_status` / `doi_status` 并进入 `failures`，不以 `decision` 表示失败，也不能绕过门禁创建 `papers`。具体判重规则见第 3 节，归档与提取见第 4 节。
+- **失败回到同一次投递。** `intake` 创建后，若后台解析、元数据校验、判重或落库失败，保留同一条 `intake` 和已完成的准备结果，写入 `failures(module='intake', ref_id=intake.id)`；统一重试以本次投递为单位，从最早未完成步骤继续，不重复创建 `intake` 或文献。重试退避、超时补扫和迟到结果保护见第 9 节。
 
 ## 3 识别、元数据与判重
 
