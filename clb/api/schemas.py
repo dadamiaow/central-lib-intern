@@ -7,11 +7,6 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class IntakeFileResponse(BaseModel):
-    intake_id: str
-    file_sha256: str
-
-
 class IntakeResponse(BaseModel):
     """API-104/API-108 返回的 Intake 对象（不返回 raw_metadata_* 原始响应）。"""
 

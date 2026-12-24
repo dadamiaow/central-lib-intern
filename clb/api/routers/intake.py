@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, BackgroundTasks, File, Form, Query, Request, Response, UploadFile
 from sqlalchemy import and_, or_, select
 
-from clb.api.schemas import IntakeFileResponse, IntakeListResponse, IntakeResponse
+from clb.api.schemas import IntakeListResponse, IntakeResponse
 from clb.core.pagination import decode_cursor, encode_cursor
 from clb.db.models import Intake
 from clb.domain.intake import (
@@ -40,18 +40,24 @@ def _intake_response(row: Intake) -> IntakeResponse:
     return IntakeResponse.model_validate(row).model_copy(update={"state": derive_intake_state(row)})
 
 
-def _stage_file_intake(
+@router.post(
+    "/intakes",
+    status_code=202,
+    response_model=IntakeResponse,
+    operation_id="API-108_create_intake",
+)
+def create_intake(
     request: Request,
     background_tasks: BackgroundTasks,
-    *,
-    file: UploadFile,
-    actor: str,
-    role: str | None,
-) -> tuple[str, str, IntakeResponse]:
-    """接收文件投递、写好响应快照并排入后台处理。"""
+    response: Response,
+    file: Annotated[UploadFile, File()],
+    actor: Annotated[str, Form()],
+    role: Annotated[str | None, Form()] = None,
+) -> IntakeResponse:
+    """唯一文件投递入口：校验并暂存原件后才写 intake，再返回轮询地址。"""
     settings = request.app.state.settings
     try:
-        intake_id, file_sha256 = create_file_intake(
+        intake_id, _ = create_file_intake(
             request.app.state.session_factory,
             settings,
             stream=file.file,
@@ -75,56 +81,6 @@ def _stage_file_intake(
         request.app.state.llm,
         request.app.state.metadata_reader,
         request.app.state.external_metadata_resolver,
-    )
-    return intake_id, file_sha256, payload
-
-
-@router.post(
-    "/intake/file",
-    status_code=202,
-    response_model=IntakeFileResponse,
-    operation_id="API-103_intake_file",
-    deprecated=True,
-)
-def intake_file(
-    request: Request,
-    background_tasks: BackgroundTasks,
-    file: Annotated[UploadFile, File()],
-    actor: Annotated[str, Form()],
-    role: Annotated[str | None, Form()] = None,
-) -> IntakeFileResponse:
-    """兼容旧客户端：MVP 原上传入口，返回旧的 intake_id + file_sha256。"""
-    intake_id, file_sha256, _ = _stage_file_intake(
-        request,
-        background_tasks,
-        file=file,
-        actor=actor,
-        role=role,
-    )
-    return IntakeFileResponse(intake_id=intake_id, file_sha256=file_sha256)
-
-
-@router.post(
-    "/intakes/file",
-    status_code=202,
-    response_model=IntakeResponse,
-    operation_id="API-108_intake_file",
-)
-def intake_file_v2(
-    request: Request,
-    background_tasks: BackgroundTasks,
-    response: Response,
-    file: Annotated[UploadFile, File()],
-    actor: Annotated[str, Form()],
-    role: Annotated[str | None, Form()] = None,
-) -> IntakeResponse:
-    """统一文件上传入口：校验并暂存原件后才写 intake，再返回轮询地址。"""
-    intake_id, _, payload = _stage_file_intake(
-        request,
-        background_tasks,
-        file=file,
-        actor=actor,
-        role=role,
     )
     response.headers["Location"] = f"/api/v1/intakes/{intake_id}"
     return payload

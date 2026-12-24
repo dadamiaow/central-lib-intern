@@ -71,7 +71,7 @@ uv run uvicorn clb.main:app --host 127.0.0.1 --port 8000 --workers 1
 
 ### 3. 最小调用流程
 
-1. `POST /api/v1/intakes/file`：上传 PDF（multipart `file` 必填、`actor` 必填，`role` 可选）；文件先校验并暂存、计算 `file_sha256`，通过后才写 `intake`，返回 `202`、`Location: /api/v1/intakes/{id}` 和初始 Intake 对象（初始 `state=processing`）。没有 PDF 的请求不创建 `intake` 或 `papers`；旧的 `POST /api/v1/intake/file` 保留为兼容别名（已废弃）。
+1. `POST /api/v1/intakes`（唯一文件投递入口）：上传 PDF（multipart `file` 必填、`actor` 必填，`role` 可选）；文件先校验并暂存、计算 `file_sha256`，通过后才写 `intake`，返回 `202`、`Location: /api/v1/intakes/{id}` 和初始 Intake 对象（初始 `state=processing`）。没有 PDF 的请求不创建 `intake` 或 `papers`。
 2. 轮询 `GET /api/v1/intakes/{intake_id}`，直到 `state` 不是 `processing`：`state=completed` 时查看 `decision`（`create_paper` / `create_version` / `duplicate`；`attach_file` 仅保留兼容）并按需取 `paper_id`；`state=failed` 时查看 `decision` 与 `GET /api/v1/failures`。`decision=create_paper` 表示判重已确定为新建文献，后台随后才执行完整 MinerU 提取、卡片生成和自动校验；完整提取状态可继续查看 paper / extraction / failures。`GET /api/v1/intakes` 可列出和过滤投递记录。
 3. `GET /api/v1/papers/{paper_id}/cards`：确认卡片 `status=ok` 且 `indexable=true`；必要时查看 `GET /api/v1/failures` 并调用 `POST /api/v1/failures/{failure_id}/retry`。
 4. 确认 Embedding 服务可用后调用 `POST /api/v1/index-builds`，请求体 `{"scope": "full"}`；轮询 `GET /api/v1/index-builds/{index_build_id}` 直到 `state` 为 `succeeded` 或 `failed`（失败时查看 `failures`），成功后再用 `GET /api/v1/index-builds/current` 确认当前构建。

@@ -111,7 +111,7 @@ def _upload(
     filename: str = "paper.pdf",
 ) -> str:
     response = client.post(
-        "/api/v1/intakes/file",
+        "/api/v1/intakes",
         files={"file": (filename, pdf_bytes, "application/pdf")},
         data={"actor": "alice"},
     )

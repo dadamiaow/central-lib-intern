@@ -22,7 +22,7 @@ def _upload(settings: Settings, sample_result: ExtractResult, llm: FakeLLM) -> d
     app = create_app(settings, extractor=FakeExtractor(sample_result), llm=llm)
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/intakes/file",
+            "/api/v1/intakes",
             files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
             data={"actor": "alice"},
         )
@@ -54,7 +54,7 @@ def test_pass_verdict_verifies_anchors_and_api_401_402(
     app = create_app(settings, extractor=FakeExtractor(sample_result), llm=fake_llm)
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/intakes/file",
+            "/api/v1/intakes",
             files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
             data={"actor": "alice"},
         )

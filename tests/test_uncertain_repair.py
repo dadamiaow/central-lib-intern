@@ -53,7 +53,7 @@ def _upload(
     app = create_app(settings, extractor=FakeExtractor(sample_result), llm=llm)
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/intakes/file",
+            "/api/v1/intakes",
             files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
             data={"actor": "alice"},
         )

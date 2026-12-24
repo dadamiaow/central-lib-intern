@@ -237,27 +237,17 @@
 
 | 编号 | 方法与路径 | 用途 |
 |---|---|---|
-| [API-103](#api-103) | `POST /intake/file` | 兼容旧客户端（deprecated）；新客户端用 API-108 |
 | [API-104](#api-104) | `GET /intakes/{intake_id}` | 查询一次投递 |
 | [API-105](#api-105) | `GET /intakes` | 查询投递列表 |
 | [API-106](#api-106) | `POST /intakes/{intake_id}/decision` | 人工改判 `needs_review` |
 | [API-107](#api-107) | `POST /intakes/prepare` | 解析 DOI/URL 元数据并提示补传 PDF（不写 intake） |
-| [API-108](#api-108) | `POST /intakes/file` | 文件上传投递（先校验并暂存原件，再写 intake） |
+| [API-108](#api-108) | `POST /intakes` | 唯一文件投递入口（先校验并暂存原件，再写 intake） |
 
 <a id="api-101"></a>
 <a id="api-102"></a>
-
-> **变更说明（2026-12-24）**：原 API-101 `POST /intake/doi` 与 API-102 `POST /intake/link` 合并为 API-107 `POST /intakes/prepare`；API-101/102 尚未实现，停用后编号不复用。所有入口必须先取得 PDF/本体文件并完成文件校验，才创建 `intake`；无原件的 DOI/URL/订阅请求不写 `intake`、不建 `papers`。原 API-103 的 `/intake/file` 保留为兼容别名，新客户端改用 API-108 `/intakes/file`；该路径调整属于兼容迁移，`/api/v1` 下旧入口暂不删除。
-
 <a id="api-103"></a>
 
-**API-103 上传文件（兼容旧客户端，已废弃）**
-
-`multipart/form-data`：`file` 必填；`actor` 必填；`role` 可选（默认 `pdf`）。
-
-- 返回 `202 {"intake_id":"01J...", "file_sha256":"..."}`；文件已经完整落盘后才返回。
-- 角色只能是原件角色；文件类型与角色不匹配返回 400；超限返回 413。
-- 仅用于兼容迁移；新客户端不要依赖该返回结构，改用 API-108。
+> **变更说明（2026-12-24）**：原 API-101 `POST /intake/doi` 与 API-102 `POST /intake/link` 合并为 API-107 `POST /intakes/prepare`；API-101/102 尚未实现，停用后编号不复用。所有入口必须先取得 PDF/本体文件并完成文件校验，才创建 `intake`；无原件的 DOI/URL/订阅请求不写 `intake`、不建 `papers`。上传文件收敛为唯一入口 API-108 `POST /intakes`；原 API-103 `POST /intake/file` 与临时路径 `POST /intakes/file` 均已移除，不再提供兼容别名，编号不复用。
 
 <a id="api-104"></a>
 
@@ -344,15 +334,14 @@
 
 <a id="api-108"></a>
 
-**API-108 上传文件（统一入口）**
+**API-108 上传文件（唯一入口）**
 
-`multipart/form-data`：`file` 必填；`actor` 必填；`role` 可选（默认按文件类型推断，PDF 为 `pdf`）。
+`POST /api/v1/intakes`，`multipart/form-data`：`file` 必填；`actor` 必填；`role` 可选（默认按文件类型推断，PDF 为 `pdf`）。`project_id` 暂不支持：`intake` 表尚无该列，待项目模块落地后补。
 
 - 必须先校验文件并完整暂存：actor、安全文件名、扩展名/角色、非空、大小上限、PDF 魔数等；校验失败直接返回 400/413/415，不写 `intake`，并清理临时文件。
 - 文件完整落盘、校验通过并计算 `file_sha256` 后才写 `intake` 并返回；没有原件的请求不创建 `intake` 或 `papers`。
-- 返回 `202 Accepted`、`Location: /api/v1/intakes/{intake_id}` 和与 API-104 同结构的 Intake 对象；`file_sha256` 非空，初始 `state=processing`。
+- 返回 `202 Accepted`、`Location: /api/v1/intakes/{intake_id}` 和与 API-104 同结构的 Intake 对象（`id` 即 `intake_id`）；`file_sha256` 非空，初始 `state=processing`。
 - 后台先做 PDF 轻量解析（XMP / Info / 首页文本 evidence），补全 `metadata_json.kind`，过元数据门禁后判重；只有新建/新版本才触发完整 MinerU 提取。无法判断 `kind` 时不默认写 `paper`。客户端轮询 `GET /intakes/{intake_id}`，直到 `state` 不是 `processing`。
-- 重命名的兼容关系见 API-103。
 
 <a id="api-group-papers"></a>
 
@@ -802,7 +791,7 @@
 2. `index_builds.ok`、`backups.ok` 在运行中允许为 `NULL`；失败为 `false`，成功为 `true`。接口的 `state` 由 `ok`/`finished_at` 计算。
 3. `chat_log.answer`、`chat_log.model` 在无命中或模型调用失败时允许为 `NULL`；无命中时 `answer` 使用固定提示、`model=null`。
 4. `reviews` 的版本工单组按同一新版本 `paper_id` 识别；无需新增字段，但需在数据设计中明确“同组一次决定”的规则。
-5. `files.role` 的上传选择：`POST /intakes/file` 与补传接口可带原件 `role`，服务端按文件类型校验；缺省按 PDF/文件类型推断。旧兼容入口见 API-103。
+5. `files.role` 的上传选择：`POST /intakes` 与补传接口可带原件 `role`，服务端按文件类型校验；缺省按 PDF/文件类型推断。
 6. PRD 8.3 列出的数据同步项（标签、可索引谓词、撤稿、失败重试等）也已在数据设计落地。
 
 ## 6. 实现与文档联动

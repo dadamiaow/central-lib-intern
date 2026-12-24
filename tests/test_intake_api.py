@@ -37,7 +37,7 @@ def _post_file(
     if role is not None:
         data["role"] = role
     return client.post(
-        "/api/v1/intakes/file",
+        "/api/v1/intakes",
         files={"file": (filename, content, "application/pdf")},
         data=data,
     )
@@ -540,7 +540,7 @@ def test_legal_non_pdf_role_is_accepted_but_records_failure(
     extractor = FakeExtractor(sample_result)
     with TestClient(create_app(settings, extractor=extractor, llm=FakeLLM())) as client:
         response = client.post(
-            "/api/v1/intakes/file",
+            "/api/v1/intakes",
             files={"file": ("notes.txt", b"hello", "text/plain")},
             data={"actor": "alice", "role": "supplement"},
         )
@@ -639,7 +639,7 @@ def test_missing_file_does_not_create_intake(
             llm=FakeLLM(),
         )
     ) as client:
-        response = client.post("/api/v1/intakes/file", data={"actor": "alice"})
+        response = client.post("/api/v1/intakes", data={"actor": "alice"})
 
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "INVALID_ARGUMENT"
@@ -663,27 +663,26 @@ def test_get_unknown_intake_returns_error_structure(
     assert response.json()["error"]["code"] == "NOT_FOUND"
 
 
-def test_legacy_intake_file_endpoint_keeps_old_response_shape(
+@pytest.mark.parametrize("path", ["/api/v1/intake/file", "/api/v1/intakes/file"])
+def test_removed_upload_paths_are_not_served(
     settings: Settings,
-    sample_result: ExtractResult,
+    path: str,
 ) -> None:
-    extractor = FakeExtractor(sample_result)
-    with TestClient(create_app(settings, extractor=extractor, llm=FakeLLM())) as client:
+    """上传入口已收敛为 POST /api/v1/intakes；旧路径不再提供。"""
+    with TestClient(
+        create_app(
+            settings,
+            extractor=FakeExtractor(error=RuntimeError("unused")),
+            llm=FakeLLM(),
+        )
+    ) as client:
         response = client.post(
-            "/api/v1/intake/file",
+            path,
             files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
             data={"actor": "alice"},
         )
-        assert response.status_code == 202
-        payload = response.json()
-        assert set(payload) == {"intake_id", "file_sha256"}
-        assert len(payload["intake_id"]) == 26
-        assert payload["file_sha256"] == hashlib.sha256(SAMPLE_PDF_BYTES).hexdigest()
-
-        detail = client.get(f"/api/v1/intakes/{payload['intake_id']}").json()
-
-    assert detail["decision"] == "create_paper"
-    assert detail["state"] == "completed"
+    # /intakes/file 会被 GET /intakes/{intake_id} 匹配到方法不匹配，返回 405。
+    assert response.status_code in {404, 405}
 
 
 def test_list_intakes_filters_derived_state_and_paginates(

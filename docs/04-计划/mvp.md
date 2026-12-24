@@ -18,7 +18,7 @@
 
 **做（主链）**
 
-- 上传 PDF（`API-103`，写 `intake`）、按 `sha256` 判重、建 `papers`
+- 上传 PDF（`API-108`，写 `intake`）、按 `sha256` 判重、建 `papers`
 - MinerU API 提取正文、页码坐标与图片（`main.md`、`layout.json`，图表图片登记到 `files` 与 `extractions.assets`）
 - LLM 生成中文卡片（固定四节 + evidence 引文）
 - 用 evidence 在原文定位，建 `anchors`
@@ -143,7 +143,7 @@ extraction:
 
 MVP 实现边界（只限定范围，不改契约）：
 
-- **入口**：MVP 原上传入口为 `API-103 POST /intake/file`，并规划 `API-104/105` 查询；2026-12-23 接口规范化后新增 `API-108 POST /intakes/file`（`API-103` 保留为兼容别名），并补齐 `API-105 GET /intakes`。所有入口必须先取得并校验 PDF/本体文件；文件落盘并算好 `file_sha256` 后才写 `intake`，后台统一流程再建 `papers`。无文件的 DOI/URL/订阅项只做前置解析或提示补传，不写 `intake`；`by_doi`/`by_link`/`by_subscription` 的 `prepare` 入口与 API-106 后置。不新增 `/papers/upload` 这类替代接口。
+- **入口**：唯一文件投递入口为 `API-108 POST /intakes`（原 `API-103 POST /intake/file` 与临时路径 `/intakes/file` 已移除，不保留兼容别名）；查询用 `API-104 GET /intakes/{intake_id}` 与 `API-105 GET /intakes`。所有入口必须先取得并校验 PDF/本体文件；文件落盘并算好 `file_sha256` 后才写 `intake`，后台统一流程再建 `papers`。无文件的 DOI/URL/订阅项只做前置解析或提示补传，不写 `intake`；`by_doi`/`by_link`/`by_subscription` 的 `prepare` 入口（API-107）与 API-106 后置。不新增 `/papers/upload` 这类替代接口。
 - **元数据与判重**：`intake` 创建后先读取 PDF 轻量 evidence（XMP/Info/首页文本，可选外部元数据），写 `metadata_json`、`metadata_status`、`doi_status`、`doi_source`；`kind` 无法判断时不默认写 `paper`，按 `incomplete_metadata` 处理。判重先实现 `file_sha256 + DOI`，PMID/arXiv/标题族后补（`dedup_by` 字段保留）。完整 MinerU 提取在 `decision=create_paper` / `create_version` 后执行；完整提取失败写 `failures(module=extractions)`，保留已成立的 paper。
 - **卡片语言**：生成任务按 `(paper_id, lang)` 组织；MVP 先只提交 `zh`，`en` 后补只需多提交一种语言，不改表与接口。
 - **校验**：`checks.verdict` 保留 `pass / fail / uncertain` 三态；`uncertain` 不伪装成 `fail`，锚点保持 `extracted`、卡片不可索引；MVP 不做复核 UI，`reviews` 表已建，人工复核接口（API-403–406）后补。
@@ -182,7 +182,7 @@ MVP 实现边界（只限定范围，不改契约）：
 ## 8. 推进节奏
 
 - **阶段 0**：骨架 + 配置 + 数据库迁移（17 张表按数据设计）+ `/healthz`；能启动、能建表。
-- **阶段 1**：上传（API-103 写 `intake`）与提取（MinerU API）；重复上传不产生重复 paper，`layout.json` 的页码和 bbox 与 PDF 对应。
+- **阶段 1**：上传（API-108 写 `intake`）与提取（MinerU API）；重复上传不产生重复 paper，`layout.json` 的页码和 bbox 与 PDF 对应。
 - **阶段 2**：卡片 + 锚点；先用 fake LLM 调通结构，再接真实 API，锚点能对上 PDF 页。
 - **阶段 3**：校验 + 失败记录 + 人工重试；`fail` 的卡片不可索引。
 - **阶段 4**：切块 + Embedding + sqlite-vec + 检索 + 问答；带引用、无命中不编造。
@@ -257,7 +257,7 @@ MVP 实现边界（只限定范围，不改契约）：
 
 ### 扩样记录：论文 01 与 03（2026-12-23）
 
-- **对象**：`work/lit-candidates/01-trem2-atv-bbb-2023.pdf`（TREM2 ATV BBB，34 页）、`work/lit-candidates/03-ferritin-tfr1-cryoem-2019.pdf`（ferritin–TfR1 cryo-EM，9 页）；均通过主库 `POST /api/v1/intake/file` 直接入库，未建临时库或额外副本。
+- **对象**：`work/lit-candidates/01-trem2-atv-bbb-2023.pdf`（TREM2 ATV BBB，34 页）、`work/lit-candidates/03-ferritin-tfr1-cryoem-2019.pdf`（ferritin–TfR1 cryo-EM，9 页）；均通过主库 `POST /api/v1/intake/file` 直接入库（当时的兼容入口，现统一为 `POST /api/v1/intakes`），未建临时库或额外副本。
 - **改动前备份**：`backups/expand-01-03-20261223-before/`（`clb.db` + `vectors.sqlite` + `SHA256SUMS`）。
 - **入库结果**：
   - `paper-01magmzx`（`01MAGMZXQSMHTJ6M8R14B6NCRT`，Cryo-EM structure…）：卡片 `01MAGMZXVWR0EYHA3SZYRVMQCZ` v1 `ok`，13 blocks，49 个锚点全部 `verified`。

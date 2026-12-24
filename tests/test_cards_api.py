@@ -29,7 +29,7 @@ def _upload(settings: Settings, sample_result: ExtractResult, llm: FakeLLM) -> d
     app = create_app(settings, extractor=extractor, llm=llm)
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/intakes/file",
+            "/api/v1/intakes",
             files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
             data={"actor": "alice"},
         )
@@ -56,7 +56,7 @@ def test_upload_generates_card_with_anchors_and_api_303_304(
     app = create_app(settings, extractor=extractor, llm=fake_llm)
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/intakes/file",
+            "/api/v1/intakes",
             files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
             data={"actor": "alice"},
         )
