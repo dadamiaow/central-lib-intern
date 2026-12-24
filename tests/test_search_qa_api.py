@@ -111,12 +111,12 @@ def _upload(
     filename: str = "paper.pdf",
 ) -> str:
     response = client.post(
-        "/api/v1/intake/file",
+        "/api/v1/intakes/file",
         files={"file": (filename, pdf_bytes, "application/pdf")},
         data={"actor": "alice"},
     )
     assert response.status_code == 202
-    intake = client.get(f"/api/v1/intakes/{response.json()['intake_id']}").json()
+    intake = client.get(f"/api/v1/intakes/{response.json()['id']}").json()
     assert intake["decision"] == "create_paper"
     paper_id = intake["paper_id"]
     assert isinstance(paper_id, str)

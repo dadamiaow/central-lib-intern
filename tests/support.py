@@ -7,9 +7,30 @@ import json
 import zipfile
 from pathlib import Path
 
-from clb.adapters.extractors.base import ExtractResult
+from pypdf import PdfWriter
 
-SAMPLE_PDF_BYTES = b"%PDF-1.4\n% synthetic test pdf\n%%EOF\n"
+from clb.adapters.extractors.base import ExtractResult
+from clb.adapters.metadata.pdf import PdfMetadataEvidence
+
+
+def _build_sample_pdf_bytes() -> bytes:
+    """生成一个可被 pypdf 读取的最小 PDF，供上传与轻量元数据测试共用。"""
+    writer = PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    writer.add_metadata(
+        {
+            "/Title": "TfR1 antibody binding",
+            "/Subject": "Journal of Tests",
+            "/CreationDate": "D:20260101000000Z",
+            "/ModDate": "D:20260101000000Z",
+        }
+    )
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+SAMPLE_PDF_BYTES = _build_sample_pdf_bytes()
 
 SAMPLE_MARKDOWN = "# TfR1 antibody binding\n\nPublished 2026 in Journal of Tests.\n\nBody text.\n"
 
@@ -93,6 +114,28 @@ class FakeExtractor:
         if self.result is None:
             raise AssertionError("FakeExtractor needs a result or an error")
         return self.result
+
+
+class FakePdfEvidenceReader:
+    """固定返回或抛错的 PDF evidence reader 替身。"""
+
+    def __init__(
+        self,
+        evidence: PdfMetadataEvidence | None = None,
+        *,
+        error: Exception | None = None,
+    ) -> None:
+        self.evidence = evidence
+        self.error = error
+        self.calls: list[Path] = []
+
+    def read(self, pdf_path: Path) -> PdfMetadataEvidence:
+        self.calls.append(pdf_path)
+        if self.error is not None:
+            raise self.error
+        if self.evidence is None:
+            raise AssertionError("FakePdfEvidenceReader needs evidence or error")
+        return self.evidence
 
 
 SAMPLE_CARD_OUTPUT: dict[str, object] = {

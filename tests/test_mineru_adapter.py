@@ -20,7 +20,6 @@ from clb.adapters.extractors.mineru import (
     parse_mineru_zip,
 )
 from clb.config import Settings, TimeoutSettings
-from clb.domain.metadata import extract_minimal_metadata
 
 
 def _make_zip(files: dict[str, str | bytes]) -> bytes:
@@ -241,8 +240,6 @@ def test_title_warning_does_not_break_metadata_title_extraction() -> None:
     )
     assert result.layout["blocks"][0]["type"] == "title"
     assert result.layout["blocks"][0]["type_warning"] == "title_looks_like_body"
-    minimal = extract_minimal_metadata(result)
-    assert minimal.metadata_json["title"] == "A long genuine title ending with a period."
 
 
 def test_parse_mineru_zip_rejects_missing_or_invalid_parts() -> None:

@@ -193,6 +193,7 @@ flowchart LR
 
 - 判重顺序：文件哈希 → DOI → PMID → arXiv → 标题族；命中即停。Dedup 必须在元数据校验通过后执行。
 - 标题族 = `title_key` + 年份 + 首作者姓；作者缺失时可退化为 `title_key` + 年份。
+- `kind` 在元数据门禁前确定：优先采用外部元数据的类型映射，其次用来源标记、PDF XMP/Info 和首页线索；仍无法判断时按 `incomplete` 处理，不默认写 `paper`。
 - 版本新旧不存字段，按已有同族信息推导：`kind=paper` 视为最新，其次比较 `year`；同 `kind` 同年判不出时走 `needs_review`。
 - `patent`、`dataset` 不进入版本族：同标题同 `kind` 走 `needs_review`，不同 `kind` 按新作品处理。
 - 只有当前版本可以提取和建卡；非当前版本停在 `archived`。版本替换规则见 FR-105、FR-204、FR-404。
@@ -230,9 +231,9 @@ flowchart LR
 <a id="fr-101"></a>
 #### FR-101 投递入口
 
-- **规则**：提供 `by_doi`、`by_link`、`by_file`、`by_subscription` 四种投递。每次有效投递写一条 `intake`，记录提交入口、`actor`、`input_value`、收件时间；订阅由系统写入并以 `ai:<sub_id>` 为提交者。文件投递先上传服务端，服务端生成存储路径并计算 `file_sha256`，不信任客户端提供的服务器路径。
-- **异常/边界**：格式非法的 DOI/URL、空文件或超限文件在写入前直接返回参数错误；已接受但后续处理失败或未入库的投递必须保留记录。DOI/链接投递可以先没有 PDF；系统不自动下载全文。
-- **验收**：AC-101-1 四种入口各产生一条字段完整的 `intake`；AC-101-2 失败或未入库投递仍可查到；AC-101-3 订阅来源 `actor` 为 `ai:<sub_id>`。
+- **规则**：提供 `by_doi`、`by_link`、`by_file`、`by_subscription` 四种投递入口，但统一采用“先原件、后 intake”：所有入口都必须先取得 PDF/本体文件并通过文件校验，才创建 `intake`，记录提交入口、`actor`、`input_value`、`file_sha256`、收件时间。文件投递由客户端上传服务端，服务端生成存储路径并计算 `file_sha256`，不信任客户端提供的服务器路径；DOI/URL/订阅入口在创建 `intake` 前解析标识并获取 PDF，拿不到 PDF 时只做前置解析并提示补传，不写 `intake` 或 `papers`。订阅由系统写入并以 `ai:<sub_id>` 为提交者。
+- **异常/边界**：格式非法的 DOI/URL、空文件、超限文件、非允许格式或 PDF 内容校验失败的请求在写入前直接返回参数错误。本阶段无原件的 DOI/URL/订阅项不创建 `intake`/`papers`；系统不自动下载任意用户 URL 的全文，只允许从配置的可信来源获取。已创建 `intake` 的文件任务若后续处理失败或未入库，记录仍保留并进入失败/重试链路。
+- **验收**：AC-101-1 四种入口在取得 PDF/本体并校验通过后各产生一条字段完整的 `intake`；AC-101-2 无原件或文件校验失败的请求不产生 `intake`/`papers`；AC-101-3 订阅来源 `actor` 为 `ai:<sub_id>`；AC-101-4 已创建 `intake` 的失败或未入库任务仍可查询。
 - **关联**：[FLOW-01](#flow-01)；[`intake`](../02-设计/data-design.md#data-intake)；接口：[入库与判重](../02-设计/interface-design.md#api-group-intake)。
 
 <a id="fr-102"></a>
@@ -248,8 +249,9 @@ flowchart LR
 
 - **规则**：取得 DOI 后优先取 CrossRef 原始记录（写入前删除 `reference` 数组），CrossRef 无记录时才回退 PubMed。将元数据规范化为固定 8 键（`title`、`kind`、`doi`、`year`、`authors`、`journal`、`pmid`、`arxiv_id`），并写入必填校验结果和冲突证据。必填字段为 `title`、`kind`、`year`；`authors` 缺失仍可继续。只有 `metadata_status='ok'` 才允许创建文献。
 - **无 DOI 情况**：用 PDF 元数据/正文及可用的标识信息形成上述 8 键；无法确定必填项或 `kind` 时结果为 `incomplete`，不创建文献。
+- **`kind` 来源**：优先把 CrossRef `type`/`subtype`、DataCite `resourceTypeGeneral` 等外部类型映射为四种内部 `kind`；没有外部类型时，用 URL/订阅来源标记和 PDF XMP/Info/首页线索推断。映射表见数据设计 `intake`；无法判断时不得默认 `paper`，按 `incomplete` 处理。
 - **状态去向**：`metadata_status` 为 `incomplete` 或 `conflict` 时，收件结论为 `incomplete_metadata`；为 `failed` 时结论为 `failed`；二者按统一失败规则重试，达到上限后待人工。`doi_status='failed'` 同样进入失败队列。
-- **验收**：AC-103-1 CrossRef 正常返回时写出固定 8 键且无 `reference`；AC-103-2 缺必填项时禁止建文献；AC-103-3 冲突时保留冲突证据；AC-103-4 PubMed 仅在 CrossRef 无记录时写入；AC-103-5 无 DOI 文件可产生 `ok` 元数据或明确进入 `incomplete_metadata`。
+- **验收**：AC-103-1 CrossRef 正常返回时写出固定 8 键且无 `reference`；AC-103-2 缺必填项时禁止建文献；AC-103-3 冲突时保留冲突证据；AC-103-4 PubMed 仅在 CrossRef 无记录时写入；AC-103-5 无 DOI 文件可产生 `ok` 元数据或明确进入 `incomplete_metadata`；AC-103-6 `kind` 可由外部类型、来源或 PDF 线索得到，无法判断时不得伪造为 `paper`。
 - **关联**：[FLOW-01](#flow-01)；[`intake`](../02-设计/data-design.md#data-intake)；接口：[入库与判重](../02-设计/interface-design.md#api-group-intake)；数据设计的元数据字段。
 
 <a id="fr-104"></a>
@@ -258,7 +260,7 @@ flowchart LR
 - **规则**：仅在 `doi_status` 为 `found`/`not_found` 且 `metadata_status='ok'` 后执行。依次比较文件哈希、DOI、PMID、arXiv、标题族，命中即停。回写 `decision`、`dedup_by` 和 `paper_id`：
   - 无命中：`create_paper`，建立新文献行。
   - 命中同一版本且文件已存在：`duplicate`，不新增文件。
-  - 命中同一版本且需要补文件：`attach_file`，把原件挂到已有文献。
+  - 命中同一版本且需要补文件：`attach_file`，把原件挂到已有文献（当前文件优先主流程不产生，保留为后续补文件/兼容分支）。
   - 命中同作品的不同版本：`create_version`，设置 `parent_id`。
   - 同名但无法判定版本/是否相同：`needs_review`。
   - 元数据不合格或执行失败：`incomplete_metadata` / `failed`。
@@ -479,18 +481,19 @@ flowchart LR
 
 ### 5.1 FLOW-01 入库与判重
 
-1. 接收入口请求，写 `intake`（`pending`）；文件落盘后计算哈希。
-2. 解析 DOI、元数据和校验；不合格分支进入失败/人工处理。
-3. 通过门禁后按五层顺序判重，写 `decision`、`dedup_by`；建行时回填 `paper_id`。
-4. 需要归档的文件进入归档；需要人工改判的停留在 `needs_review`。
-5. 新建/更新的文献按状态触发后续提取。
+1. 投递入口先取得 PDF/本体，完成类型、大小、魔数、文件名、原子落盘和 `file_sha256` 校验；没有原件不创建 `intake`。
+2. 文件校验通过后写 `intake`（`pending`）。
+3. intake 后先做 PDF 轻量解析（XMP/Info/首页文本，得到 DOI、标题、作者、年份、期刊、标识和 kind 线索），可选再用 DOI 查询外部元数据；写入 `metadata_json`、`metadata_status`、`doi_status`、`doi_source`。
+4. 元数据门禁只要求 `title`、`kind`、`year` 有效；不合格分支进入失败/人工处理。
+5. 通过门禁后判重，写 `decision`、`dedup_by`；新建/命中时回填 `paper_id`，需要归档的 PDF 进入 `files(role=pdf)`。
+6. 判重得到 `create_paper` / `create_version` 后，才进入完整 MinerU 提取；`duplicate`、`incomplete_metadata`、`failed` 不调用完整提取。
 
 <a id="flow-02"></a>
 
 ### 5.2 FLOW-02 归档、提取与卡片
 
-1. 当前版本有完整 PDF 且未被版本工单阻塞时，自动创建提取任务。
-2. 提取成功写正文、版式、图表文件并推进 `extracted`；失败按失败队列重试。
+1. 判重得到新建/新版本且当前版本有完整 PDF、未被版本工单阻塞时，归档原件并创建完整提取任务。
+2. 完整提取写正文、版式、图表文件并推进 `extracted`；提取失败写 `failures(module=extractions)`，保留已成立的 `paper` 与 `intake.decision`，可重试。
 3. 提取成功后对 `en`、`zh` 分别创建卡片生成任务；成功后写卡片、按规则写标签并推进 `carded`。
 4. 卡片 `source_hash` 与当前正文哈希不一致时，旧卡不可索引并排队重写。
 5. 当前版本被新版本替代后，未经替换工单通过不得继续提取/建卡。
@@ -608,7 +611,7 @@ flowchart TD
 
 - **E2E-01 正常链路**：通过 DOI 投递带 PDF 的论文，提取、生成中英卡片、建立锚点、校验通过、进入索引，按项目/标签提问并得到带出处的答案；文献族只出现一张卡片。
 - **E2E-02 无 DOI**：上传无 DOI 文件，通过标题族判重；能解析出标题/年份/类型则继续建文献，不能解析则验证进入失败/人工分支，不绕过门禁。
-- **E2E-03 重复投递**：同一文件或同一强标识重复投入，产生 `duplicate`/`attach_file`，不产生重复文献或文件。
+- **E2E-03 重复投递**：同一文件或同一强标识重复投入，产生 `duplicate`，不产生重复文献或文件；`attach_file` 作为后续补文件分支保留。
 - **E2E-04 版本替换**：预印本已有卡片后投入正式版；版本工单待决期间新版本不提取，旧卡不索引；通过后旧卡 `superseded`、新卡生成，驳回后状态保持。
 - **E2E-05 校验存疑**：制造 `uncertain` 校验，生成工单；通过/驳回分别验证锚点、来源校验和后续重写；无工单卡片仍可索引。
 - **E2E-06 索引回退**：成功构建两版索引后指定旧版为当前，问答改用旧索引；新构建失败不影响当前；模型/配置变化只能全量构建。
@@ -637,7 +640,7 @@ flowchart TD
 
 - 系统为单机、内部、受信任网络使用；不做登录、账号和权限。`actor`/`reviewer` 由调用方传入。
 - 模型和外部数据源通过适配器接入；具体提供方、密钥和网络访问在部署配置中决定。订阅源的数据提供方式在接口设计中按适配器定义。
-- 无原件（只有元数据）的文献可以存在；不自动下载 PDF，停留在 `identified`，等用户补传。
+- 本阶段采用“先原件、后 intake”：只有取得并校验 PDF/本体文件后才创建 `intake` 和 `papers`；不创建 metadata-only 文献。系统不自动下载任意用户 URL 的全文，只能从配置的可信来源获取，或由用户补传。
 - 3.2 节的中英卡片语义：语言卡片独立生成、独立重试、独立索引；切换器展示可用语言。若需要“两种语言都成功才算完整卡片”，应在实现前另行确认。
 - NFR-05 的规模/性能数字和 NFR-06 的安全约束为暂定假设；业务确认后可直接替换数值，不改变功能结构。
 
@@ -668,5 +671,5 @@ flowchart TD
 3. `tags` 由“限定 domains、1–3、只首卡写”改为“模型自由生成 3–5 个 + 命中的 domains，允许后续补写空标签、非空锁定”。
 4. 失败自动重试在 3 次后转人工；人工重试允许继续，`attempts` 继续累计；10 分钟退避档不参与自动调度。
 5. 版本替换工单按旧版本每张 `ok` 语言卡片各开一张，同一组由一次人工决定处理。
-6. 没有 PDF 的 `identified`/`archived` 文献不视为“卡住”，不触发补扫重试；有 PDF 才进入提取。
+6. 当前文件优先流程不创建没有原件的 `papers`；如果后续开放 metadata-only 模式，无 PDF 的 `identified`/`archived` 不视为“卡住”，有 PDF 才进入提取。
 7. 撤稿从检索和索引中排除，并按增量构建刷新当前索引。

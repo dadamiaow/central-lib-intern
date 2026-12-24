@@ -52,12 +52,12 @@ def _upload(
     app = create_app(settings, extractor=FakeExtractor(sample_result), llm=llm)
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/intake/file",
+            "/api/v1/intakes/file",
             files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
             data={"actor": "alice"},
         )
         assert response.status_code == 202
-        intake_id = response.json()["intake_id"]
+        intake_id = response.json()["id"]
         return client.get(f"/api/v1/intakes/{intake_id}").json()
 
 

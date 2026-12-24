@@ -13,9 +13,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
-from support import SAMPLE_PDF_BYTES, FakeExtractor, FakeLLM
+from support import SAMPLE_PDF_BYTES, FakeExtractor, FakeLLM, FakePdfEvidenceReader
 
 from clb.adapters.extractors.base import ExtractedAsset, ExtractResult
+from clb.adapters.metadata.pdf import PdfMetadataEvidence
 from clb.config import Settings, UploadSettings
 from clb.db.models import Extraction, Failure, File, Intake, Paper
 from clb.domain.intake import advance_intake, create_file_intake
@@ -36,7 +37,7 @@ def _post_file(
     if role is not None:
         data["role"] = role
     return client.post(
-        "/api/v1/intake/file",
+        "/api/v1/intakes/file",
         files={"file": (filename, content, "application/pdf")},
         data=data,
     )
@@ -88,9 +89,11 @@ def test_upload_pdf_runs_full_flow_and_api104_returns_intake(
         response = _post_file(client)
         assert response.status_code == 202
         payload = response.json()
-        intake_id = payload["intake_id"]
+        intake_id = payload["id"]
         file_sha256 = payload["file_sha256"]
         assert len(intake_id) == 26
+        assert payload["state"] == "processing"
+        assert response.headers["location"] == f"/api/v1/intakes/{intake_id}"
         assert file_sha256 == hashlib.sha256(sample_pdf_bytes).hexdigest()
         assert len(fake_llm.calls) == 1
 
@@ -115,12 +118,13 @@ def test_upload_pdf_runs_full_flow_and_api104_returns_intake(
         "doi": None,
         "year": 2026,
         "authors": [],
-        "journal": None,
+        "journal": "Journal of Tests",
         "pmid": None,
         "arxiv_id": None,
     }
     assert detail["metadata_conflict"] is None
     assert detail["decision"] == "create_paper"
+    assert detail["state"] == "completed"
     assert detail["dedup_by"] is None
     assert detail["paper_id"] is not None
     assert "raw_metadata_crossref" not in detail
@@ -128,9 +132,8 @@ def test_upload_pdf_runs_full_flow_and_api104_returns_intake(
 
     assert not (settings.storage.incoming_root / intake_id).exists()
     assert len(extractor.calls) == 1
-    assert (
-        extractor.calls[0] == (settings.storage.incoming_root / intake_id / "paper.pdf").resolve()
-    )
+    assert extractor.calls[0].name == "main.pdf"
+    assert extractor.calls[0].is_relative_to(settings.storage.raw_root.resolve())
 
     with session_factory() as session:
         intake = session.get(Intake, intake_id)
@@ -226,7 +229,7 @@ def test_upload_registers_assets_in_files_and_extraction(
     with TestClient(create_app(settings, extractor=extractor, llm=fake_llm)) as client:
         response = _post_file(client)
         assert response.status_code == 202
-        intake_id = response.json()["intake_id"]
+        intake_id = response.json()["id"]
 
     with session_factory() as session:
         intake = session.get(Intake, intake_id)
@@ -289,8 +292,8 @@ def test_duplicate_upload_marks_duplicate_without_new_paper(
         second = _post_file(client)
         assert first.status_code == 202
         assert second.status_code == 202
-        first_id = first.json()["intake_id"]
-        second_id = second.json()["intake_id"]
+        first_id = first.json()["id"]
+        second_id = second.json()["id"]
         assert first_id != second_id
         assert first.json()["file_sha256"] == second.json()["file_sha256"]
 
@@ -298,11 +301,13 @@ def test_duplicate_upload_marks_duplicate_without_new_paper(
         second_detail = client.get(f"/api/v1/intakes/{second_id}").json()
 
     assert first_detail["decision"] == "create_paper"
+    assert first_detail["state"] == "completed"
     assert second_detail["decision"] == "duplicate"
+    assert second_detail["state"] == "completed"
     assert second_detail["dedup_by"] == "by_file_hash"
     assert second_detail["paper_id"] == first_detail["paper_id"]
     assert second_detail["metadata_status"] == "ok"
-    assert len(extractor.calls) == 2
+    assert len(extractor.calls) == 1
 
     with session_factory() as session:
         papers = session.scalars(select(Paper)).all()
@@ -317,7 +322,54 @@ def test_duplicate_upload_marks_duplicate_without_new_paper(
     assert not (settings.storage.incoming_root / second_id).exists()
 
 
-def test_extractor_failure_records_failure_and_manual_retry_resumes(
+def test_duplicate_by_doi_skips_full_extraction(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    sample_result: ExtractResult,
+) -> None:
+    extractor = FakeExtractor(sample_result)
+    reader = FakePdfEvidenceReader(
+        PdfMetadataEvidence(
+            doi="https://doi.org/10.1000/ABC",
+            doi_source="from_pdf_metadata",
+            title="A Study",
+            year=2026,
+            journal="Journal of Tests",
+        )
+    )
+    with TestClient(
+        create_app(settings, extractor=extractor, llm=FakeLLM(), metadata_reader=reader)
+    ) as client:
+        first = _post_file(client, filename="first.pdf", content=SAMPLE_PDF_BYTES)
+        second = _post_file(
+            client,
+            filename="second.pdf",
+            content=SAMPLE_PDF_BYTES + b"\n% regenerated PDF bytes\n",
+        )
+        assert first.status_code == 202
+        assert second.status_code == 202
+        first_id = first.json()["id"]
+        second_id = second.json()["id"]
+        first_detail = client.get(f"/api/v1/intakes/{first_id}").json()
+        second_detail = client.get(f"/api/v1/intakes/{second_id}").json()
+
+    assert first_detail["decision"] == "create_paper"
+    assert first_detail["doi"] == "10.1000/abc"
+    assert first_detail["metadata_json"]["doi"] == "10.1000/abc"
+    assert second_detail["decision"] == "duplicate"
+    assert second_detail["dedup_by"] == "by_doi"
+    assert second_detail["paper_id"] == first_detail["paper_id"]
+    assert len(extractor.calls) == 1
+
+    with session_factory() as session:
+        assert len(session.scalars(select(Paper)).all()) == 1
+        assert len(session.scalars(select(File)).all()) == 3
+        assert len(session.scalars(select(Extraction)).all()) == 1
+        paper = session.scalars(select(Paper)).one()
+        assert paper.doi == "10.1000/abc"
+
+
+def test_extractor_failure_records_extraction_failure_and_retry_resumes(
     settings: Settings,
     session_factory: sessionmaker[Session],
     sample_result: ExtractResult,
@@ -326,22 +378,26 @@ def test_extractor_failure_records_failure_and_manual_retry_resumes(
     with TestClient(create_app(settings, extractor=failing, llm=FakeLLM())) as client:
         response = _post_file(client)
         assert response.status_code == 202
-        intake_id = response.json()["intake_id"]
+        intake_id = response.json()["id"]
         detail = client.get(f"/api/v1/intakes/{intake_id}").json()
 
-    assert detail["decision"] == "failed"
-    assert detail["paper_id"] is None
-    assert detail["metadata_status"] is None
+    assert detail["decision"] == "create_paper"
+    assert detail["state"] == "completed"
+    assert detail["paper_id"] is not None
+    assert detail["metadata_status"] == "ok"
+    paper_id = detail["paper_id"]
 
-    incoming_file = settings.storage.incoming_root / intake_id / "paper.pdf"
-    assert incoming_file.is_file()
     with session_factory() as session:
-        assert session.scalars(select(Paper)).all() == []
-        assert session.scalars(select(File)).all() == []
-        assert session.scalars(select(Extraction)).all() == []
+        paper = session.get(Paper, paper_id)
+        assert paper is not None
+        assert paper.stage == "archived"
+        assert len(session.scalars(select(File)).all()) == 1
+        extractions = session.scalars(select(Extraction)).all()
+        assert len(extractions) == 1
+        assert extractions[0].status == "failed"
         failure = session.scalars(select(Failure)).one()
-        assert failure.module == "intake"
-        assert failure.ref_id == intake_id
+        assert failure.module == "extractions"
+        assert failure.ref_id == paper_id
         assert failure.attempts == 1
         assert failure.resolved_at is None
         assert failure.next_retry_at is not None
@@ -352,15 +408,18 @@ def test_extractor_failure_records_failure_and_manual_retry_resumes(
 
     with session_factory() as session:
         intake = session.get(Intake, intake_id)
+        assert intake is not None
         assert intake.decision == "create_paper"
-        assert intake.paper_id is not None
+        assert intake.paper_id == paper_id
         assert intake.metadata_status == "ok"
         failure = session.scalars(select(Failure)).one()
         assert failure.resolved_at is not None
-        paper = session.get(Paper, intake.paper_id)
+        paper = session.get(Paper, paper_id)
+        assert paper is not None
         assert paper.stage == "extracted"
-        assert len(session.scalars(select(Extraction)).all()) == 1
-    assert not incoming_file.exists()
+        extractions = session.scalars(select(Extraction)).all()
+        assert len(extractions) == 2
+        assert sorted(row.status for row in extractions) == ["failed", "ok"]
     assert len(retry_extractor.calls) == 1
 
     calls_before = len(retry_extractor.calls)
@@ -368,47 +427,68 @@ def test_extractor_failure_records_failure_and_manual_retry_resumes(
     assert len(retry_extractor.calls) == calls_before
     with session_factory() as session:
         assert len(session.scalars(select(Paper)).all()) == 1
-        assert len(session.scalars(select(Extraction)).all()) == 1
+        assert len(session.scalars(select(Extraction)).all()) == 2
         assert len(session.scalars(select(File)).all()) == 3
+
+
+def test_extraction_failure_can_retry_via_failures_interface(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    sample_result: ExtractResult,
+) -> None:
+    failing = FakeExtractor(error=RuntimeError("MinerU unavailable"))
+    retry_extractor = FakeExtractor(sample_result)
+    with TestClient(create_app(settings, extractor=failing, llm=FakeLLM())) as client:
+        response = _post_file(client)
+        assert response.status_code == 202
+        intake_id = response.json()["id"]
+        failures = client.get("/api/v1/failures", params={"module": "extractions"}).json()["items"]
+        assert len(failures) == 1
+        failure_id = failures[0]["id"]
+
+        client.app.state.extractor = retry_extractor
+        retry_response = client.post(f"/api/v1/failures/{failure_id}/retry")
+        assert retry_response.status_code == 202
+
+        detail = client.get(f"/api/v1/intakes/{intake_id}").json()
+        failures_after = client.get("/api/v1/failures", params={"module": "extractions"}).json()[
+            "items"
+        ]
+
+    assert detail["decision"] == "create_paper"
+    assert len(retry_extractor.calls) == 1
+    assert failures_after[0]["resolved_at"] is not None
+    with session_factory() as session:
+        paper = session.get(Paper, detail["paper_id"])
+        assert paper is not None
+        assert paper.stage in {"extracted", "carded", "checked", "indexed"}
 
 
 def test_incomplete_metadata_does_not_create_paper_or_fake_extraction(
     settings: Settings,
     session_factory: sessionmaker[Session],
+    sample_result: ExtractResult,
 ) -> None:
-    no_year = ExtractResult(
-        markdown="# Title only\n\nBody without any publication year.",
-        layout={
-            "blocks": [
-                {
-                    "block_id": "p1-b1",
-                    "page": 1,
-                    "type": "title",
-                    "text": "Title only",
-                    "bbox": [0, 0, 10, 10],
-                    "caption": None,
-                    "asset_ref": None,
-                    "source_ref": "x#0",
-                }
-            ]
-        },
-        pages=1,
-        raw_zip=b"",
-        engine="mineru",
+    extractor = FakeExtractor(sample_result)
+    reader = FakePdfEvidenceReader(
+        PdfMetadataEvidence(title="Title only", journal="Journal of Tests")
     )
-    extractor = FakeExtractor(no_year)
-    with TestClient(create_app(settings, extractor=extractor, llm=FakeLLM())) as client:
+    with TestClient(
+        create_app(settings, extractor=extractor, llm=FakeLLM(), metadata_reader=reader)
+    ) as client:
         response = _post_file(client)
         assert response.status_code == 202
-        intake_id = response.json()["intake_id"]
+        intake_id = response.json()["id"]
         detail = client.get(f"/api/v1/intakes/{intake_id}").json()
 
     assert detail["decision"] == "incomplete_metadata"
+    assert detail["state"] == "failed"
     assert detail["metadata_status"] == "incomplete"
     assert detail["paper_id"] is None
     assert detail["metadata_json"]["title"] == "Title only"
     assert detail["metadata_json"]["year"] is None
     assert detail["metadata_json"]["kind"] == "paper"
+    assert extractor.calls == []
 
     with session_factory() as session:
         assert session.scalars(select(Paper)).all() == []
@@ -421,6 +501,37 @@ def test_incomplete_metadata_does_not_create_paper_or_fake_extraction(
     assert (settings.storage.incoming_root / intake_id / "paper.pdf").is_file()
 
 
+def test_missing_kind_marks_incomplete_metadata(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    sample_result: ExtractResult,
+) -> None:
+    extractor = FakeExtractor(sample_result)
+    reader = FakePdfEvidenceReader(PdfMetadataEvidence(title="Title only", year=2025))
+    with TestClient(
+        create_app(settings, extractor=extractor, llm=FakeLLM(), metadata_reader=reader)
+    ) as client:
+        response = _post_file(client)
+        assert response.status_code == 202
+        intake_id = response.json()["id"]
+        detail = client.get(f"/api/v1/intakes/{intake_id}").json()
+
+    assert detail["decision"] == "incomplete_metadata"
+    assert detail["state"] == "failed"
+    assert detail["metadata_status"] == "incomplete"
+    assert detail["metadata_json"]["title"] == "Title only"
+    assert detail["metadata_json"]["year"] == 2025
+    assert detail["metadata_json"]["kind"] is None
+    assert detail["paper_id"] is None
+    assert extractor.calls == []
+
+    with session_factory() as session:
+        assert session.scalars(select(Paper)).all() == []
+        failure = session.scalars(select(Failure)).one()
+        assert failure.module == "intake"
+        assert "kind" in failure.error
+
+
 def test_legal_non_pdf_role_is_accepted_but_records_failure(
     settings: Settings,
     session_factory: sessionmaker[Session],
@@ -429,15 +540,16 @@ def test_legal_non_pdf_role_is_accepted_but_records_failure(
     extractor = FakeExtractor(sample_result)
     with TestClient(create_app(settings, extractor=extractor, llm=FakeLLM())) as client:
         response = client.post(
-            "/api/v1/intake/file",
+            "/api/v1/intakes/file",
             files={"file": ("notes.txt", b"hello", "text/plain")},
             data={"actor": "alice", "role": "supplement"},
         )
         assert response.status_code == 202
-        intake_id = response.json()["intake_id"]
+        intake_id = response.json()["id"]
         detail = client.get(f"/api/v1/intakes/{intake_id}").json()
 
     assert detail["decision"] == "failed"
+    assert detail["state"] == "failed"
     assert extractor.calls == []
     with session_factory() as session:
         assert session.scalars(select(Paper)).all() == []
@@ -516,6 +628,25 @@ def test_upload_too_large_returns_413_and_cleans_up(
     assert list(small_settings.storage.incoming_root.iterdir()) == []
 
 
+def test_missing_file_does_not_create_intake(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+) -> None:
+    with TestClient(
+        create_app(
+            settings,
+            extractor=FakeExtractor(error=RuntimeError("unused")),
+            llm=FakeLLM(),
+        )
+    ) as client:
+        response = client.post("/api/v1/intakes/file", data={"actor": "alice"})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_ARGUMENT"
+    with session_factory() as session:
+        assert session.scalars(select(Intake)).all() == []
+
+
 def test_get_unknown_intake_returns_error_structure(
     settings: Settings,
 ) -> None:
@@ -530,3 +661,122 @@ def test_get_unknown_intake_returns_error_structure(
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_legacy_intake_file_endpoint_keeps_old_response_shape(
+    settings: Settings,
+    sample_result: ExtractResult,
+) -> None:
+    extractor = FakeExtractor(sample_result)
+    with TestClient(create_app(settings, extractor=extractor, llm=FakeLLM())) as client:
+        response = client.post(
+            "/api/v1/intake/file",
+            files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
+            data={"actor": "alice"},
+        )
+        assert response.status_code == 202
+        payload = response.json()
+        assert set(payload) == {"intake_id", "file_sha256"}
+        assert len(payload["intake_id"]) == 26
+        assert payload["file_sha256"] == hashlib.sha256(SAMPLE_PDF_BYTES).hexdigest()
+
+        detail = client.get(f"/api/v1/intakes/{payload['intake_id']}").json()
+
+    assert detail["decision"] == "create_paper"
+    assert detail["state"] == "completed"
+
+
+def test_list_intakes_filters_derived_state_and_paginates(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+) -> None:
+    rows = [
+        Intake(
+            id="01J00000000000000000000001",
+            channel="by_file",
+            actor="alice",
+            input_value="a.pdf",
+            at="2026-12-23T00:00:04Z",
+            doi_status="not_found",
+            decision="create_paper",
+            metadata_status="ok",
+        ),
+        Intake(
+            id="01J00000000000000000000002",
+            channel="by_link",
+            actor="alice",
+            input_value="https://example.org/b",
+            at="2026-12-23T00:00:03Z",
+            doi_status="not_found",
+            decision="needs_review",
+            metadata_status="ok",
+        ),
+        Intake(
+            id="01J00000000000000000000003",
+            channel="by_file",
+            actor="alice",
+            input_value="c.pdf",
+            at="2026-12-23T00:00:02Z",
+            doi_status="failed",
+        ),
+        Intake(
+            id="01J00000000000000000000004",
+            channel="by_doi",
+            actor="alice",
+            input_value="10.1000/d",
+            at="2026-12-23T00:00:01Z",
+            doi="10.1000/d",
+            doi_status="pending",
+        ),
+    ]
+    with session_factory() as session:
+        session.add_all(rows)
+        session.commit()
+
+    with TestClient(
+        create_app(
+            settings,
+            extractor=FakeExtractor(error=RuntimeError("unused")),
+            llm=FakeLLM(),
+        )
+    ) as client:
+        completed = client.get("/api/v1/intakes", params={"state": "completed"})
+        assert completed.status_code == 200
+        assert [item["id"] for item in completed.json()["items"]] == ["01J00000000000000000000001"]
+        assert completed.json()["items"][0]["state"] == "completed"
+
+        needs_review = client.get("/api/v1/intakes", params={"state": "needs_review"})
+        assert [item["id"] for item in needs_review.json()["items"]] == [
+            "01J00000000000000000000002"
+        ]
+
+        failed = client.get("/api/v1/intakes", params={"state": "failed"})
+        assert [item["id"] for item in failed.json()["items"]] == ["01J00000000000000000000003"]
+
+        processing = client.get("/api/v1/intakes", params={"state": "processing"})
+        assert [item["id"] for item in processing.json()["items"]] == ["01J00000000000000000000004"]
+
+        by_channel = client.get("/api/v1/intakes", params={"channel": "by_link"})
+        assert [item["id"] for item in by_channel.json()["items"]] == ["01J00000000000000000000002"]
+
+        by_doi_status = client.get("/api/v1/intakes", params={"doi_status": "failed"})
+        assert [item["id"] for item in by_doi_status.json()["items"]] == [
+            "01J00000000000000000000003"
+        ]
+
+        first_page = client.get("/api/v1/intakes", params={"limit": 2}).json()
+        assert [item["id"] for item in first_page["items"]] == [
+            "01J00000000000000000000001",
+            "01J00000000000000000000002",
+        ]
+        assert first_page["next_cursor"] is not None
+
+        second_page = client.get(
+            "/api/v1/intakes",
+            params={"limit": 2, "cursor": first_page["next_cursor"]},
+        ).json()
+        assert [item["id"] for item in second_page["items"]] == [
+            "01J00000000000000000000003",
+            "01J00000000000000000000004",
+        ]
+        assert second_page["next_cursor"] is None

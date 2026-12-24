@@ -19,6 +19,7 @@ dependencies = [
     "httpx>=0.28",
     "python-multipart>=0.0.9",
     "sqlite-vec>=0.1.9",
+    "pypdf>=5.0",
 ]
 
 [project.optional-dependencies]

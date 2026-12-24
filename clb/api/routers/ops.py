@@ -110,5 +110,7 @@ def retry_failure(
         request.app.state.extractor,
         request.app.state.llm,
         request.app.state.embedder,
+        request.app.state.metadata_reader,
+        request.app.state.external_metadata_resolver,
     )
     return response

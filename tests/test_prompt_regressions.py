@@ -24,7 +24,6 @@ from clb.domain.anchors import (
 )
 from clb.domain.card_schema import CardOutput
 from clb.domain.cards import compute_indexable
-from clb.domain.metadata import extract_minimal_metadata
 from clb.main import create_app
 from clb.prompts.card_v1 import build_card_prompt
 
@@ -73,7 +72,6 @@ def _extract_result(fixture: dict[str, Any]) -> ExtractResult:
         pages=13,
         raw_zip=b"",
         engine="mineru",
-        metadata_text="© 2026",
     )
 
 
@@ -90,12 +88,12 @@ def _upload(
     )
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/intake/file",
+            "/api/v1/intakes/file",
             files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
             data={"actor": "alice"},
         )
         assert response.status_code == 202
-        intake_id = response.json()["intake_id"]
+        intake_id = response.json()["id"]
         return client.get(f"/api/v1/intakes/{intake_id}").json()
 
 
@@ -163,36 +161,20 @@ def test_real_fixture_misclassified_text_level_keeps_type_and_warns() -> None:
     assert blocks[0]["source_ref"] == "a_content_list.json#0"
 
 
-def test_title_warning_does_not_break_metadata_title_extraction() -> None:
-    result = ExtractResult(
-        markdown="REPORT\n\nABSTRACT\n",
-        layout={
-            "blocks": [
-                {
-                    "block_id": "p1-b1",
-                    "page": 1,
-                    "type": "title",
-                    "type_warning": "title_looks_like_body",
-                    "text": "A long genuine paper title ending with a period.",
-                    "bbox": [0, 0, 100, 10],
-                    "source_ref": "x#0",
-                },
-                {
-                    "block_id": "p1-b2",
-                    "page": 1,
-                    "type": "title",
-                    "text": "ABSTRACT",
-                    "bbox": [0, 20, 100, 30],
-                    "source_ref": "x#1",
-                },
-            ]
-        },
-        pages=1,
-        metadata_text="© 2026",
-    )
-    minimal = extract_minimal_metadata(result)
+def test_title_warning_does_not_break_layout_title_normalization() -> None:
+    content_list = [
+        {
+            "type": "text",
+            "text_level": 1,
+            "text": "A long genuine paper title ending with a period.",
+            "bbox": [100, 100, 900, 120],
+            "page_idx": 0,
+        }
+    ]
+    blocks = normalize_content_list(content_list, {"0": [612.0, 792.0]}, "a_content_list.json")
 
-    assert minimal.metadata_json["title"] == "A long genuine paper title ending with a period."
+    assert blocks[0]["type"] == "title"
+    assert blocks[0]["type_warning"] == "title_looks_like_body"
 
 
 def test_real_fixture_title_body_quote_must_match_source_block() -> None:

@@ -92,7 +92,7 @@ erDiagram
 | `actor` | 提交者：用户名 / `admin` / `ai:<sub_id>`｜订阅场景记 `ai:<sub_id>` |
 | `input_value` | 投递值，形态随 `channel`：DOI / URL / 文件绝对路径 / 订阅条目 ID｜投递方提供 |
 | `at` | 收件时间｜写入时刻 |
-| `file_sha256` | 文件哈希｜**拿到文件时才计算；命中 `files` 即同一文件** |
+| `file_sha256` | 文件哈希｜**创建 intake 前必须取得并校验原件后计算；本阶段新 intake 必须非空；命中 `files` 即同一文件** |
 | `doi` | 归一化后的 DOI｜**由输入、链接、PDF 元数据、PDF 文本、arXiv 号或 CrossRef 反查取得；确实没有则留空** |
 | `doi_status` | `pending`（待查）/ `found`（已拿到）/ `not_found`（查不到）/ `failed`（查询失败）｜`found` 才可用于判重；`not_found` 走无 DOI 流程；`failed` 进 `failures` 重试。DOI 提取率按本列统计 |
 | `doi_source` | DOI 从哪来：`from_input` / `from_link` / `from_pdf_metadata` / `from_pdf_text` / `from_arxiv_id` / `from_crossref`｜解析步骤回写 |
@@ -101,13 +101,34 @@ erDiagram
 | `metadata_json` | 规范化元数据，固定 8 键 `title`、`kind`、`doi`、`year`、`authors`、`journal`、`pmid`、`arxiv_id`｜由上面两列之一解析而来；无 DOI 时可从 PDF 元数据/正文抽取；`papers` 只读这一列 |
 | `metadata_status` | `ok`（校验通过）/ `incomplete`（必填缺失或格式非法）/ `conflict`（校验结果自相矛盾）/ `failed`（解析不出必填项）｜`ok` 才允许建 `papers`；必填 `title`、`kind`、`year`，作者缺失仍可按 `title`+`year` 判重 |
 | `metadata_conflict` | 校验不通过的证据，如 `{"doi":"期望 x，返回 y"}`｜仅 `conflict` 时填 |
-| `decision` | 判重结论：`create_paper`（新作品，建新文献）/ `create_version`（同作品的新版本，建行并设 `parent_id`）/ `attach_file`（同一版本，只补文件）/ `duplicate`（同一版本且文件已在库，丢弃）/ `needs_review`（同名但判不出，留档待人工）/ `incomplete_metadata`（元数据未通过校验，待人工）/ `failed`（执行失败，重试）｜判重步骤回写 |
+| `decision` | 判重结论：`create_paper`（新作品，建新文献）/ `create_version`（同作品的新版本，建行并设 `parent_id`）/ `attach_file`（同一版本，只补文件；当前文件优先主流程不产生，保留后续/兼容）/ `duplicate`（同一版本且文件已在库，丢弃）/ `needs_review`（同名但判不出，留档待人工）/ `incomplete_metadata`（元数据未通过校验，待人工）/ `failed`（执行失败，重试）｜判重步骤回写 |
 | `dedup_by` | 命中的判重层：`by_file_hash`（文件哈希相同）/ `by_doi`（DOI 相同）/ `by_pmid`（PMID 相同）/ `by_arxiv_id`（arXiv 编号相同）/ `by_title`（标题族：`title_key`+年份+首作者姓）｜仅命中时填 |
 | `paper_id` | 指向 `papers`｜建成新行时回填新行；未建行时回填命中的文献；无命中为 NULL |
 
 **判重顺序**：文件哈希 → DOI → PMID → arXiv 编号 → 标题族；命中即停。
 
 **门禁**：先尽力解析标识（DOI / PMID / arXiv）；`doi_status` 为 `found` 或 `not_found`，且 `metadata_status='ok'`，才做判重。`doi_status='failed'` 不建行，进 `failures` 重试。
+
+**`kind` 的来源与映射**：`metadata_json.kind` 只取 `paper` / `preprint` / `patent` / `dataset`，按以下优先级确定：
+
+1. 外部元数据类型（CrossRef `type`/`subtype`、DataCite `resourceTypeGeneral` 等）；
+2. URL/订阅来源的类型或域名标记（如 arXiv、bioRxiv、medRxiv、专利来源）；
+3. PDF 的 XMP/Info 元数据和首页类型线索；
+4. 仍无法判断时不猜测，写入 `metadata_status='incomplete'`，不建 `papers`。
+
+| 外部类型 / 线索 | 映射到 `kind` |
+|---|---|
+| CrossRef `journal-article`、`proceedings-article`、`book-chapter` | `paper` |
+| CrossRef `posted-content` 且 `subtype=preprint`，或外部类型 `preprint` | `preprint` |
+| `dataset` 或 DataCite `resourceTypeGeneral=Dataset` | `dataset` |
+| `patent` 或专利来源元数据 | `patent` |
+| 未识别类型 | 不映射，按 `incomplete_metadata` / `needs_review` 处理 |
+
+映射结果写入 `intake.metadata_json.kind`；创建 `papers` 时原样写入 `papers.kind`。外部类型存在但无法映射时不回退猜测为 `paper`。
+
+**文件优先不变量（本阶段）**：`intake` 只在原件已通过文件校验、完成暂存并得到 `file_sha256` 后创建；无文件或不带原件的 DOI/URL/订阅项只在 intake 之前做解析，不写 `intake`、不建 `papers`。`papers` 只能由已有原件的 `intake` 创建，不创建 metadata-only 文献。`attach_file` 保留给后续补文件/兼容分支，当前文件优先主流程不作为正常出口。
+
+**处理顺序**：创建 `intake` 后先读取 PDF 轻量 evidence（XMP/Info/首页文本）并合并可选外部元数据，写 `metadata_json` / `kind`，过元数据门禁后再判重；`decision=create_paper` 或 `create_version` 后才归档并触发完整 MinerU 提取。完整提取失败写 `failures(module=extractions, ref_id=paper_id)`，不回滚已成立的 `papers` 和 `intake` 结论。
 
 **作用**：四种入口（DOI / 链接 / 文件 / 订阅）的唯一入口，统一解析、校验与判重；未入库的也留档。有无 DOI 走同一套流程。
 **调用**：模块 2 用 `file_sha256`、`doi`/`pmid`/`arxiv_id` 与 `title_key` 判重，用 `metadata_json` 建 `papers`；模块 11 以 `channel=by_subscription` 写入；按 `doi_source` 统计 DOI 提取率，按 `decision` 统计新增与版本比例，按 `metadata_status` 统计元数据合格率。
@@ -172,7 +193,7 @@ ORDER BY year, added_at;
 | `added_at` | 首次入库时间｜写入时刻 |
 | `updated_at` | 最后变更时间｜任何字段变更时刷新 |
 
-**作用**：一篇文献一行，其余模块全部指向它；同作品的多个版本按 `parent_id` 归族。
+**作用**：一篇文献一行，其余模块全部指向它；同作品的多个版本按 `parent_id` 归族。本阶段 `papers` 只能由已持有原件的 `intake` 创建，不生成 metadata-only 文献。
 **调用**：模块 3–9 以 `paper_id` 挂载；模块 10 按 `stage`、`tags` 与项目过滤，卡片再按可索引谓词过滤；模块 5 生成卡片后回写 `tags`；模块 2 按强标识与 `title_key` 判重并挂 `parent_id`。
 
 **不支持删除**：文献只增不删。撤稿用 `retracted_at` 标记，退出项目只把 `project_papers.active` 置 0，检索时按撤稿与项目关联状态过滤。
@@ -641,7 +662,7 @@ WHERE c.status = 'ok'
 |---|---|
 | `id` | 记录编号｜系统生成 |
 | `module` | 出错模块｜用标识符而非编号，如 `intake` / `extractions` / `cards` / `checks` / `index_builds`，避免模块顺序调整后历史记录指错 |
-| `ref_id` | 原表行号｜出错方写入自己的行主键 |
+| `ref_id` | 重跑对象编号｜按 `module` 取对应主键：`intake` 用 `intake.id`，`extractions` 用 `paper_id`（重跑单元为一篇），`cards` 用 `card_id`，`checks` 用 `anchor_id`，`index_builds` 用 `build.id` |
 | `error` | 错误类别与前 2KB 摘要｜异常信息 |
 | `first_seen_at` | 首次失败时间｜首次写入时记录，后续重跑不改 |
 | `attempts` | 已尝试次数（含首次）｜首次失败写 1；每次重跑开始时 +1；达到 3 次且未解决即待人工；人工重试继续累计 |

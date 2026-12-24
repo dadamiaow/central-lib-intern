@@ -22,12 +22,12 @@ def _upload(settings: Settings, sample_result: ExtractResult, llm: FakeLLM) -> d
     app = create_app(settings, extractor=FakeExtractor(sample_result), llm=llm)
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/intake/file",
+            "/api/v1/intakes/file",
             files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
             data={"actor": "alice"},
         )
         assert response.status_code == 202
-        intake_id = response.json()["intake_id"]
+        intake_id = response.json()["id"]
         return client.get(f"/api/v1/intakes/{intake_id}").json()
 
 
@@ -54,12 +54,12 @@ def test_pass_verdict_verifies_anchors_and_api_401_402(
     app = create_app(settings, extractor=FakeExtractor(sample_result), llm=fake_llm)
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/intake/file",
+            "/api/v1/intakes/file",
             files={"file": ("paper.pdf", SAMPLE_PDF_BYTES, "application/pdf")},
             data={"actor": "alice"},
         )
         assert response.status_code == 202
-        intake_id = response.json()["intake_id"]
+        intake_id = response.json()["id"]
         intake = client.get(f"/api/v1/intakes/{intake_id}").json()
         paper_id = intake["paper_id"]
 
@@ -477,7 +477,6 @@ def test_multi_source_paragraph_checks_each_anchor_against_its_own_block(
         raw_zip=sample_result.raw_zip,
         engine=sample_result.engine,
         engine_version=sample_result.engine_version,
-        metadata_text=sample_result.metadata_text,
     )
 
     output = copy.deepcopy(make_card_output())

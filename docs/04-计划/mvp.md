@@ -143,8 +143,8 @@ extraction:
 
 MVP 实现边界（只限定范围，不改契约）：
 
-- **入口**：只实现 `API-103 POST /intake/file` 与 `API-104/105` 查询；上传先写一条 `intake`（`channel=by_file`、`actor`、`input_value`、`file_sha256`），后台统一流程再建 `papers`。不新增 `/papers/upload` 这类替代接口；`by_doi`/`by_link`/`by_subscription` 与 API-101/102/106 后置。
-- **元数据与判重**：`intake.metadata_json`/`metadata_status` 照常写；MVP 先用 MinerU 结果（标题行/首段）+ 简单规则提取最小元数据（`title`、`kind`、`year`），达不到 `ok` 就按 `incomplete_metadata` 处理，不绕过门禁。判重先实现 `sha256` 一层，DOI/PMID/arXiv/标题族后补（`dedup_by` 字段保留）。
+- **入口**：MVP 原上传入口为 `API-103 POST /intake/file`，并规划 `API-104/105` 查询；2026-12-23 接口规范化后新增 `API-108 POST /intakes/file`（`API-103` 保留为兼容别名），并补齐 `API-105 GET /intakes`。所有入口必须先取得并校验 PDF/本体文件；文件落盘并算好 `file_sha256` 后才写 `intake`，后台统一流程再建 `papers`。无文件的 DOI/URL/订阅项只做前置解析或提示补传，不写 `intake`；`by_doi`/`by_link`/`by_subscription` 的 `prepare` 入口与 API-106 后置。不新增 `/papers/upload` 这类替代接口。
+- **元数据与判重**：`intake` 创建后先读取 PDF 轻量 evidence（XMP/Info/首页文本，可选外部元数据），写 `metadata_json`、`metadata_status`、`doi_status`、`doi_source`；`kind` 无法判断时不默认写 `paper`，按 `incomplete_metadata` 处理。判重先实现 `file_sha256 + DOI`，PMID/arXiv/标题族后补（`dedup_by` 字段保留）。完整 MinerU 提取在 `decision=create_paper` / `create_version` 后执行；完整提取失败写 `failures(module=extractions)`，保留已成立的 paper。
 - **卡片语言**：生成任务按 `(paper_id, lang)` 组织；MVP 先只提交 `zh`，`en` 后补只需多提交一种语言，不改表与接口。
 - **校验**：`checks.verdict` 保留 `pass / fail / uncertain` 三态；`uncertain` 不伪装成 `fail`，锚点保持 `extracted`、卡片不可索引；MVP 不做复核 UI，`reviews` 表已建，人工复核接口（API-403–406）后补。
 - **可索引条件**：按 PRD 3.5 六条实现（卡片 `ok`、无未 verified 锚点、无未结工单、`source_hash` 一致、同族当前版本、未撤稿）；MVP 数据下后几条通常自然成立，但不写成三条简化查询，避免后续加版本/撤稿时到处改。

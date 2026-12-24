@@ -31,8 +31,6 @@ class ExtractResult:
     raw_zip: bytes = b""
     engine: str = "mineru"
     engine_version: str | None = None
-    # content_list 全部文本（含页眉页脚），仅供最小元数据提取内部参考，不写入 layout.json。
-    metadata_text: str = ""
     # 图表资产，按原文阅读顺序排列；不启用图表提取的适配器可为空。
     assets: tuple[ExtractedAsset, ...] = ()
 

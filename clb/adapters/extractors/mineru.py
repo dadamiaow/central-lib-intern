@@ -301,21 +301,6 @@ def _extract_assets(
     return tuple(assets)
 
 
-def _collect_metadata_text(content_list: list[Any]) -> str:
-    """收集 content_list 的全部文本（含页眉页脚），仅供最小元数据提取参考。"""
-    pieces: list[str] = []
-    for item in content_list:
-        if not isinstance(item, dict):
-            continue
-        text = item.get("text")
-        if isinstance(text, str) and text.strip():
-            pieces.append(text)
-        list_items = item.get("list_items")
-        if isinstance(list_items, list):
-            pieces.extend(value for value in list_items if isinstance(value, str) and value.strip())
-    return "\n".join(pieces)
-
-
 def parse_mineru_zip(zip_bytes: bytes) -> ExtractResult:
     """解析 MinerU 结果 zip：full.md → main.md 文本，content_list → layout.json。"""
     try:
@@ -363,7 +348,6 @@ def parse_mineru_zip(zip_bytes: bytes) -> ExtractResult:
         pages=len(page_sizes),
         raw_zip=zip_bytes,
         engine="mineru",
-        metadata_text=_collect_metadata_text(content_list),
         assets=assets,
     )
 

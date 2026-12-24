@@ -13,7 +13,7 @@ class IntakeFileResponse(BaseModel):
 
 
 class IntakeResponse(BaseModel):
-    """API-104 返回的 Intake 对象（不返回 raw_metadata_* 原始响应）。"""
+    """API-104/API-108 返回的 Intake 对象（不返回 raw_metadata_* 原始响应）。"""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -32,6 +32,12 @@ class IntakeResponse(BaseModel):
     decision: str | None
     dedup_by: str | None
     paper_id: str | None
+    state: str = "processing"
+
+
+class IntakeListResponse(BaseModel):
+    items: list[IntakeResponse]
+    next_cursor: str | None = None
 
 
 class AnchorResponse(BaseModel):

@@ -18,6 +18,7 @@ from clb.adapters.embeddings import Embedder, create_embedder
 from clb.adapters.extractors.base import Extractor
 from clb.adapters.extractors.mineru import MineruExtractor
 from clb.adapters.llm import LLMClient, create_llm_client
+from clb.adapters.metadata.pdf import PdfEvidenceReader, PypdfEvidenceReader
 from clb.api.routers.cards import router as cards_router
 from clb.api.routers.checks import router as checks_router
 from clb.api.routers.health import router as health_router
@@ -32,6 +33,7 @@ from clb.db.revision import ensure_db_at_head
 from clb.db.sessions import make_session_factory
 from clb.db.vector import verify_vector_store
 from clb.domain.indexing import recover_interrupted_builds
+from clb.domain.metadata import ExternalMetadataResolver
 
 
 def _error_response(
@@ -106,6 +108,8 @@ def create_app(
     extractor: Extractor | None = None,
     llm: LLMClient | None = None,
     embedder: Embedder | None = None,
+    metadata_reader: PdfEvidenceReader | None = None,
+    external_metadata_resolver: ExternalMetadataResolver | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -121,6 +125,8 @@ def create_app(
         app.state.engine = engine
         app.state.session_factory = session_factory
         app.state.extractor = extractor or MineruExtractor(effective)
+        app.state.metadata_reader = metadata_reader or PypdfEvidenceReader()
+        app.state.external_metadata_resolver = external_metadata_resolver
         app.state.llm = llm or create_llm_client(effective.models.card)
         app.state.embedder = embedder or create_embedder(effective.models.embed)
         try:
