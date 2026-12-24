@@ -21,9 +21,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from clb.adapters.llm import LLMClient
 from clb.config import Settings
 from clb.core.ids import new_id
-from clb.db.models import Anchor, Card, Check, Extraction, Failure, File, Paper
+from clb.db.models import Anchor, Card, Check, Extraction, Failure, File
 from clb.domain import checks as checks_domain
-from clb.domain import papers as papers_domain
 from clb.domain.anchors import (
     AnchorResolutionError,
     build_block_index,
@@ -251,20 +250,6 @@ def _collect_issues(
             )
             collected.append(_CollectedIssue(issue=issue, anchor_id=anchor.anchor_id))
         return layout, collected
-
-
-def _advance_to_checked_if_done(session_factory: SessionFactory, card_id: str) -> None:
-    with session_factory() as session:
-        card = session.get(Card, card_id)
-        if card is None or card.status != "ok":
-            return
-        anchors = session.scalars(select(Anchor).where(Anchor.card_id == card_id)).all()
-        if not all(anchor.state == "verified" for anchor in anchors):
-            return
-        paper = session.get(Paper, card.paper_id)
-        if paper is not None:
-            papers_domain.advance_stage(session, paper, "checked")
-            session.commit()
 
 
 def _apply_single_repair(
@@ -566,7 +551,7 @@ def repair_uncertain_anchors(
             if applied and issue_id not in repaired_issue_ids:
                 repaired_issue_ids.append(issue_id)
 
-    _advance_to_checked_if_done(session_factory, card_id)
+    checks_domain.advance_to_checked(session_factory, card_id)
     with session_factory() as session:
         remaining = len(
             session.scalars(

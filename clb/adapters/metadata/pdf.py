@@ -328,8 +328,3 @@ def read_pdf_metadata_evidence(pdf_path: Path) -> PdfMetadataEvidence:
         pmid=pmid,
         first_page_text=first_page_text,
     )
-
-
-def read_pdf_metadata_hints(pdf_path: Path) -> PdfMetadataEvidence:
-    """兼容旧名称；等价于 ``read_pdf_metadata_evidence``。"""
-    return read_pdf_metadata_evidence(pdf_path)

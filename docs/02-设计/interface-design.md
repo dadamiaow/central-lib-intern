@@ -310,6 +310,8 @@
 
 **API-106 人工改判**
 
+> **实现状态（2026-12-24）**：MVP 后置，尚未实现（`needs_review` 判重层同后置）。
+
 ```json
 {"decision": "duplicate", "target_paper_id": "01J..."}
 ```
@@ -322,6 +324,8 @@
 <a id="api-107"></a>
 
 **API-107 预解析 DOI 或 URL（不创建 intake）**
+
+> **实现状态（2026-12-24）**：MVP 后置，尚未实现（`by_doi` / `by_link` / `by_subscription` 入口同后置）。
 
 `Content-Type: application/json`。`actor` 必填；`doi` 与 `url` 二选一，不能同时提供。
 
@@ -349,6 +353,9 @@
 - 返回 `202 Accepted`、`Location: /api/v1/intakes/{intake_id}` 和与 API-104 同结构的 Intake 对象；`file_sha256` 非空，初始 `state=processing`。
 - 后台先做 PDF 轻量解析（XMP / Info / 首页文本 evidence），补全 `metadata_json.kind`，过元数据门禁后判重；只有新建/新版本才触发完整 MinerU 提取。无法判断 `kind` 时不默认写 `paper`。客户端轮询 `GET /intakes/{intake_id}`，直到 `state` 不是 `processing`。
 - 重命名的兼容关系见 API-103。
+
+<a id="api-group-papers"></a>
+
 ### 3.2 文献与文件（API-2xx）
 
 **相关需求**：[FR-105](../01-需求/product-requirements.md#fr-105)、[FR-201](../01-需求/product-requirements.md#fr-201)、[FR-202](../01-需求/product-requirements.md#fr-202)、[FR-203](../01-需求/product-requirements.md#fr-203)、[FR-205](../01-需求/product-requirements.md#fr-205)、[FR-506](../01-需求/product-requirements.md#fr-506)

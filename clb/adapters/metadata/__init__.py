@@ -7,7 +7,6 @@ from clb.adapters.metadata.pdf import (
     PypdfEvidenceReader,
     parse_pdf_xmp_evidence,
     read_pdf_metadata_evidence,
-    read_pdf_metadata_hints,
 )
 
 __all__ = [
@@ -17,5 +16,4 @@ __all__ = [
     "PypdfEvidenceReader",
     "parse_pdf_xmp_evidence",
     "read_pdf_metadata_evidence",
-    "read_pdf_metadata_hints",
 ]

@@ -50,7 +50,7 @@
 | 流程编排  | **纯 Python 步骤函数 + 业务表状态**         | 不用 LangGraph；以后问答需要循环/分支时再局部引入                                                                     |
 | 前端      | 暂不做，FastAPI `/docs` 联调                    | 需要展示时再选 Streamlit 或单页 HTML                                                                                  |
 
-**流程编排的取舍**：文档已规定 `papers.stage`、`extractions.status`、`cards.status`、`failures` 是状态来源。写一个 `advance_paper(paper_id)` 推进函数，查表决定下一步，每步幂等；重启或重试时从最早未完成步骤继续。这样不用维护两套状态，也方便理解每一步（不用 LangGraph 的原因见此前讨论）。
+**流程编排的取舍**：文档已规定 `papers.stage`、`extractions.status`、`cards.status`、`failures` 是状态来源。按环节拆成幂等的推进步骤，每步查表决定下一步：收件/提取链由 `advance_intake` 推进，卡片链由 `pipeline.advance_paper(paper_id)`（卡片生成 → 校验 → uncertain 修复）推进，人工重试按 `failures.module` 走同一步骤；重启或重试时从最早未完成步骤继续。这样不用维护两套状态，也方便理解每一步（不用 LangGraph 的原因见此前讨论）。
 
 ## 4. 模型分工
 

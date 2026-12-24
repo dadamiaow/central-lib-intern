@@ -136,7 +136,7 @@ sequenceDiagram
     participant X as 外部适配器
     U->>A: 提交 DOI / 链接 / 文件
     A->>D: 写 intake
-    A-->>U: 202 + intake_id
+    A-->>U: 202 + Intake 对象（含派生 state）
     W->>D: 扫描待处理投递
     W->>X: 解析 DOI / 获取元数据
     X-->>W: 元数据或失败

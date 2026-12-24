@@ -19,7 +19,8 @@ from clb.adapters.llm import LLMError, LLMResponseFormatError
 from clb.config import Settings
 from clb.core.ids import new_id
 from clb.db.models import Anchor, Card, Extraction, Failure, File, Paper
-from clb.domain.cards import advance_paper, compute_indexable, compute_indexable_many
+from clb.domain.cards import compute_indexable, compute_indexable_many
+from clb.domain.pipeline import advance_paper
 from clb.main import create_app
 
 

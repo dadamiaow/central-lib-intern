@@ -286,7 +286,7 @@ def check_anchor(
         return check
 
 
-def _advance_to_checked(session_factory: SessionFactory, card_id: str) -> None:
+def advance_to_checked(session_factory: SessionFactory, card_id: str) -> None:
     """卡片仍为 ok 且全部锚点 verified（无锚点视为通过）时推进 papers.stage。"""
     with session_factory() as session:
         card = session.get(Card, card_id)
@@ -330,7 +330,7 @@ def advance_checks(
             if check is None:
                 # 调用失败已写 failures；停在这里，下次从最早的未完成锚点继续。
                 return
-        _advance_to_checked(session_factory, card_id)
+        advance_to_checked(session_factory, card_id)
     except Exception as exc:  # noqa: BLE001 任务边界：兜底写 failures，不产生假结论
         _record_check_failure(
             session_factory,

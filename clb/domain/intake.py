@@ -36,11 +36,11 @@ from clb.core.errors import invalid_argument, not_found, unsupported_file_type
 from clb.core.ids import new_id
 from clb.db.models import Extraction, File, Intake, Paper
 from clb.domain import assets as assets_domain
-from clb.domain import cards as cards_domain
 from clb.domain import extractions as extractions_domain
 from clb.domain import failures as failures_domain
 from clb.domain import files as files_domain
 from clb.domain import papers as papers_domain
+from clb.domain import pipeline as pipeline_domain
 from clb.domain.metadata import (
     ExternalMetadataResolver,
     MinimalMetadata,
@@ -373,7 +373,6 @@ def _find_duplicate(
 
 def _mark_duplicate(
     session_factory: SessionFactory,
-    settings: Settings,
     snapshot: _IntakeSnapshot,
     target_paper_id: str,
     dedup_by: str,
@@ -718,7 +717,7 @@ def _process_new_intake(
     duplicate = _find_duplicate(session_factory, snapshot.file_sha256, doi)
     if duplicate is not None:
         target_paper_id, dedup_by = duplicate
-        _mark_duplicate(session_factory, settings, snapshot, target_paper_id, dedup_by, minimal)
+        _mark_duplicate(session_factory, snapshot, target_paper_id, dedup_by, minimal)
         _delete_incoming_file(settings, staged_path)
         return
 
@@ -837,4 +836,4 @@ def run_intake_processing(
         if intake is None or intake.decision != "create_paper" or intake.paper_id is None:
             return
         paper_id = intake.paper_id
-    cards_domain.advance_paper(session_factory, settings, paper_id, llm)
+    pipeline_domain.advance_paper(session_factory, settings, paper_id, llm)

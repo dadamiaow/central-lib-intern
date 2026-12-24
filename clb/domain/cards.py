@@ -22,13 +22,11 @@ from clb.config import Settings
 from clb.core.clock import now_utc
 from clb.core.ids import new_id
 from clb.db.models import Anchor, Card, Extraction, File, Paper, Review
-from clb.domain import checks as checks_domain
 from clb.domain import failures as failures_domain
 from clb.domain import papers as papers_domain
 from clb.domain.anchors import build_card_body_and_anchors
 from clb.domain.card_schema import CardOutput
 from clb.domain.evidence_repair import resolve_evidence_sections
-from clb.domain.uncertain_repair import repair_uncertain_anchors
 from clb.prompts.card_v1 import build_card_prompt
 
 SessionFactory = sessionmaker[Session]
@@ -316,17 +314,20 @@ def _record_paper_card_failure(
         session.commit()
 
 
-def advance_paper(
+def ensure_card(
     session_factory: SessionFactory,
     settings: Settings,
     paper_id: str,
     llm: LLMClient,
-) -> None:
-    """推进一篇文献的卡片步骤（目前只生成 zh 卡片，幂等重跑）。
+) -> str | None:
+    """确保论文有一张与当前正文哈希一致的 ok 卡片，返回 card_id（没有则 None）。
 
-    - 已存在与当前正文哈希一致的 ok 卡片：直接返回；
-    - 最新卡片仍是 generating：视为仍在进行，跳过；
-    - 否则新建一版 cards(generating)，调 LLM 校验并定位锚点后落库。
+    只负责卡片生成与落库（目前只生成 zh 卡片，幂等重跑）：
+    - 已存在与当前正文哈希一致的 ok 卡片：直接返回该 card_id，不调用模型；
+    - 最新卡片仍是 generating：视为仍在进行，返回 None；
+    - 否则新建一版 cards(generating)，调 LLM 生成并定位锚点后落库，
+      成功返回新 card_id，失败写 failures 并返回 None。
+    后续自动校验与 uncertain 修复由 ``pipeline.advance_paper`` 统一推进。
     """
     try:
         context, latest, max_version = _load_context_and_latest(session_factory, paper_id)
@@ -337,11 +338,11 @@ def advance_paper(
             paper_id,
             failures_domain.summarize_error(exc),
         )
-        return
+        return None
     if context is None:
-        return
+        return None
     if latest is not None and latest.status == "generating":
-        return
+        return None
 
     source_hash: str | None = None
     hash_error: Exception | None = None
@@ -360,15 +361,8 @@ def advance_paper(
         and latest.source_extraction_id == context.extraction_id
         and latest.source_hash == source_hash
     ):
-        # 卡片已完成；幂等重跑仍继续推进可能未完成的校验，并尝试修复 uncertain 锚点。
-        checks_domain.advance_checks(session_factory, settings, latest.card_id, llm)
-        repair_uncertain_anchors(
-            session_factory=session_factory,
-            settings=settings,
-            card_id=latest.card_id,
-            llm=llm,
-        )
-        return
+        # 卡片已完成；幂等重跑直接复用，校验/修复由 pipeline 继续推进。
+        return latest.card_id
 
     try:
         card_id = _create_generating_card(
@@ -385,7 +379,7 @@ def advance_paper(
             paper_id,
             failures_domain.summarize_error(exc),
         )
-        return
+        return None
 
     card_ok = False
     try:
@@ -428,15 +422,7 @@ def advance_paper(
     except Exception as exc:  # noqa: BLE001 任务边界：统一写 failures，无假 ok 卡片
         _fail_card(session_factory, settings, card_id, failures_domain.summarize_error(exc))
 
-    if card_ok:
-        # 卡片生成成功后自动进入校验；校验内部失败只写 failures，不影响卡片状态。
-        checks_domain.advance_checks(session_factory, settings, card_id, llm)
-        repair_uncertain_anchors(
-            session_factory=session_factory,
-            settings=settings,
-            card_id=card_id,
-            llm=llm,
-        )
+    return card_id if card_ok else None
 
 
 def compute_review_status(session: Session, card_id: str) -> str:

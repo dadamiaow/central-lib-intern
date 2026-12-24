@@ -16,11 +16,10 @@ from clb.adapters.llm import LLMClient
 from clb.adapters.metadata.pdf import PdfEvidenceReader
 from clb.config import Settings
 from clb.core.clock import now_utc
-from clb.db.models import Anchor, Card, Failure, Paper
-from clb.domain import cards as cards_domain
-from clb.domain import checks as checks_domain
+from clb.db.models import Failure
 from clb.domain import indexing as indexing_domain
 from clb.domain import intake as intake_domain
+from clb.domain import pipeline as pipeline_domain
 from clb.domain.metadata import ExternalMetadataResolver
 
 SessionFactory = sessionmaker[Session]
@@ -69,28 +68,11 @@ def execute_retry(
             ref_id = failure.ref_id
             attempts_before = failure.attempts
 
-        if module == "checks":
-            card_id: str | None = None
-            with session_factory() as session:
-                anchor = session.get(Anchor, ref_id)
-                if anchor is not None:
-                    card_id = anchor.card_id
-                else:
-                    card = session.get(Card, ref_id)
-                    card_id = card.card_id if card is not None else None
-            if card_id is not None:
-                checks_domain.advance_checks(session_factory, settings, card_id, llm)
-        elif module == "cards":
-            paper_id: str | None = None
-            with session_factory() as session:
-                card = session.get(Card, ref_id)
-                if card is not None:
-                    paper_id = card.paper_id
-                else:
-                    paper = session.get(Paper, ref_id)
-                    paper_id = paper.paper_id if paper is not None else None
-            if paper_id is not None:
-                cards_domain.advance_paper(session_factory, settings, paper_id, llm)
+        if module == "index_builds":
+            if embedder is not None:
+                indexing_domain.retry_failed_index_build(
+                    session_factory, settings, ref_id, embedder
+                )
         elif module == "intake":
             intake_domain.run_intake_processing(
                 session_factory,
@@ -103,9 +85,11 @@ def execute_retry(
             )
         elif module == "extractions":
             if intake_domain.retry_extraction(session_factory, settings, ref_id, extractor):
-                cards_domain.advance_paper(session_factory, settings, ref_id, llm)
-        elif module == "index_builds" and embedder is not None:
-            indexing_domain.retry_failed_index_build(session_factory, settings, ref_id, embedder)
+                pipeline_domain.advance_paper(session_factory, settings, ref_id, llm)
+        else:
+            pipeline_domain.advance_failure(
+                session_factory, settings, module=module, ref_id=ref_id, llm=llm
+            )
 
         with session_factory() as session:
             row = session.get(Failure, failure_id)
