@@ -2,22 +2,45 @@
 setlocal
 cd /d "%~dp0"
 
-netstat -ano | findstr /C:"127.0.0.1:8010 " >nul
-if errorlevel 1 (
+set "URL=http://127.0.0.1:8010/"
+set "VENV_PY=%~dp0.venv\Scripts\python.exe"
+
+if exist "%VENV_PY%" (
+  set "PY=%VENV_PY%"
+) else (
   where py >nul 2>nul
   if not errorlevel 1 (
-    start "CLB Docs Server" py -m http.server 8010 --bind 127.0.0.1 --directory "site"
+    set "PY=py"
   ) else (
     where python >nul 2>nul
-    if not errorlevel 1 (
-      start "CLB Docs Server" python -m http.server 8010 --bind 127.0.0.1 --directory "site"
-    ) else (
+    if errorlevel 1 (
       echo Python was not found. Install Python 3.12+ first.
       pause
       exit /b 1
     )
+    set "PY=python"
   )
-  timeout /t 2 /nobreak >nul
 )
 
-start "" "http://127.0.0.1:8010/"
+rem Reuse an already running docs server, if it is responding.
+curl.exe --silent --fail --max-time 1 --output NUL "%URL%" >nul 2>nul
+if not errorlevel 1 goto open
+
+start "CLB Docs Server" "%PY%" -m http.server 8010 --bind 127.0.0.1 --directory "site"
+
+set /a tries=0
+:wait
+timeout /t 1 /nobreak >nul
+curl.exe --silent --fail --max-time 1 --output NUL "%URL%" >nul 2>nul
+if not errorlevel 1 goto open
+set /a tries+=1
+if %tries% LSS 30 goto wait
+
+echo The documentation server did not start on %URL%.
+echo Check whether port 8010 is already used by another program, then retry.
+pause
+exit /b 1
+
+:open
+start "" "%URL%"
+exit /b 0

@@ -283,7 +283,7 @@ DOI / 链接 / 订阅发现条目
 - 订阅发现以 `(sub_id, entry_id)` 为幂等键；先写 `acquisition`，整页条目持久化成功后才推进 `subscriptions.cursor`，再异步获取 PDF，不因某篇 `needs_pdf` 阻塞游标。订阅记录带 `project_id` 时继承，不带时不关联。
 - `acquisition` 交回 intake 时以 `acquisition_id` 作为内部幂等键，重试不会创建第二个 `intake`；`intake.channel` 保留 `by_doi` / `by_link` / `by_subscription`，`input_value` 保留 DOI / URL / 订阅条目 ID。
 - 获取 worker 领取任务时递增 `attempt_no` 并写 `lease_token`；保存状态和交回 intake 前按 `id + lease_token + 当前状态` 条件更新，迟到结果丢弃。
-- 启用 acquisition 时需同步切换 FR-602 / FLOW-07 的订阅入口，并执行 `acquisition` 表与 `failures(module='acquisition')` 的建表/迁移；本期仍不实现，PRD 与数据设计只保留后续边界。
+- 启用 acquisition 时需同步接入订阅入口，并新增 `acquisition` 表与 `failures(module='acquisition')`；第一版不实现，本文只保留后续边界。
 
 ## 7. 验收示例
 
