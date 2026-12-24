@@ -2,7 +2,7 @@
 
 > 本文规定知识卡片的展示结构、英文主卡片交给 LLM 生成的内容，以及生成输出转成入库正文的规则。
 >
-> 产品规则见 [FR-301](product-requirements.md#fr-301)、[FR-302](product-requirements.md#fr-302)、[FR-303](product-requirements.md#fr-303) 和 [FR-506](product-requirements.md#fr-506)；字段定义见[数据与记录设计](data-design.md#cards)；接口模型见[接口设计](interface-design.md#32)。
+> 产品规则见 [FR-301](product-requirements.md#fr-301)、[FR-302](product-requirements.md#fr-302)、[FR-303](product-requirements.md#fr-303) 和 [FR-506](product-requirements.md#fr-506)；字段定义见[数据与记录设计](data-design.md#cards)。
 >
 > 模型调用使用的 system 提示词、user 消息模板和占位符约定见[卡片生成提示词](card-generation-prompt.md)。
 

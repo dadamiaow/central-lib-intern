@@ -6,14 +6,14 @@
 
 ## 1 存放与调用
 
-提示词模板位于后端仓库的 `clb/prompts/`，随 Git 版本管理（见[工程规范](engineering-standards.md)）。本页的两段提示词分别直接引用以下两份模板文件，不在文档中另存副本：
+提示词模板位于后端仓库的 `clb/prompts/`，随 Git 版本管理。本页的两段提示词分别直接引用以下两份模板文件，不在文档中另存副本：
 
 | 文件 | 用途 |
 |---|---|
 | `clb/prompts/card_generation.en.system.txt` | system role 的提示词 |
 | `clb/prompts/card_generation.en.user.txt` | user role 的消息模板 |
 
-提示词属于后端代码资产，**不进数据库，也不作为 HTTP 接口的入参或出参**：`cards` 表只保存生成结果与 `model` 等字段，接口不返回提示词（见[接口设计](interface-design.md) 6.2 节）。客户端不能指定或覆盖提示词。
+提示词属于后端代码资产，**不进数据库，也不作为 HTTP 接口的入参或出参**：`cards` 表只保存生成结果与 `model` 等字段，接口不返回提示词。客户端不能指定或覆盖提示词。
 
 运行时由卡片生成任务读取模板、渲染占位符，再经模型适配器发给模型：
 
