@@ -109,7 +109,7 @@ erDiagram
 
 `kind` 不参与判重；不从 `kind`、年份或标题相似度自动建版本。`attach_file` 不是 `decision`，同一文献缺 PDF 时仍判 `duplicate`，随后补挂文件。
 
-**项目关联**：投递带 `project_id` 且判重得到 `paper_id` 后，按 `(project_id, paper_id)` 建立或恢复 `project_papers`；未带项目不自动关联。
+**项目关联**：第一版主流程不实现项目关联，`projects` / `project_papers` 留到后续版本；本阶段只保留 `intake.project_id` 字段占位。
 
 **状态**：`decision` 为 `needs_review` 时，保留 `intake` 等待人工改判为 `create_paper`、`create_version` 或 `duplicate` 后重跑；改判不等于失败，也不进入 `failures`。
 
@@ -119,7 +119,7 @@ erDiagram
 
 - DOI 不是必填；没有 DOI 也可凭 `title`、`kind`、`year` 通过门禁，再按文件哈希或强标识判重。
 - 只有显式声明版本关系且目标文献已入库时才 `create_version`，新版本挂到同一根行（`parent_id`）。
-- 第一版不做版本替换人工复核：同族中最新入库的版本作为当前版本，旧版本的卡片置 `superseded`，不再展示和索引。
+- 第一版不做版本替换人工复核：正式版（`kind='paper'`）优先于预印本（`kind='preprint'`）作为当前版本，同优先级取最新入库；旧版本的卡片置 `superseded`，不再展示和索引。
 - 一篇文献的一级版本族为根行及其 `parent_id` 指向根行的行。
 
 ---
@@ -145,7 +145,7 @@ erDiagram
 | `domains` | 研究领域 JSON 数组｜英文主卡片生成时按配置的 `domains` 命中写入，中文不重新生成 |
 | `stage` | 进度：identified / archived / extracted / carded / checked / reviewed / indexed｜只前进不后退；`reviewed` 只在有复核工单时出现 |
 | `parent_id` | 同作品根行｜新版本指向首次入库行；根行为 NULL |
-| `retracted_at` | 撤稿时间｜人工设置；撤稿后从展示和检索中排除 |
+| `retracted_at` | 撤稿时间｜人工设置；对该文献族所有版本生效，全部版本从展示和检索中排除，卡片置 `superseded` 并删除分块和向量，保留行与时间作为记录 |
 | `added_at` | 首次入库时间｜写入时刻 |
 | `updated_at` | 最后变更时间｜字段变更时刷新 |
 
