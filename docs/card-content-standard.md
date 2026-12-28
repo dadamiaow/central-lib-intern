@@ -25,7 +25,7 @@
 | 展示项 | 来源字段 | 显示规则 |
 |---|---|---|
 | 文献类型 | `KnowledgeCard.kind` | 按界面语言显示：`paper` 论文 / paper，`preprint` 预印本 / preprint，`patent` 专利 / patent，`dataset` 数据集 / dataset |
-| 版本/状态 | `KnowledgeCard.stage`、`KnowledgeCardDetail.retracted_at` | `KnowledgeCard` 只返回当前版本，显示“当前版本 · 状态”；状态按 `stage` 的展示名显示。若 `retracted_at` 非空，状态显示“已撤稿” |
+| 版本/历史最高阶段 | `KnowledgeCard.stage`、`KnowledgeCardDetail.retracted_at` | `KnowledgeCard` 只返回当前版本，显示“当前版本 · 历史最高阶段：<stage>”；`stage` 不代表当前卡此刻状态，不能当作校验/复核/索引进度。若 `retracted_at` 非空，另显示“已撤稿” |
 | 研究领域 | `KnowledgeCard.domains` | 只显示配置 `domains` 命中的领域词条；按 `domains` 数组顺序全部展示；空数组显示 `—` |
 | 关键词 | `KnowledgeCard.keywords` | 显示文章自己的作者关键词，保留原文语言、大小写、写法和顺序，不翻译、不改写；独立于 `domains`；两个字段分别展示、各自去重；空数组显示 `—`，不得用模型补词 |
 | 作者 | `KnowledgeCard.authors[].name` | 按 `order` 升序显示全名，用“、”或“·”分隔；不缩写、不重排、不删改姓名；空数组显示 `—` |
@@ -33,7 +33,7 @@
 | 期刊/会议 | `KnowledgeCard.journal` | 显示登记值（期刊、会议或 arXiv 等）；为 `null` 时显示 `—` |
 | DOI | `KnowledgeCard.doi` | 显示 DOI 文本，可链接到 `https://doi.org/<doi>`；为 `null` 时显示 `—`，不得用 arXiv 号或 PMID 冒充 |
 
-`stage` 的展示名沿用数据设计：
+`stage` 仅作为历史最高里程碑展示，展示名沿用数据设计：
 
 | `stage` | 中文 | English |
 |---|---|---|
@@ -42,7 +42,6 @@
 | `extracted` | 已提取 | Extracted |
 | `carded` | 已建卡 | Carded |
 | `checked` | 已校验 | Checked |
-| `reviewed` | 已复核 | Reviewed |
 | `indexed` | 已索引 | Indexed |
 
 `keywords` 与 `domains` 在存储、接口和展示上都分开：`keywords` 是文章自己的作者关键词（不由模型生成），`domains` 是配置命中的领域词条。现有的关键词过滤入口同时匹配这两个字段，不改变请求参数名。

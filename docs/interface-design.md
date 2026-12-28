@@ -106,7 +106,7 @@ Location: /api/v1/intakes/int_01J...
 - 带 `Idempotency-Key` 时，同一个 `actor`、同一个 key、相同请求摘要（`file_sha256`、`role`、`project_id` 等）返回同一个 `intake_id`：仍在处理返回 `202`，已有结果返回 `200`。
 - 同一个 key 但请求摘要不同，返回 `409 IDEMPOTENCY_CONFLICT`。
 - 未带 key 时，每次上传都会创建新的 `intake`；同一文件后续由 `file_sha256` 判重为 `duplicate`。
-- 幂等 key 由接入层的短期幂等存储按保留期保存“actor、key、请求摘要、intake_id”，不进入 17 张业务表；映射过期或未启用时，重复提交仍由 `file_sha256` 判重兜底。
+- 幂等 key 由接入层的短期幂等存储按保留期保存“actor、key、请求摘要、intake_id”，不进入 15 张业务表；映射过期或未启用时，重复提交仍由 `file_sha256` 判重兜底。
 
 ## 3. 查询与人工改判
 

@@ -25,7 +25,7 @@
 | 锚点 | 卡片段落与原文 PDF 页码/坐标之间的引用 |
 | 校验 | 用 LLM 对锚点陈述与原文进行自动核对，写 `checks` |
 | 复核 | 对校验存疑项的人工工单，写 `reviews` |
-| 当前索引 | 当前用于检索的 `card_chunks` + `card_vectors`，不保留历史向量快照 |
+| 当前索引 | 唯一 `status='active'` 的 `index_builds` 构建及其 `card_chunks` + `card_vectors`，不保留可查询的历史快照 |
 | 投递 | 上传 PDF 后进入 `intake` 的一次收件 |
 
 ## 2 产品概述
@@ -47,8 +47,8 @@ CLB 是一个以**可核验的知识卡片**为中心的中央文献库。它把
 
 - 投递入口只有 PDF 上传：`POST /api/v1/intakes`（逻辑命名）。
 - 主链：投递 → 判重和归档 → 提取 → 英文主卡片/中文译本 → 自动校验/人工复核 → 建索引 → 检索、问答、阅读、元数据检索。
-- 项目与项目关联（`projects` / `project_papers`）放到后续版本实现，不进入第一版主流程。
-- 只维护一份当前索引；索引更新按篇进行，可重建。
+- 项目可选：带项目投递时，判重得到 `paper_id` 后按文献族根行自动建立或恢复项目关联；也支持后续人工关联。
+- 只维护一份当前索引；索引以完整构建切换、按目标卡更新，可重建。
 
 ### 2.4 本期不做
 
@@ -71,7 +71,7 @@ CLB 是一个以**可核验的知识卡片**为中心的中央文献库。它把
 - 同族只展示当前版本的一张卡；中文译本与英文保持相同的节、`block_id`、引用和锚点。
 - 英文主卡片和中文译本都能被检索；中文查询可以命中中文卡片分块。
 - 检索和问答带出处；回答的引用必须来自本次有效命中。
-- 索引可以按篇更新和整体重建，不破坏卡片正文、锚点和校验历史。
+- 索引可以按目标卡更新和整体重建，不破坏卡片正文、锚点和校验历史。
 - 失败可见并进入失败队列；成功重试后能继续主链。
 - 带项目投递不丢失项目上下文；项目只做关联与检索过滤，不复制卡片正文。
 
@@ -91,17 +91,16 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 ### 3.2 文献进度
 
-`papers.stage` 是进度标记，只前进、不后退；它不代替检索资格。
+`papers.stage` 是**历史最高里程碑**，只前进、不后退；它不表示当前卡此刻的校验或索引状态，不用于补扫条件，也不代替检索资格。重写、换版或撤稿后 `stage` 可以保留旧的高位，当前实际状态由当前有效英文卡、锚点、未结工单和 active 索引构建重新推导；补扫和 `reconcile_card()` 只按这些当前对象判断。
 
-| 阶段 | 进入条件 |
+| 历史最高阶段 | 曾达到该里程碑的条件 |
 |---|---|
 | `identified` | 文献行已创建 |
 | `archived` | 至少一个 PDF 原件已落盘 |
 | `extracted` | 存在成功的提取结果和正文文件 |
 | `carded` | 当前版本的英文主卡片 `ok` |
 | `checked` | 英文主卡片全部锚点 `verified`；无锚点视为通过 |
-| `reviewed` | 该篇有工单且全部结单；无工单跳过 |
-| `indexed` | 至少一张有效语言卡片的分块和向量写入当前索引 |
+| `indexed` | 至少一张有效语言卡片写入 active 索引构建 |
 
 ### 3.3 判重与版本
 
@@ -123,7 +122,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 1. `cards.status='ok'`；
 2. 该卡片不存在 `anchors.state <> 'verified'` 的锚点（无锚点视为通过）；
 3. 该卡片不存在 `pending` / `in_review` 的工单；
-4. `cards.source_hash` 等于当前正文 `files.sha256`；
+4. `cards.source_extraction_id` 等于该篇当前提取（最新 `ok` 且正文非空），且 `cards.source_hash` 等于该提取 `text_file_id` 对应 `files.sha256`；不能用 PDF 的哈希代替正文哈希；
 5. 是当前版本的卡片；
 6. 所属文献未撤稿（`retracted_at IS NULL`）。
 
@@ -134,7 +133,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 - **操作者**：不做登录和权限控制；`actor`、`reviewer` 只记录调用方传入的名字。
 - **只增不删**：业务行不物理删除；撤稿用 `retracted_at`，取消项目关联用 `active=0`，旧版本卡片用 `superseded`；仅失败的派生文件可按 `extraction_id` 清理。
 - **产物权威**：卡片正文、锚点和校验历史是权威；向量是可删除、可重建的投影。
-- **唯一进度**：`papers.stage` 只前进；检索资格不使用 `stage` 代替。
+- **进度含义**：`papers.stage` 只记录历史最高里程碑；当前状态由当前有效对象推导，检索资格不使用 `stage` 代替。
 - **项目不复制内容**：卡片正文不写项目上下文；项目只作为关联与检索过滤条件。
 - **无事件日志**：第一版不建通用业务事件日志；失败、校验、问答保留各自的业务记录。
 
@@ -161,13 +160,13 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 #### FR-104 判重
 
 - **规则**：元数据门禁通过后，按 3.3 的顺序判重；强标识或显式版本关系命中即停，无强标识且标题/第一作者姓/年份高度一致时只产生 `needs_review`。
-- **动作**：`duplicate` 复用已有 `paper_id`；已有 PDF 不重复落盘，缺 PDF 时补挂本次文件。`create_version` 写入新版本并挂到同族根行；`create_paper` 新建文献；`needs_review` 保留 `intake` 等待人工确认。
-- **项目**：项目关联放到后续版本实现，本阶段不写 `project_papers`。
+- **动作**：`duplicate` 复用已有 `paper_id`；已有 PDF 不重复落盘，缺 PDF 时补挂本次文件。`create_version` 写入新版本并挂到同族根行；`create_paper` 新建文献；`needs_review` 保留 `intake` 等待人工确认。若命中的是已 `superseded` 的历史版本，只记录 `duplicate` 和 `paper_id`，不向旧版本补挂 PDF；目标为当前版本且缺 PDF 时才补挂。
+- **项目**：得到 `paper_id` 且 `intake.project_id` 非空时，解析到该文献族根行，再按 `(project_id, root_paper_id)` 建立或恢复项目关联；新版本入库不复制关联，也不另建指向版本行的行。未带项目不自动关联。
 
 #### FR-105 版本归族
 
 - **规则**：`create_version` 仅由显式版本关系命中且目标文献已在库时产生；新版本以 `parent_id` 指向同族根行，根行为 NULL。
-- **当前版本**：同一文献族中正式版（`kind='paper'`）优先于预印本（`kind='preprint'`），同优先级取最新入库；正式版入库后成为当前版本，旧版本不提取、不建卡，旧版本已有卡片置 `superseded`。不按年份或标题相似度自动判断新旧。
+- **当前版本**：同一文献族中正式版（`kind='paper'`）优先于预印本（`kind='preprint'`），同优先级取最新入库；正式版入库后成为当前版本，旧版本不提取、不建卡，旧版本已有卡片置 `superseded`，其未结复核工单置 `cancelled`。新版本切换不迁移或复制 `project_papers`，项目过滤通过族根解析到当前版本。不按年份或标题相似度自动判断新旧。
 
 #### FR-106 人工改判
 
@@ -212,33 +211,33 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-302 卡片版本、过期与关键词
 
-- **规则**：同一 `paper_id` + `lang` 重写时 `version` 递增；新卡 `ok` 后旧 `ok` 卡置 `superseded`。英文主卡片重写或过期时，旧中文译本置 `superseded`，待新英文主卡片 `ok` 后重新翻译；`source_hash` 不匹配即卡片过期，不可索引。
+- **规则**：同一 `paper_id` + `lang` 重写时 `version` 递增；新卡完成校验后，在同一事务中先把旧 `ok` 卡置 `superseded`，再把新卡写 `ok`，保证同一 `paper_id + lang` 始终最多一张 `ok` 卡。英文主卡片重写或过期时，旧中文译本置 `superseded`，待新英文主卡片 `ok` 后重新翻译；`source_extraction_id` 不再是当前提取、`source_hash` 不等于当前提取正文哈希即卡片过期，不可索引；中文译本沿用英文卡的正文哈希，不用译文内容计算。
 - **关键词与领域**：`papers.keywords` 始终来自最新成功提取的作者关键词，中文翻译不改写；`papers.domains` 由英文主卡片生成时按配置命中写入，中文不重新生成；两字段分别存储、分别去重、分别返回。
 
 #### FR-303 引用锚点
 
-- **规则**：对具体数字和引用性结论建立 `kind='text'` 或 `kind='number'` 的锚点，记录 `block_id`、来源 PDF、页码、坐标（有则记）、数字 `value`/`unit` 和 `state`。模型只输出 `citations[].after` 和证据候选，系统定位后写 `anchor_id` 到 `refs`；一个引用位置可以指向多个锚点。
-- **边界**：锚点只建在英文主卡片上；中文译本共享相同的 `anchor_id`、`block_id` 和 `citations` 顺序。无坐标时只回到对应页；未定位成功的候选不进入 `refs`。`state` 初始为 `extracted`，校验后写 `verified` 或 `disputed`。
+- **规则**：对具体数字和引用性结论建立 `kind='text'` 或 `kind='number'` 的锚点，记录 `block_id`、来源 PDF、页码、原文证据 `source_quote`、坐标（有则记）、数字 `value`/`unit` 和 `state`。模型只输出 `citations[].after` 和证据候选，系统定位后写 `anchor_id` 到 `refs`；一个引用位置可以指向多个锚点。
+- **边界**：锚点只建在英文主卡片上；中文译本共享相同的 `anchor_id`、`block_id` 和 `citations` 顺序。`source_quote` 必须保存；`source_rect` 可空，无坐标时仍凭 `source_file_id + source_page + source_quote` 定位原文片段。未定位成功的候选不进入 `refs`。`state` 初始为 `extracted`，校验后写 `verified`、`disputed`，或有待人工工单时写 `uncertain`。
 
 ### 4.4 校验与复核
 
 #### FR-401 自动校验
 
-- **规则**：对英文主卡片的每个锚点，取卡片对应段落文本和 PDF 原文片段，分别保存到 `checks.card_text` / `checks.source_text`，调用 LLM 判定并记录 `verdict`、`reason`、`source`、`at`。中文译本共享锚点，不单独校验；无锚点的卡片跳过自动校验，视为通过。
-- **失败**：模型调用超时、限流或返回格式不合法时不写 `checks`，写 `failures(module='checks')` 重试该锚点。同一锚点可多轮校验，`anchors.state` 取最新一次 `checks` 的结论。
+- **规则**：对英文主卡片的每个锚点，取 `after` 所在 block 中包含该 `after` 的完整句子写入 `checks.card_text`，不能只截取句尾短语；用 `anchors.source_page` + `anchors.source_quote` 定位原文片段写入 `checks.source_text`（有 `source_rect` 时辅助定位），不能用可空坐标作为唯一依据。两者保存后调用 LLM 判定并记录 `verdict`、`reason`、`source`、`at`。中文译本共享锚点，不单独校验；无锚点的卡片跳过自动校验，视为通过。
+- **失败与轮次**：模型调用超时、限流或返回格式不合法时不写 `checks`，写 `failures(module='checks')` 重试该锚点。锚点以 `round_no` 标识当前校验轮次，只有当前卡、当前锚点、本轮次仍有效才能写 checks 并更新 `anchors.current_check_id`/`state`；`state` 只取 `current_check_id` 指向的已接受结论，不能按 `at` 猜最新，迟到旧轮次不得覆盖新结论。
 
 #### FR-402 校验结论处理
 
 - `pass` → 锚点 `verified`，继续校验其他锚点。
 - `fail` → 锚点 `disputed`，触发 `cards.py` 重写英文主卡片；新卡 `ok` 后重新建锚点并校验。
-- `uncertain` → 锚点保持 `extracted`，为每个存疑锚点开一张 `reviews` 工单。
-- 英文主卡片全部锚点 `verified` 后推进 `papers.stage='checked'`；存在工单且全部结单后推进 `reviewed`，无工单跳过。
+- `uncertain` → 锚点 `uncertain`，为每个存疑锚点开一张 `reviews` 工单，暂停该锚点的自动校验。
+- 当前有效英文卡全部锚点 `verified` 且无未结工单后推进 `papers.stage='checked'` 并调用索引资格；不再设 `reviewed` 阶段。自动校验结束、人工裁决、失败重试和补扫都必须调用幂等的 `reconcile_card(card_id)`，由它判断当前卡、锚点和未结工单并继续流转；最后一笔人工通过不得停在只改 `anchors.state` 的步骤。
 
 #### FR-403 人工复核工单
 
-- **规则**：每个 `uncertain` 锚点开一张 `reviews` 工单（`status='pending'`、`card_id` 指向英文主卡片、`check_id` 指向校验记录）。复核者领取后置 `in_review` 并记录 `reviewer`；只依据 `checks` 的文本快照裁决。
-- **裁决**：通过：补写 `source='human'`、`verdict='pass'` 的 `checks`，锚点置 `verified`；驳回：补写 `source='human'`、`verdict='fail'` 的 `checks`，锚点置 `disputed` 并触发重写。
-- **边界**：`fail` 不经过人工工单，直接重写；中文译本不单独开复核工单。工单 `pending` / `in_review` 期间卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
+- **规则**：每个 `uncertain` 锚点开一张 `reviews` 工单（`status='pending'`、`card_id` 指向英文主卡片、`anchor_id` 指向锚点、`check_id` 指向校验记录）；同一锚点同时最多一张未结工单。复核者领取后置 `in_review`，记录 `reviewer`、`claimed_at`、`lease_expires_at`；领取租约过期或人工释放后回到 `pending`，不进入 `failures`。只依据 `checks` 的文本快照裁决。
+- **裁决**：通过：补写 `source='human'`、`verdict='pass'`、`review_id=<工单>` 的 `checks`，锚点置 `verified`，提交后调用 `reconcile_card()`；驳回：补写 `source='human'`、`verdict='fail'`、`review_id=<工单>` 的 `checks`，锚点置 `disputed`，同一事务把该旧卡其他未结工单置 `cancelled` 并触发重写。
+- **边界**：卡片被重写替代、换版或撤稿时，其所有 `pending` / `in_review` 工单置 `cancelled`，已取消或旧卡工单不能再领取/裁决。`fail` 不经过人工工单，直接重写；中文译本不单独开复核工单。工单 `pending` / `in_review` 期间卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
 
 ### 4.5 项目、索引与问答
 
@@ -248,25 +247,25 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-502 项目与文献关联
 
-- **规则**：项目和文献多对多，同一项目+文献一行；取消关联把 `active` 置 0，不删行，重新关联恢复原行。
-- **自动关联**：投递带项目且判重得到 `paper_id` 后，按 `intake.project_id` 自动建立或恢复关联；未带项目不自动关联。自动关联不复制文献或卡片内容。
+- **规则**：项目和**文献族**多对多；`project_papers.paper_id` 固定指向该族根行，同一项目+文献族一行。取消关联把 `active` 置 0，不删行，重新关联恢复原行。
+- **自动关联**：投递带项目且判重得到 `paper_id` 后，解析到该族根行再按 `intake.project_id` 建立或恢复关联；未带项目不自动关联。新版本入库不复制关联，也不新增指向版本行的行。项目过滤从根行解析该族当前版本；自动关联不复制文献或卡片内容。
 
 #### FR-503 索引更新与当前索引
 
-- **规则**：索引对象固定为卡片，第一版只维护一份当前索引（`card_chunks` + `card_vectors`），不保存历史构建或回退版本。一篇文献的卡片通过校验并满足索引资格，或该篇卡片、版本、撤稿状态变化时，只重算该篇涉及的卡片：先切分、生成新向量，成功后替换该篇旧分块和旧向量，其他文献不动。
-- **失败与重建**：更新失败或超时不替换旧的有效索引，写 `failures(module='indexing', ref_id=paper_id)` 重试该篇；嵌入模型变化时重建全部可索引卡片。检索和问答直接查询当前索引。
+- **规则**：第一版只保留一个可查询的 active 构建；每次更新创建 `index_builds` 的新完整快照，以旧 active 为基线复制未变分块和向量引用，只重算目标卡，不覆盖 active 的分块/向量。全部成功后在单事务内切换 active，旧 active 置 `superseded`；失败或超时保留旧 active，新构建置 `failed`，写 `failures(module='indexing', ref_id=build_id)` 重试该构建。
+- **双语与模型**：按单张卡提交；英文成功即可切换并使英文可检索，中文失败只重试中文，不阻塞英文。旧版、被替代、撤稿或资格失效的卡不在新 active 保留。嵌入模型变化时创建全量新构建，统一新 `embed_model/embed_version`；补齐并切换前继续用旧 active 及其模型查询，切换后只用新构建的新模型和向量。检索和问答只查询 active 构建。
 - **查询**：当前索引没有可用向量时返回“尚无可用索引”；命中后仍按 3.4 做可索引资格二次校验。
 
 #### FR-504 可索引判定、分块与过期
 
-- **规则**：按 3.4 判定资格。更新索引时为卡片正文生成 `card_chunks`（按段落，过长时分块，保留 `block_id`、`seq`、`tokens`、`text`、`content_hash`），把分块映射到当前向量。分块文本只来自 `cards.body_json`，不来自 PDF。
-- **双语**：英文主卡片和可用中文译本分别切块、向量化，进入同一份当前索引和同一向量空间；中文缺失或失败不阻塞英文。过期、被替代、撤稿或非当前版本的卡片从索引移除其分块和向量。
+- **规则**：按 3.4 判定资格。在 building 构建中为卡片正文生成 `card_chunks`（保留 `build_id`、`block_id`、`seq`、`tokens`、`text`、`content_hash`），再写同构建 `card_vectors`；分块文本只来自 `cards.body_json`。同一构建内 `(build_id, card_id, seq)` 唯一，不能直接往 active 冲突写或先删旧块。
+- **双语**：英文主卡片和可用中文译本分别切块、向量化，进入同一 active 构建和同一向量空间；中文缺失或失败不阻塞英文。过期、被替代、撤稿或非当前版本在新构建中排除；旧构建数据不作为当前查询结果。
 
 #### FR-505 检索与问答
 
-- **过滤**：支持 `project_id`、`keywords`、`domains`、`stage`；同字段多值 OR，不同字段 AND；`keywords` 同时匹配 `papers.keywords` 和 `papers.domains`。只有 `filters`、没有查询或提问时，走列表查询，不调用 `embedding`，不做向量检索。
+- **过滤**：支持 `project_id`、`keywords`、`domains`、`stage`；同字段多值 OR，不同字段 AND；`project_id` 通过 `project_papers.paper_id` 的族根行解析到该族当前版本，`keywords` 同时匹配 `papers.keywords` 和 `papers.domains`。只有 `filters`、没有查询或提问时，走列表查询，不调用 `embedding`，不做向量检索。
 - **检索**：有查询或提问时，用当前模型编码，检查当前索引是否有可用向量；有则做向量检索取 `top_k` 候选（默认 8），再用 `is_indexable` 逐条剔除失效卡片，不按相关性重筛，不改 `score`。没有可用向量返回“尚无可用索引”；没有有效命中时纯检索返回空，问答返回固定提示、不调模型并写 `chat_log`。
-- **返回**：纯检索返回 `hits[]`（卡片实际语言、分块、分数、可用锚点出处）；问答在有效命中后由 `qa.py` 调用 DeepSeek 生成回答，并校验引用是否来自本次有效命中，失败时 `chat_log.answer=NULL` 并返回错误。`chat_log` 记录 `session_id`、`question`、`answer`、`retrieval`（filters + hits）、`model`、`at`。
+- **返回**：纯检索返回 `hits[]`（卡片实际语言、分块、分数、可用锚点出处）；问答在有效命中后由 `qa.py` 调用 DeepSeek 生成回答，并校验引用是否来自本次有效命中，失败时 `chat_log.answer=NULL`、`citations=[]` 并返回错误。`chat_log` 记录 `session_id`、`question`、`answer`、`index_build_id`、不可变 `retrieval`（filters + hits，含文本、语言、content_hash、score、anchors）、答案 `citations`、`model`、`at`，以便索引重建后仍可追溯。
 - **双语命中**：同一段中英文都命中时按 `paper_id + block_id` 只回一条，`lang` 为实际命中语言，另一语言见 `available_langs`；问答只使用代表语言文本。
 
 #### FR-506 阅读与出处定位
@@ -283,26 +282,33 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-701 失败队列与重试
 
-- **规则**：后台任务失败或超时写 `failures`，记录模块、原表行号、错误摘要、首次失败时间、尝试次数、下次重试时间和解决时间。默认自动重试两次（总尝试 3 次），之后待人工重试；成功写 `resolved_at`。重跑从该任务最早未完成步骤开始，已完成步骤复用。
+- **规则**：后台任务失败或超时写 `failures`，记录模块、重试对象、错误摘要、首次失败时间、尝试次数、下次重试时间和解决时间。默认自动重试两次（总尝试 3 次），之后待人工重试；成功写 `resolved_at`；同一 `module + ref_id` 同时最多一条未解决失败记录。重跑从该任务最早未完成步骤开始，已完成步骤复用。
 - **边界**：`reviews`、同步问答和 `needs_review` 不进入 `failures`；已写 `decision` 且 `paper_id` 非空的投递不重复创建文献。
 
 #### FR-702 超时与补扫
 
-- **规则**：`extractions.status='running'`、`cards.status='generating'` 超时判失败并进入 `failures`；索引更新失败或超时写 `failures(module='indexing', ref_id=paper_id)`。巡检补建缺失任务时，已有未解决失败记录的不重复发起；写入前复查当前状态，超时后的旧结果不得覆盖新结果。第一版不订阅、不定期备份，具体超时阈值由配置决定。
+- **规则**：`extractions.status='running'`、`cards.status='generating'` 超时判失败并进入 `failures`；索引更新失败或超时写 `failures(module='indexing', ref_id=build_id)`，保留旧 active 构建。巡检补建缺失任务时，已有未解决失败记录的不重复发起；写入前复查当前状态，超时后的旧结果不得覆盖新结果。第一版不订阅、不定期备份，具体超时阈值由配置决定。
 
 ## 5 验收重点
 
 | 场景 | 验收要点 |
 |---|---|
 | 正常链路 | PDF 投递 → 门禁与判重 → 提取 → 英文主卡片/中文译本和锚点 → 校验 → 索引 → 检索或问答并有出处 |
-| 重复投递 | 文件哈希或强标识命中产生 `duplicate`；已有 PDF 不重复落盘，缺 PDF 补挂；不重复建行 |
+| 重复投递 | 文件哈希或强标识命中产生 `duplicate`；已有 PDF 不重复落盘，缺 PDF 补挂；不重复建行；命中已 `superseded` 的旧版时只记重复，不向旧版补挂 |
 | 双语卡片 | 中文保留英文的节、`block_id`、`citations`、`refs`；中文失败只重试中文；中英文在同一张卡内切换 |
-| 校验存疑 | `uncertain` 生成工单；领取、通过/驳回更新锚点和人工 `checks`；无工单卡片仍可索引 |
-| 索引更新 | 只重算这一篇，成功替换、失败保留旧索引并写 `failures` |
+| 校验存疑 | `uncertain` 生成工单；领取、通过/驳回更新锚点和人工 `checks`；最后一张工单通过后调用协调并继续索引，不能停在状态更新；不再存在 `reviewed` 阶段 |
+| 复核领取 | 领取写入复核人和租约到期时间；租约过期或释放后回到 `pending`，不进入失败队列 |
+| 卡片重写 | 旧卡被替代后，其未结复核工单全部 `cancelled`；旧卡工单不能领取或裁决，历史工单不计入当前卡状态 |
+| 重写与进度 | `papers.stage` 保持历史最高值，不回退但也不再当作当前状态；补扫按当前卡、锚点和未结工单进行 |
+| 锚点校验 | `source_rect` 为空时仍可用 `source_page + source_quote` 取原文并保存 `checks.source_text`；`card_text` 是完整句子，旧轮次迟到结果不能覆盖 |
+| 索引更新 | 只重算目标卡，先在新 building 构建生成，成功后原子切 active；失败保留旧 active 并写 `failures(module='indexing', ref_id=build_id)` |
+| 双语部分成功 | 英文卡成功即可成为 active；中文向量失败只重试中文，不阻塞英文 |
+| 模型切换 | 模型变更只创建全量 building 构建；切换前继续用旧 active 模型，切换后只用新 active 模型和向量 |
+| 问答追溯 | 索引重建后仍可从 `chat_log` 不可变快照还原命中文本、语言、哈希和答案 citations |
 | 撤稿 | 撤稿后立即从检索结果排除，索引移除该篇分块和向量 |
 | 双语检索 | 中英文分块进入同一索引；中文查询可命中中文卡片分块；无中文时仍可跨语言检索英文 |
 | 元数据检索 | 作者/期刊/年份按 OR/AND 组合；无索引、无卡片或无 PDF 也能返回；与问答入口分开 |
-| 项目上下文 | 带项目投递自动关联；项目停用不参与检索；同一文献可在多个项目共享 |
+| 项目上下文 | 项目关联固定挂在文献族根行；新版本成为当前后原项目仍能按族根解析并检索当前版本；项目停用不参与检索；同一文献族可在多个项目共享 |
 
 ## 6 非功能需求
 
