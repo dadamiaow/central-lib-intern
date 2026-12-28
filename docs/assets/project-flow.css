@@ -1,0 +1,19 @@
+/* Give the workbench the full article width without changing other pages. */
+.md-main__inner:has(.clb-workbench) {
+  max-width: 108rem;
+}
+.md-content:has(.clb-workbench) {
+  min-width: 0;
+}
+.md-typeset .clb-workbench {
+  display: block;
+  width: 100%;
+  height: clamp(900px, 94vh, 1180px);
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 6px;
+  background: #f5f3ee;
+  color-scheme: light dark;
+}
+@media (max-width: 76.25em) {
+  .md-typeset .clb-workbench { height: 82vh; min-height: 560px; }
+}
