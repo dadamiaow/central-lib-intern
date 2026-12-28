@@ -263,9 +263,9 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-505 检索与问答
 
-- **过滤**：检索的筛选字段统一支持 `project_id`、`keywords`、`domains`、`stage`、`authors`、`journal`、`year`、`title`；列表接口用同名查询参数，`retrieval` / `qa` 放在 `filters` 对象中。同字段多值 OR，不同字段 AND；`project_id` 通过 `project_papers.paper_id` 的族根行解析到该族当前版本，`keywords` 同时匹配 `papers.keywords` 和 `papers.domains`，`authors` 匹配任一作者姓名，`journal` 精确匹配，`year` 按整数匹配，`title` 按 `papers.title` 的文本包含匹配。没有查询或提问文本时走 FR-507 的 Paper 列表查询，不调用 `embedding`，不做向量检索。
-- **检索**：有查询或提问文本时，先按 `filters` 限定范围，读取当前 active 构建及其模型，用该模型编码并做向量检索取 `top_k` 候选（默认 8），再用 `is_indexable` 逐条剔除失效卡片，不按相关性重筛，不改 `score`。没有 active 构建、没有可用向量或没有有效命中时统一按无结果处理：纯检索返回 `hits=[]` 并附 `note`，问答返回固定提示、不调模型并写 `chat_log`；无 active 构建时 `chat_log.index_build_id` 为空。
-- **返回**：纯检索返回 `hits[]`（卡片实际语言、分块、分数、可用锚点出处）；问答在有效命中后由 `qa.py` 调用 DeepSeek 生成回答，并校验引用是否来自本次有效命中，失败时 `chat_log.answer=NULL`、`citations=[]` 并返回错误。`chat_log` 记录 `session_id`、`question`、`answer`、`index_build_id`、不可变 `retrieval`（filters + hits，含文本、语言、content_hash、score、anchors）、答案 `citations`、`model`、`at`，以便索引重建后仍可追溯。
+- **过滤**：检索的筛选字段统一支持 `project_id`、`keywords`、`domains`、`stage`、`authors`、`journal`、`year`、`title`，统一放在 `POST /api/v1/search` 请求体的 `filters` 对象中。同字段多值 OR，不同字段 AND；`project_id` 通过 `project_papers.paper_id` 的族根行解析到该族当前版本，`keywords` 同时匹配 `papers.keywords` 和 `papers.domains`，`authors` 匹配任一作者姓名，`journal` 精确匹配，`year` 按整数匹配，`title` 按 `papers.title` 的文本包含匹配。`query` 为空或未传时走 FR-507 的 Paper 列表分支，不调用 `embedding`，不做向量检索。
+- **检索**：`query` 非空时，先按 `filters` 限定范围，读取当前 active 构建及其模型，用该模型编码并做向量检索取 `top_k` 候选（默认 8），再用 `is_indexable` 逐条剔除失效卡片，不按相关性重筛，不改 `score`。`mode` 省略时默认为 `search`，返回 `hits`；`mode='qa'` 在有效命中后生成回答。没有 active 构建、没有可用向量或没有有效命中时统一按无结果处理：`mode='search'` 返回 `hits=[]` 并附 `note`，`mode='qa'` 返回固定提示、不调模型并写 `chat_log`；无 active 构建时 `chat_log.index_build_id` 为空。
+- **返回**：`mode='search'` 返回 `hits[]`（卡片实际语言、分块、分数、可用锚点出处）；`mode='qa'` 在有效命中后由 `qa.py` 调用 DeepSeek 生成回答，并校验引用是否来自本次有效命中，失败时 `chat_log.answer=NULL`、`citations=[]` 并返回错误。`chat_log` 记录 `session_id`、`question`、`answer`、`index_build_id`、不可变 `retrieval`（filters + hits，含文本、语言、content_hash、score、anchors）、答案 `citations`、`model`、`at`，以便索引重建后仍可追溯。
 - **双语命中**：同一段中英文都命中时按 `paper_id + block_id` 只回一条，`lang` 为实际命中语言，另一语言见 `available_langs`；问答只使用代表语言文本。
 
 #### FR-506 阅读与出处定位
@@ -275,7 +275,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-507 filters 列表查询
 
-- **规则**：没有查询或提问文本时，按 `filters` 返回 `Paper` 列表（`GET /api/v1/papers`）；不调用 `embedding`、不做向量检索，不依赖当前索引，没有卡片或 PDF 的文献也可返回。
+- **规则**：`POST /api/v1/search` 的 `query` 为空或未传时，按 `filters` 返回 `Paper` 列表；不调用 `embedding`、不做向量检索，不依赖当前索引，没有卡片或 PDF 的文献也可返回。
 - **元数据条件**：`authors` 匹配任一作者姓名，`journal` 精确匹配，`year` 按整数匹配，`title` 按 `papers.title` 的文本包含匹配；与其他 `filters` 同字段多值 OR，不同字段 AND。
 
 ### 4.6 失败与重试
@@ -307,7 +307,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 | 问答追溯 | 索引重建后仍可从 `chat_log` 不可变快照还原命中文本、语言、哈希和答案 citations |
 | 撤稿 | 撤稿后立即从检索结果排除，索引移除该篇分块和向量 |
 | 双语检索 | 中英文分块进入同一索引；中文查询可命中中文卡片分块；无中文时仍可跨语言检索英文 |
-| 检索与过滤 | 同一入口接收文本 + filters：无文本时只按 filters 返回 `Paper` 列表，不调 embedding、不依赖索引，无卡片或无 PDF 也能查；有文本时在 filters 限定范围内走向量检索或问答；authors/journal/year/title（标题包含匹配）等条件按 OR/AND 组合 |
+| 检索与过滤 | 同一 `POST /api/v1/search` 接口接收 `query` + `filters` + `mode`：`query` 为空时只按 filters 返回 `Paper` 列表，不调 embedding、不依赖索引，无卡片或无 PDF 也能查；`query` 非空时在 filters 限定范围内走向量检索或问答；authors/journal/year/title（标题包含匹配）等条件按 OR/AND 组合 |
 | 项目上下文 | 项目关联固定挂在文献族根行；新版本成为当前后原项目仍能按族根解析并检索当前版本；项目停用不参与检索；同一文献族可在多个项目共享 |
 
 ## 6 非功能需求
