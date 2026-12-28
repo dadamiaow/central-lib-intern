@@ -29,7 +29,7 @@
 |  | `anchors` | `anchor_id` | `card_id` → `cards`；`source_file_id` → `files` | 文字与数字锚点，点到原文位置 |
 |  | `card_chunks` | `chunk_id` | `card_id` → `cards` | 卡片分块，供向量化 |
 |  | `card_vectors` | `vector_id` | `chunk_id` → `card_chunks` | 分块到当前向量的映射 |
-|  | `index_builds` | `build_id` | `base_build_id` → `index_builds`；`scope_paper_id` → `papers` | 完整索引构建，只有一个 active |
+|  | `index_builds` | `build_id` | — | 完整索引构建，只有一个 active |
 | 6 自动校验 | `checks` | `id` | `anchor_id` → `anchors`；`review_id` → `reviews`（人工结论） | 锚点校验结论与双快照 |
 | 7 人工复核 | `reviews` | `review_id` | `card_id` → `cards`；`anchor_id` → `anchors`；`check_id` → `checks` | 校验存疑的复核工单 |
 | 8 项目关联 | `projects` | `project_id` | — | 项目 |
@@ -290,7 +290,7 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `embed_version` | 模型版本或权重版本 |
 | `vec_ref` | 向量存储引用｜固定 vec0 表 `card_embeddings` 的 rowid；向量本体不在本表 |
 
-**作用**：把某次构建的分块映射到向量库；向量是可删除、可重建的投影，卡片正文和锚点是权威。卡片重算时先在新的 building 构建中生成，不能覆盖 active 构建的旧分块/旧向量。
+**作用**：把某次构建的分块映射到向量库；向量是可删除、可重建的投影，卡片正文和锚点是权威。每次全量重建先在新的 building 构建中生成，不能覆盖 active 构建的旧分块/旧向量。
 
 ### 表 `index_builds`（索引构建）
 
@@ -298,8 +298,6 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 |---|---|
 | `build_id` | 构建编号｜系统生成 |
 | `reason` | 触发原因：initial / card_update / version_change / retraction / model_change / rebuild |
-| `base_build_id` | 基线构建｜可空；以 active 构建为基线复制未变分块和向量引用 |
-| `scope_paper_id` | 单篇范围｜card_update / version_change / retraction 时记录涉及文献；全量构建为 NULL |
 | `embed_model` | 本构建统一使用的嵌入模型名称 |
 | `embed_version` | 本构建统一使用的模型版本 |
 | `status` | building / active / superseded / failed |
@@ -308,10 +306,10 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 
 **构建与切换**：
 
-- 每次索引更新创建新的完整索引构建，初始 `building`，不可查询；以旧 active 为基线复制未变分块/向量引用，只重算目标卡。唯一 `status='active'` 的构建才是当前索引。
-- 全部分块和向量完成后，在单个事务中把旧 active 置 `superseded`、新构建置 `active` 并写 `activated_at`。失败或超时保留旧 active，新构建置 `failed`；写 `failures(module='indexing', ref_id=build_id)` 重试构建。
-- 卡片更新按单张卡提交：英文卡成功即可切换为 active；中文卡失败只重试中文，不阻塞英文。旧、被替代、撤稿或非当前版本的卡片不在新 active 中保留。
-- 嵌入模型变化时创建全量 `model_change` 构建，统一写新的 `embed_model/embed_version`。全量完成前继续由旧 active 构建及其模型服务查询；切换后所有查询只用新 active 构建的新模型和向量，不能逐块判断“当前模型”。
+- 每次索引更新创建新的完整索引构建，初始 `building`，不可查询；重新筛选当前全部可索引卡片，从零生成全部分块和向量，不复用旧 active 的分块或向量。唯一 `status='active'` 的构建才是当前索引。
+- 全部分块和向量完成后，在单个事务中把旧 active 置 `superseded`、新构建置 `active` 并写 `activated_at`。任一失败或超时保留旧 active，新构建置 `failed`；写 `failures(module='indexing', ref_id=build_id)`，重试整个构建。
+- 构建集合只包含当前可索引卡：旧版本、被替代、撤稿或资格失效的卡片不在新 active 中保留；已就绪的中文译本与英文主卡片一并重建，中文译本尚未就绪时不进入本次构建，不阻塞英文主卡片。每次构建都重建英文和已就绪中文的全部可索引卡片。
+- 嵌入模型变化时同样全量重建，统一写新的 `embed_model/embed_version`。重建完成前继续由旧 active 构建及其模型服务查询；切换后所有查询只用新 active 构建的新模型和向量，不能逐块判断“当前模型”。
 
 ---
 
@@ -354,15 +352,13 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `card_id` | 送审英文主卡片｜指向 `cards` 中 `lang=en` 的行 |
 | `anchor_id` | 被复核锚点｜指向 `anchors`；同一锚点同时最多一张未结工单 |
 | `check_id` | 触发本工单的校验｜指向 `checks.id`；每个 uncertain 锚点一张工单 |
-| `status` | 状态：pending / in_review / approved / rejected / cancelled |
-| `reviewer` | 复核人｜领取或提交结论时记录调用方传入的名字 |
-| `claimed_at` | 领取时间｜状态变为 in_review 时写入 |
-| `lease_expires_at` | 领取租约到期时间｜到期后工单可由巡检回收为 pending |
+| `status` | 状态：pending / approved / rejected / cancelled |
+| `reviewer` | 复核人｜提交决策时记录调用方传入的名字；pending 时为空 |
 | `opened_at` | 开单时间｜写入时刻 |
 | `closed_at` | 结单时间｜状态变为 approved / rejected / cancelled 时写入 |
 | `comment` | 结论说明｜人工填写 |
 
-**规则**：`checks.verdict='uncertain'` 时，为每个存疑锚点建一张 `pending` 工单，`check_id` 指向本次校验，`card_id` 指向英文主卡片，`anchor_id` 指向锚点；同一锚点同时最多一张未结工单。复核者领取后 `status='in_review'`，记录 `reviewer`、`claimed_at`、`lease_expires_at`；领取租约到期或显式释放后回到 `pending`，不进入失败队列。复核者再提交通过（`approved`）或驳回（`rejected`）。通过则补写 `source='human'`、`verdict='pass'`、`review_id=<工单>` 的 `checks` 并置 `anchors.state='verified'`，提交后调用 `checks.py → reconcile_card(card_id)` 重新判断是否全部验证并交索引；驳回则补写 `source='human'`、`verdict='fail'`、`review_id=<工单>` 的 `checks` 并置 `anchors.state='disputed'`，同一事务把该旧卡其他未结工单置 `cancelled`，随后重写。旧卡被重写替代、换版或撤稿时，其所有 `pending` / `in_review` 工单置 `cancelled`。已取消或已替代旧卡的工单不能再领取或裁决。未结单的卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
+**规则**：`checks.verdict='uncertain'` 时，为每个存疑锚点建一张 `pending` 工单，`check_id` 指向本次校验，`card_id` 指向英文主卡片，`anchor_id` 指向锚点；同一锚点同时最多一张未结工单。复核者在提交决策时传入所选的 `reviewer`，工单从 `pending` 直接变为 `approved` 或 `rejected`，同时写入 `reviewer`、`closed_at`、`comment`；无登录用户，`reviewer` 原样记录、不校验身份。决策以 `review_id + status='pending'` 为条件原子提交，并发时只有一个成功，完成后的 `reviewer`、结论和 `comment` 不能修改。通过则补写 `source='human'`、`verdict='pass'`、`review_id=<工单>` 的 `checks` 并置 `anchors.state='verified'`，事务提交后调用 `checks.py → reconcile_card(card_id)` 重新判断是否全部验证并交索引；驳回则补写 `source='human'`、`verdict='fail'`、`review_id=<工单>` 的 `checks` 并置 `anchors.state='disputed'`，同一事务把该旧卡其他未结工单置 `cancelled`，随后重写。旧卡被重写替代、换版或撤稿时，其所有 `pending` 工单置 `cancelled`。已取消或已替代旧卡的工单不能再提交决策。未结单的卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
 
 ---
 
@@ -401,13 +397,13 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `session_id` | 会话编号｜由会话建立时生成 |
 | `question` | 提问｜用户输入 |
 | `answer` | 回答｜模型产出；模型调用或引用校验失败时为 NULL；无命中时不调模型，写固定提示 |
-| `index_build_id` | 本次查询使用的 active 索引构建｜指向 `index_builds` |
+| `index_build_id` | 本次查询使用的 active 索引构建｜指向 `index_builds`；无 active 构建时为空 |
 | `retrieval` | 不可变命中快照 JSON｜含 `filters` 和 `hits[]`；每个 hit 至少 `chunk_id`、`card_id`、`lang`、`text`、`content_hash`、`score`、`anchor_ids` |
 | `citations` | 答案实际使用的引用 JSON｜`chunk_id`、`card_id`、`anchor_ids`；必须来自本次有效 hits；无答案为 `[]` |
 | `model` | 生成答案的模型｜无命中未调模型时为 NULL |
 | `at` | 时间｜写入时刻 |
 
-**调用**：问答按会话生成/沿用 `session_id`，记录不删除；无命中时 `hits=[]`、`answer` 为固定提示、`model=NULL`、`citations=[]`，仍写 `chat_log`；模型调用或引用校验失败时 `answer=NULL`、`citations=[]`，同步问答失败不进入 `failures`。索引重建不删除 `chat_log` 快照，历史问答仍可查看当时的命中文本、语言和引用。
+**调用**：问答按会话生成/沿用 `session_id`，记录不删除；无命中时 `hits=[]`、`answer` 为固定提示、`model=NULL`、`citations=[]`，仍写 `chat_log`；没有 active 构建时同样写记录且 `index_build_id` 为空。模型调用或引用校验失败时 `answer=NULL`、`citations=[]`，同步问答失败不进入 `failures`。索引重建不删除 `chat_log` 快照，历史问答仍可查看当时的命中文本、语言和引用。
 
 ---
 
@@ -442,9 +438,9 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `anchors` | 索引：`card_id`、`block_id`、`kind`、`state`、`round_no`；外键 `current_check_id` |
 | `card_chunks` | 唯一：`(build_id, card_id, seq)`；索引：`(build_id, card_id)` |
 | `card_vectors` | 唯一：`chunk_id`；索引：`build_id`、`chunk_id` |
-| `index_builds` | 部分唯一：`status='active'`；索引：`status`、`base_build_id` |
+| `index_builds` | 部分唯一：`status='active'`；索引：`status` |
 | `checks` | 索引：`anchor_id`、`verdict`、`round_no`；部分唯一：`review_id WHERE review_id IS NOT NULL` |
-| `reviews` | 索引：`card_id`、`status`、`anchor_id`；部分唯一：`anchor_id WHERE status IN ('pending','in_review')` |
+| `reviews` | 索引：`card_id`、`status`、`anchor_id`；部分唯一：`anchor_id WHERE status='pending'` |
 | `projects` | 唯一：`name` |
 | `project_papers` | 唯一：`(project_id, paper_id)`；索引：`paper_id` |
 | `chat_log` | 索引：`session_id`、`at`、`index_build_id` |

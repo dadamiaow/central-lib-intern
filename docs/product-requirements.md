@@ -46,9 +46,9 @@ CLB 是一个以**可核验的知识卡片**为中心的中央文献库。它把
 ### 2.3 本期范围
 
 - 投递入口只有 PDF 上传：`POST /api/v1/intakes`（逻辑命名）。
-- 主链：投递 → 判重和归档 → 提取 → 英文主卡片/中文译本 → 自动校验/人工复核 → 建索引 → 检索、问答、阅读、元数据检索。
+- 主链：投递 → 判重和归档 → 提取 → 英文主卡片/中文译本 → 自动校验/人工复核 → 建索引 → 检索、问答、阅读。
 - 项目可选：带项目投递时，判重得到 `paper_id` 后按文献族根行自动建立或恢复项目关联；也支持后续人工关联。
-- 只维护一份当前索引；索引以完整构建切换、按目标卡更新，可重建。
+- 只维护一份当前索引；索引以完整构建切换，每次索引更新全量重建，可重建。
 
 ### 2.4 本期不做
 
@@ -71,7 +71,7 @@ CLB 是一个以**可核验的知识卡片**为中心的中央文献库。它把
 - 同族只展示当前版本的一张卡；中文译本与英文保持相同的节、`block_id`、引用和锚点。
 - 英文主卡片和中文译本都能被检索；中文查询可以命中中文卡片分块。
 - 检索和问答带出处；回答的引用必须来自本次有效命中。
-- 索引可以按目标卡更新和整体重建，不破坏卡片正文、锚点和校验历史。
+- 索引每次从头完整重建，不破坏卡片正文、锚点和校验历史。
 - 失败可见并进入失败队列；成功重试后能继续主链。
 - 带项目投递不丢失项目上下文；项目只做关联与检索过滤，不复制卡片正文。
 
@@ -121,7 +121,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 1. `cards.status='ok'`；
 2. 该卡片不存在 `anchors.state <> 'verified'` 的锚点（无锚点视为通过）；
-3. 该卡片不存在 `pending` / `in_review` 的工单；
+3. 该卡片不存在 `status='pending'` 的复核工单；
 4. `cards.source_extraction_id` 等于该篇当前提取（最新 `ok` 且正文非空），且 `cards.source_hash` 等于该提取 `text_file_id` 对应 `files.sha256`；不能用 PDF 的哈希代替正文哈希；
 5. 是当前版本的卡片；
 6. 所属文献未撤稿（`retracted_at IS NULL`）。
@@ -235,9 +235,9 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-403 人工复核工单
 
-- **规则**：每个 `uncertain` 锚点开一张 `reviews` 工单（`status='pending'`、`card_id` 指向英文主卡片、`anchor_id` 指向锚点、`check_id` 指向校验记录）；同一锚点同时最多一张未结工单。复核者领取后置 `in_review`，记录 `reviewer`、`claimed_at`、`lease_expires_at`；领取租约过期或人工释放后回到 `pending`，不进入 `failures`。只依据 `checks` 的文本快照裁决。
-- **裁决**：通过：补写 `source='human'`、`verdict='pass'`、`review_id=<工单>` 的 `checks`，锚点置 `verified`，提交后调用 `reconcile_card()`；驳回：补写 `source='human'`、`verdict='fail'`、`review_id=<工单>` 的 `checks`，锚点置 `disputed`，同一事务把该旧卡其他未结工单置 `cancelled` 并触发重写。
-- **边界**：卡片被重写替代、换版或撤稿时，其所有 `pending` / `in_review` 工单置 `cancelled`，已取消或旧卡工单不能再领取/裁决。`fail` 不经过人工工单，直接重写；中文译本不单独开复核工单。工单 `pending` / `in_review` 期间卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
+- **规则**：每个 `uncertain` 锚点开一张 `reviews` 工单（`status='pending'`、`card_id` 指向英文主卡片、`anchor_id` 指向锚点、`check_id` 指向校验记录）；同一锚点同时最多一张未结工单。复核者直接查看工单与 `checks` 快照，在提交决策时传入所选的 `reviewer`；系统不设登录用户，`reviewer` 原样记录、不校验身份。提交成功时 `status` 直接变为 `approved` 或 `rejected`，同时写入 `reviewer`、`closed_at`、`comment`。只依据 `checks` 的文本快照裁决。服务端以 `review_id + status='pending'` 为条件原子更新，并发提交只有一个成功，完成后 `reviewer`、结论和 `comment` 不能修改；不进入 `failures`。
+- **裁决**：通过：补写 `source='human'`、`verdict='pass'`、`review_id=<工单>` 的 `checks`，锚点置 `verified`，事务提交后调用 `reconcile_card()`；驳回：补写 `source='human'`、`verdict='fail'`、`review_id=<工单>` 的 `checks`，锚点置 `disputed`，同一事务把该旧卡其他未结工单置 `cancelled` 并触发重写。
+- **边界**：卡片被重写替代、换版或撤稿时，其所有 `pending` 工单置 `cancelled`，已取消或旧卡工单不能再提交决策。`fail` 不经过人工工单，直接重写；中文译本不单独开复核工单。工单 `pending` 期间卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
 
 ### 4.5 项目、索引与问答
 
@@ -252,19 +252,19 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-503 索引更新与当前索引
 
-- **规则**：第一版只保留一个可查询的 active 构建；每次更新创建 `index_builds` 的新完整快照，以旧 active 为基线复制未变分块和向量引用，只重算目标卡，不覆盖 active 的分块/向量。全部成功后在单事务内切换 active，旧 active 置 `superseded`；失败或超时保留旧 active，新构建置 `failed`，写 `failures(module='indexing', ref_id=build_id)` 重试该构建。
-- **双语与模型**：按单张卡提交；英文成功即可切换并使英文可检索，中文失败只重试中文，不阻塞英文。旧版、被替代、撤稿或资格失效的卡不在新 active 保留。嵌入模型变化时创建全量新构建，统一新 `embed_model/embed_version`；补齐并切换前继续用旧 active 及其模型查询，切换后只用新构建的新模型和向量。检索和问答只查询 active 构建。
-- **查询**：当前索引没有可用向量时返回“尚无可用索引”；命中后仍按 3.4 做可索引资格二次校验。
+- **规则**：第一版只保留一个可查询的 active 构建；每次索引更新创建 `index_builds` 的新完整快照，重新筛选当前全部可索引卡片，从零生成全部分块和向量，不复用旧 active 的分块或向量，不覆盖 active 的分块/向量。全部成功后在单事务内切换 active，旧 active 置 `superseded`；任一失败或超时保留旧 active，新构建置 `failed`，写 `failures(module='indexing', ref_id=build_id)` 重试整个构建。
+- **双语与模型**：构建集合只包含当前可索引卡：已就绪的中文译本与英文主卡片一并重建，中文译本尚未就绪时不进入本次构建，不阻塞英文主卡片；旧版、被替代、撤稿或资格失效的卡不在新 active 保留。嵌入模型变化时同样全量重建，统一新 `embed_model/embed_version`；重建完成前继续用旧 active 及其模型查询，切换后只用新构建的新模型和向量。检索和问答只查询 active 构建。
+- **查询**：不单独设置检索前的可用向量检查。没有 active 构建、没有可用向量或没有有效命中时统一按无结果处理；有候选后仍按 3.4 做可索引资格二次校验。
 
 #### FR-504 可索引判定、分块与过期
 
 - **规则**：按 3.4 判定资格。在 building 构建中为卡片正文生成 `card_chunks`（保留 `build_id`、`block_id`、`seq`、`tokens`、`text`、`content_hash`），再写同构建 `card_vectors`；分块文本只来自 `cards.body_json`。同一构建内 `(build_id, card_id, seq)` 唯一，不能直接往 active 冲突写或先删旧块。
-- **双语**：英文主卡片和可用中文译本分别切块、向量化，进入同一 active 构建和同一向量空间；中文缺失或失败不阻塞英文。过期、被替代、撤稿或非当前版本在新构建中排除；旧构建数据不作为当前查询结果。
+- **双语**：英文主卡片和已就绪的中文译本分别切块、向量化，进入同一新构建和同一向量空间；中文译本尚未就绪时不进入本次构建，不阻塞英文主卡片进入索引，待其就绪后触发下一次全量重建。过期、被替代、撤稿或非当前版本在新构建中排除；旧构建数据不作为当前查询结果。
 
 #### FR-505 检索与问答
 
-- **过滤**：支持 `project_id`、`keywords`、`domains`、`stage`；同字段多值 OR，不同字段 AND；`project_id` 通过 `project_papers.paper_id` 的族根行解析到该族当前版本，`keywords` 同时匹配 `papers.keywords` 和 `papers.domains`。只有 `filters`、没有查询或提问时，走列表查询，不调用 `embedding`，不做向量检索。
-- **检索**：有查询或提问时，用当前模型编码，检查当前索引是否有可用向量；有则做向量检索取 `top_k` 候选（默认 8），再用 `is_indexable` 逐条剔除失效卡片，不按相关性重筛，不改 `score`。没有可用向量返回“尚无可用索引”；没有有效命中时纯检索返回空，问答返回固定提示、不调模型并写 `chat_log`。
+- **过滤**：检索的筛选字段统一支持 `project_id`、`keywords`、`domains`、`stage`、`authors`、`journal`、`year`、`title`；列表接口用同名查询参数，`retrieval` / `qa` 放在 `filters` 对象中。同字段多值 OR，不同字段 AND；`project_id` 通过 `project_papers.paper_id` 的族根行解析到该族当前版本，`keywords` 同时匹配 `papers.keywords` 和 `papers.domains`，`authors` 匹配任一作者姓名，`journal` 精确匹配，`year` 按整数匹配，`title` 按 `papers.title` 的文本包含匹配。没有查询或提问文本时走 FR-507 的 Paper 列表查询，不调用 `embedding`，不做向量检索。
+- **检索**：有查询或提问文本时，先按 `filters` 限定范围，读取当前 active 构建及其模型，用该模型编码并做向量检索取 `top_k` 候选（默认 8），再用 `is_indexable` 逐条剔除失效卡片，不按相关性重筛，不改 `score`。没有 active 构建、没有可用向量或没有有效命中时统一按无结果处理：纯检索返回 `hits=[]` 并附 `note`，问答返回固定提示、不调模型并写 `chat_log`；无 active 构建时 `chat_log.index_build_id` 为空。
 - **返回**：纯检索返回 `hits[]`（卡片实际语言、分块、分数、可用锚点出处）；问答在有效命中后由 `qa.py` 调用 DeepSeek 生成回答，并校验引用是否来自本次有效命中，失败时 `chat_log.answer=NULL`、`citations=[]` 并返回错误。`chat_log` 记录 `session_id`、`question`、`answer`、`index_build_id`、不可变 `retrieval`（filters + hits，含文本、语言、content_hash、score、anchors）、答案 `citations`、`model`、`at`，以便索引重建后仍可追溯。
 - **双语命中**：同一段中英文都命中时按 `paper_id + block_id` 只回一条，`lang` 为实际命中语言，另一语言见 `available_langs`；问答只使用代表语言文本。
 
@@ -273,10 +273,10 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 - **规则**：知识卡片列表每篇文献只展示当前版本的一张卡片；页面以英文主卡片为内容来源，有中文译本时在同一张卡内切换中英文。旧版本不展示；中文不可用时只显示英文，英文主卡片不可用时不得只显示中文。
 - **引用**：点击卡片或答案中的引用，按 `body_json.citations.refs` → `anchors` → `source_file_id` / `source_page` / `source_rect` 打开 PDF 对应页，有坐标时高亮；中文译本复用英文卡片的锚点。
 
-#### FR-507 文献元数据精确检索
+#### FR-507 filters 列表查询
 
-- **规则**：提供独立于卡片向量检索和问答的入口，按 `papers.authors`、`journal`、`year` 精确检索，返回 `Paper` 列表，不是卡片分块命中；不依赖当前索引，不调用嵌入模型，没有卡片或 PDF 的文献也可返回。
-- **匹配**：作者匹配任一姓名，期刊精确匹配，年份按整数；同字段多值 OR，不同字段 AND。该入口与“检索 / 问答”分开，不共用检索框。
+- **规则**：没有查询或提问文本时，按 `filters` 返回 `Paper` 列表（`GET /api/v1/papers`）；不调用 `embedding`、不做向量检索，不依赖当前索引，没有卡片或 PDF 的文献也可返回。
+- **元数据条件**：`authors` 匹配任一作者姓名，`journal` 精确匹配，`year` 按整数匹配，`title` 按 `papers.title` 的文本包含匹配；与其他 `filters` 同字段多值 OR，不同字段 AND。
 
 ### 4.6 失败与重试
 
@@ -296,18 +296,18 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 | 正常链路 | PDF 投递 → 门禁与判重 → 提取 → 英文主卡片/中文译本和锚点 → 校验 → 索引 → 检索或问答并有出处 |
 | 重复投递 | 文件哈希或强标识命中产生 `duplicate`；已有 PDF 不重复落盘，缺 PDF 补挂；不重复建行；命中已 `superseded` 的旧版时只记重复，不向旧版补挂 |
 | 双语卡片 | 中文保留英文的节、`block_id`、`citations`、`refs`；中文失败只重试中文；中英文在同一张卡内切换 |
-| 校验存疑 | `uncertain` 生成工单；领取、通过/驳回更新锚点和人工 `checks`；最后一张工单通过后调用协调并继续索引，不能停在状态更新；不再存在 `reviewed` 阶段 |
-| 复核领取 | 领取写入复核人和租约到期时间；租约过期或释放后回到 `pending`，不进入失败队列 |
-| 卡片重写 | 旧卡被替代后，其未结复核工单全部 `cancelled`；旧卡工单不能领取或裁决，历史工单不计入当前卡状态 |
+| 校验存疑 | `uncertain` 生成工单；提交通过/驳回时更新锚点和人工 `checks`；最后一张工单通过后调用协调并继续索引，不能停在状态更新；不再存在 `reviewed` 阶段 |
+| 复核决策 | 提交决策时选择并记录 `reviewer`；只有 `pending` 可提交，并发仅一个成功；不设登录身份校验，不进入失败队列 |
+| 卡片重写 | 旧卡被替代后，其未结复核工单全部 `cancelled`；旧卡工单不能提交决策，历史工单不计入当前卡状态 |
 | 重写与进度 | `papers.stage` 保持历史最高值，不回退但也不再当作当前状态；补扫按当前卡、锚点和未结工单进行 |
 | 锚点校验 | `source_rect` 为空时仍可用 `source_page + source_quote` 取原文并保存 `checks.source_text`；`card_text` 是完整句子，旧轮次迟到结果不能覆盖 |
-| 索引更新 | 只重算目标卡，先在新 building 构建生成，成功后原子切 active；失败保留旧 active 并写 `failures(module='indexing', ref_id=build_id)` |
-| 双语部分成功 | 英文卡成功即可成为 active；中文向量失败只重试中文，不阻塞英文 |
-| 模型切换 | 模型变更只创建全量 building 构建；切换前继续用旧 active 模型，切换后只用新 active 模型和向量 |
+| 索引更新 | 每次索引更新重新筛选全部当前可索引卡，全量重建分块和向量，不复用旧 active；全部成功后原子切 active；任一失败保留旧 active 并写 `failures(module='indexing', ref_id=build_id)` |
+| 双语索引 | 已就绪的中文译本与英文主卡片一起进入全量构建；中文译本尚未就绪时不阻塞英文卡，待其就绪后触发下一次全量重建 |
+| 模型切换 | 模型变更同样全量重建；切换前继续用旧 active 模型，切换后只用新 active 模型和向量 |
 | 问答追溯 | 索引重建后仍可从 `chat_log` 不可变快照还原命中文本、语言、哈希和答案 citations |
 | 撤稿 | 撤稿后立即从检索结果排除，索引移除该篇分块和向量 |
 | 双语检索 | 中英文分块进入同一索引；中文查询可命中中文卡片分块；无中文时仍可跨语言检索英文 |
-| 元数据检索 | 作者/期刊/年份按 OR/AND 组合；无索引、无卡片或无 PDF 也能返回；与问答入口分开 |
+| 检索与过滤 | 同一入口接收文本 + filters：无文本时只按 filters 返回 `Paper` 列表，不调 embedding、不依赖索引，无卡片或无 PDF 也能查；有文本时在 filters 限定范围内走向量检索或问答；authors/journal/year/title（标题包含匹配）等条件按 OR/AND 组合 |
 | 项目上下文 | 项目关联固定挂在文献族根行；新版本成为当前后原项目仍能按族根解析并检索当前版本；项目停用不参与检索；同一文献族可在多个项目共享 |
 
 ## 6 非功能需求
