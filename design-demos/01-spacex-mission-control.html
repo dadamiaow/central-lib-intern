@@ -1,0 +1,2217 @@
+<!doctype html>
+<html lang="zh-Hans" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>CLB · Architecture sandbox</title>
+<style>
+:root{
+  color-scheme:dark;--wire:#738398;--flow-ink:#617183;--flash:#24303c;
+  --base:#0b0e11;--panel:#13181e;--raised:#1b222b;--line:#28323f;--edge:#374453;
+  --text:#f1f4f8;--muted:#a6b2c2;--dim:#91a0b2;--ok:#60dfa6;--wait:#ffc268;--bad:#ff8081;--sync:#62dafa;
+  --mono:"Cascadia Mono",Consolas,"SFMono-Regular",monospace;
+  --gap:14px;--pad:22px;
+  font:14px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  color:var(--text);background:var(--base);scrollbar-color:#415060 #11171e;scrollbar-width:thin
+}
+*{box-sizing:border-box;min-width:0}
+body,h1,h2,h3,h4,p,pre{margin:0}
+button,select{cursor:pointer;color:inherit;font:inherit;background:none;border:0;padding:0}
+button:disabled{cursor:default;opacity:.4}
+button:not(:disabled):hover,select:hover{background-color:#28333f;color:white}
+button:not(:disabled):active{transform:translateY(1px)}
+:focus-visible{outline:2px solid white;outline-offset:-2px}
+svg.i{width:18px;height:18px;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.row,.title,.ctl,.icon,.badge,.legend,.meta,.tool,.tabs,.key,.nodeTop,summary{display:flex;align-items:center;gap:9px}
+.row,.title,.nodeTop{justify-content:space-between}
+code,.mono,pre,.badge,.meta,.key,.count,.status,.section,.op,.data,.tag,.nodeSub,.field,.val,.time,kbd{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.meta,.key,.section,.badge,.op,.tag{font-size:12px;letter-spacing:.06em}
+.meta,.key,.legend,.section,.tag,.time{color:var(--muted)}
+small{font-size:12px}
+.icon{width:30px;height:30px;justify-content:center;border-radius:4px;color:var(--muted);flex:none}
+.icon .i{width:16px;height:16px}
+.spacer{margin-left:auto}
+.bar,main{max-width:1960px;margin:auto}
+.dot{width:7px;height:7px;background:currentColor;border-radius:50%;display:inline-block;flex:none}
+.ok{color:var(--ok)}.wait{color:var(--wait)}.bad{color:var(--bad)}.sync{color:var(--sync)}
+.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:7px 14px;padding:14px var(--pad) 9px}
+.select{position:relative}
+select,.ctl{height:38px;border:1px solid var(--edge);border-radius:5px;background:var(--raised);font-weight:550}
+select{padding:0 36px 0 14px;appearance:none;width:100%;font-size:14px}
+.select .i{position:absolute;right:10px;top:10px;pointer-events:none;color:var(--muted)}
+.choose{gap:14px;justify-content:start}
+.choose .select{width:245px}
+.ctl{padding:0 14px;justify-content:center;white-space:nowrap;gap:8px}
+.ctl svg.i{width:16px}
+.ctl.primary{background:#ecf1f6;color:#0b1118;border-color:#ecf1f6}
+.ctl.primary:hover:not(:disabled){background:white;color:#10151b}
+.ctl.quiet{background:none;border-color:transparent;color:var(--muted)}
+#play{min-width:117px}
+.count{white-space:nowrap;font-size:14px;flex:none}
+.count span{color:var(--dim)}
+#progress{display:flex;flex:1;height:32px;align-items:stretch;gap:2px}
+#progress button{flex:1;position:relative}
+#progress button:before{content:"";display:block;height:5px;border-radius:1px;background:#394451}
+#progress .past:before{background:var(--ok)}
+#progress .present:before{background:currentColor;height:9px}
+#progress button:hover:before{background:white}
+main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--gap);padding:0 var(--pad) 18px;height:calc(100dvh - 101px);min-height:710px}
+.panel{border:1px solid var(--line);border-radius:7px;background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.title{min-height:46px;border-bottom:1px solid var(--line);padding:6px 13px 6px 17px;gap:8px;flex-wrap:wrap;background:#161c23;border-radius:7px 7px 0 0}
+h2{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;letter-spacing:.005em}
+h2 .i{color:#b3c0d2}
+.legend{gap:16px;font-size:12px}
+.legend span,.legend label{display:flex;gap:7px;align-items:center}
+.legend i{width:9px;height:9px;border:1px solid #cbd4df;border-radius:2px}
+.legend .keyMark{background:#365f67;border-color:#719199}
+.legend .trail{background:var(--ok);border-color:var(--ok)}
+.legend .blocked{border-color:var(--bad);transform:rotate(45deg)}
+#map{flex:1;position:relative;display:grid;grid-template-rows:repeat(4,1fr);padding:0 26px 23px;
+ background-color:#0f141a;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Ccircle cx='9' cy='9' r='.85' fill='%23282f39'/%3E%3C/svg%3E")}
+#lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.lane{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:clamp(22px,2vw,42px);grid-template-rows:minmax(42px,1fr) minmax(min-content,2.15fr);padding-bottom:11px;position:relative}
+.lane h3{grid-column:1/-1;display:flex;align-items:center;gap:11px;font-size:15px;letter-spacing:.005em;font-weight:600}
+.lane .section{font-weight:500;letter-spacing:.075em;font-size:12px}
+.lane h3:before{content:"";width:3px;height:13px;background:#4b5a6b}
+.lane.live h3:before{background:var(--signal)}
+.lane.live .section{color:var(--signal)}
+.lane h3 .status{margin-left:auto;font-size:12px;display:flex;gap:6px;font-weight:400;align-items:center}
+.node{border:1px solid #364251;display:flex;flex-direction:column;align-items:stretch;justify-content:center;background:#1a212a;border-radius:5px;text-align:left;padding:10px 13px;position:relative}
+.nodeTop{margin-bottom:7px;gap:2px;color:var(--muted)}
+.nodeTop svg.i{width:21px;height:21px}
+.tag{letter-spacing:.015em;line-height:1.3;white-space:nowrap}
+.http .tag{color:var(--sync)}
+.nodeName{font-size:15px;font-weight:600;color:#e0e6ee;letter-spacing:-.15px}
+.nodeSub{font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere;line-height:1.35}
+.node.visited{border-color:#396251;background:#142320}
+.visited .nodeTop svg.i{color:var(--ok)}
+.node.current,.node.blocked{border-color:var(--signal);box-shadow:inset 0 0 0 .5px var(--signal);background:color-mix(in srgb,var(--signal) 9%,#13181e)}
+.node.current .nodeTop svg,.node.blocked .nodeTop svg{color:var(--signal)}
+.current .nodeName{color:white}
+.node.blocked:before,.node.isGate:before{content:"";width:9px;height:9px;transform:rotate(45deg);position:absolute;left:7px;top:-4px;background:var(--signal);outline:2px solid var(--panel)}
+.node.current:after{content:"";position:absolute;top:-4px;left:calc(50% - 9px);height:6px;width:18px;background:var(--signal);border-radius:2px}
+#recovery{border-top:1px solid var(--line);padding:13px 20px;display:flex;gap:12px;align-items:center;background:#141a21;border-radius:0 0 7px 7px;flex-wrap:wrap}
+#recovery button{border-radius:4px;display:flex;align-items:center;gap:8px;padding:5px 7px;font-weight:550;font-size:13px}
+#recovery button.current{outline:1px solid var(--signal);color:var(--signal)}
+#recovery .meta{letter-spacing:0}
+#recovery svg{color:var(--muted)}
+#recovery .link{border-top:1px dashed #516070;flex:1;min-width:8px}
+#recovery .link:after{content:"";float:right;margin-right:2px;width:6px;height:6px;border-right:1px solid #718398;border-top:1px solid #718398;transform:translateY(-4px) rotate(45deg)}
+aside{display:grid;grid-template-rows:auto minmax(270px,1.6fr) minmax(205px,1fr);gap:var(--gap);min-height:0}
+.badge{color:var(--signal);background:color-mix(in srgb,currentColor 7%,transparent);border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:4px;padding:3px 8px;letter-spacing:.03em}
+#unit{padding:13px 17px 14px;display:grid;gap:7px;overflow-wrap:anywhere}
+#unit .fn{font:14px/1.4 var(--mono);color:#b9c5d3}
+.fn strong{color:#f1f4f8}
+.route{font:13px/1.4 var(--mono);color:var(--sync)}
+#unit p{line-height:1.4;color:#e0e6ee}
+.guard{display:flex;gap:8px;align-items:flex-start;color:#b3becc;font-size:14px;line-height:1.35}
+.guard svg.i{width:16px;height:16px;margin-top:2px}
+.tabs{gap:2px;background:#0e1319;border:1px solid var(--line);padding:2px;border-radius:5px}
+.tabs button{color:var(--muted);font-size:12px;font-weight:550;border-radius:3px;min-height:23px;padding:2px 10px;white-space:nowrap}
+.tabs [aria-pressed=true]{background:#303b48;color:white}
+.scroll{overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
+#db,#payload{flex:1}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;padding:7px 14px;min-height:34px;color:var(--muted)}
+summary::-webkit-details-marker{display:none}
+summary:hover{background:#202a34}
+summary .i{width:15px;height:15px}
+details[open]>summary .arrow{transform:rotate(90deg)}
+.touched>summary{color:#f1f4f8;background:#1b232c}
+summary code{font-size:14px;font-weight:550}
+.op{letter-spacing:.035em;font-weight:600;background:#2c3641;border-radius:3px;padding:2px 6px;color:#d5dfe9}
+.op.write{background:#203d33;color:var(--ok)}
+.qty{font-size:12px;font-family:var(--mono);color:var(--muted)}
+.fields{padding:6px 14px 7px 35px}
+.record+.record{border-top:1px solid var(--line)}
+.field{font-size:13px;display:grid;grid-template-columns:32% minmax(0,1fr) 18px minmax(0,1.55fr);gap:6px;align-items:baseline;line-height:1.5;padding:2px 0;overflow-wrap:anywhere}
+.field .i{width:14px;height:14px;color:#7d8da1;align-self:center}
+.keyname{color:#b8c4d3}
+.before,.null{color:#94a3b6}
+.full{grid-column:2/-1}
+.more{font-size:12px;color:#bfccdc;text-decoration:underline;text-underline-offset:3px;margin:4px 0;padding:2px 0}
+.recordhead{color:var(--muted);font:12px var(--mono);padding:5px 0;overflow-wrap:anywhere}
+pre{padding:13px 16px;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;color:#a9b9cc;background:#0f141a;border-radius:0 0 7px 7px}
+.digest{word-break:break-all}.jsonkey{color:#c4d4e8}.string{color:#e6ebf2}.literal{color:#a5b3c3}
+dialog{color:var(--text);background:var(--panel);padding:0;border:1px solid var(--edge);border-radius:8px;width:min(680px,94vw);max-height:91dvh}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#05080bc9}
+dialog.wide{width:min(1080px,95vw);height:88dvh}
+dialog .panel{flex:1}
+#closeRow{padding:10px 15px 10px 20px;border-bottom:1px solid var(--edge);background:var(--raised)}
+#info{padding:20px;overflow-wrap:anywhere}
+#info h3{font:12px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+#info p{margin-bottom:17px;line-height:1.55}
+#info p:last-child{margin:0}
+#info code{font-size:14px;color:#e1e8f2}
+#info .ctl{margin:5px 0;height:auto;min-height:36px;white-space:normal;text-align:left}
+dialog .expand{display:none}
+dialog #map{min-height:min-content;flex:1 0 auto}
+dialog #flow{overflow:auto}
+@media(max-width:1300px){.diffkey{display:none}}
+@media(max-width:1340px){
+ :root{--pad:15px;--gap:11px}
+ .bar{column-gap:12px}.choose .select{width:207px}.ctl{padding:0 11px}
+ .node{padding:9px}.nodeName{font-size:14px}
+ .lane{column-gap:21px}#map{padding-inline:21px}
+ .fields{padding-left:20px}.field{font-size:12px}
+}
+@media(min-width:1021px) and (max-width:1260px){
+ main{height:auto;min-height:max(800px,calc(100dvh - 101px))}
+ #map{min-height:min-content}
+ #db,#payload{contain:size}
+ .lane{grid-template-rows:minmax(45px,1fr) minmax(min-content,2.15fr)}
+ .nodeTop{flex-wrap:wrap}
+}
+@media(max-width:1160px){
+ main{grid-template-columns:minmax(0,1.4fr) minmax(415px,1fr);min-height:820px}
+
+ .nodeTop{flex-wrap:wrap}.nodeTop svg.i{width:18px;height:18px}
+ .nodeSub{font-size:12px}#recovery{padding:12px;gap:6px}
+ .title{padding-inline:11px}.title h2{font-size:14px;gap:7px}.tabs button{padding-inline:6px}
+}
+@media(max-width:1020px){
+ main{display:flex;flex-direction:column;height:auto;min-height:0}
+ #map{min-height:max-content}aside{grid-template-rows:auto 430px 340px}
+ .node{padding:10px 12px;min-height:92px}.bar{gap:6px}
+ .choose .meta{display:none}
+ .choose .select{width:194px}.ctl{font-size:13px;padding-inline:8px}
+ .legend{gap:10px}.scroll{overscroll-behavior:auto}
+}
+@media(max-width:710px){
+ .bar{position:sticky;top:0;background:var(--base);z-index:3;padding-inline:10px;border-bottom:1px solid var(--line);margin-bottom:10px}
+ :root{--pad:10px}
+ .bar{display:flex;flex-wrap:wrap;justify-content:space-between;padding-block:10px}
+ .choose{width:100%;justify-content:space-between}.choose .meta{display:flex}.choose .select{width:72%}
+ .progressLine{width:100%}.transport{width:100%;justify-content:space-between;gap:4px}
+ .transport .ctl{flex:auto;font-size:12px;padding:0 4px;gap:4px}
+ #play{min-width:0}.transport .ctl .i{width:14px}
+ .legend{display:none}#map,dialog #map{min-height:min-content;padding:0 16px 18px;grid-template-rows:auto}
+ .lane{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto;gap:20px 22px;padding-bottom:15px}
+ .lane h3{margin-top:20px;gap:7px;font-size:14px;flex-wrap:wrap}
+ .node{padding:9px 8px}.nodeName{overflow-wrap:anywhere}
+ #recovery .link{display:none}#recovery{justify-content:space-between}
+ #recovery .meta{width:100%;order:3;padding-left:7px}
+ .fields{padding:6px 10px}.field{grid-template-columns:30% 1fr 14px 1.45fr;gap:4px}
+ .title{gap:4px;padding:7px 9px}.title h2{font-size:14px}
+ .tabs button{padding:2px 5px}#unit{padding:12px}
+ #info{padding:15px}
+}
+@media(max-width:420px){
+ .transport .ctl .i{display:none}
+ .title h2 .i{display:none}.title h2{font-size:13px}
+ .tag{white-space:normal}.nodeTop{gap:3px}
+ .lane h3 .status{width:100%;margin:0}
+}
+/* The inspector starts with step intent and the essential changes. */
+
+#languages button{padding:4px 11px;font-size:13px}
+aside{grid-template-rows:auto minmax(270px,1fr) auto}
+aside:has(#snapshot.show){grid-template-rows:auto minmax(240px,1.3fr) minmax(195px,1fr)}
+aside .title{min-height:54px;padding:9px 16px 9px 20px}
+#unit{padding:18px 20px 20px;gap:14px}
+#unit p{font-size:15px;line-height:1.65;color:var(--text)}
+#unit code{font:13px/1.6 var(--mono);color:var(--muted)}
+#unit .route{line-height:1.6}
+#boundary{padding:3px 7px;font-size:12px;background:none;border:none}
+#toggleJSON{font-weight:600;font-size:15px;border-radius:4px;padding:5px 0}
+#toggleJSON svg{color:var(--muted)}
+#toggleJSON span svg{width:15px}
+#toggleJSON[aria-expanded=true] span svg{transform:rotate(180deg)}
+#snapshot:not(.show) #tabs,#snapshot:not(.show) #payload{display:none}
+#snapshot:not(.show) .title{border-bottom:none;border-radius:7px}
+dialog #snapshot:not(.show) #tabs{display:flex}
+dialog #snapshot:not(.show) #payload{display:block}
+dialog #toggleJSON span svg{display:none}
+dialog #toggleJSON{pointer-events:none}
+#snapshot:not(.show) .expand{margin-left:auto}
+#snapshot .title{gap:6px}
+#register .title,#snapshot .title{background:var(--panel)}
+#register summary{padding:13px 16px;gap:10px}
+#register .touched>summary{background:none}
+#register details[open]>summary{color:var(--text)}
+#register summary:hover{background:var(--raised)}
+#register .fields{padding:0 20px 15px 40px}
+#register .field{font-size:14px;line-height:1.6;padding:6px 0}
+#register .more,#readGroup{font-size:13px;padding:4px 0;color:var(--muted);text-decoration:none}
+#register .more:hover,#readGroup:hover{color:var(--text);text-decoration:underline;text-underline-offset:4px}
+#readGroup{padding:13px 16px;width:100%;display:flex;gap:10px;align-items:center}
+#readGroup .i{width:15px}
+#readGroup[aria-expanded=true] .i{transform:rotate(90deg)}
+#register .op{background:none;padding:0;letter-spacing:0}
+#register .op:not(.write){color:var(--muted)}
+#register .recordhead{line-height:1.6}
+#register .fields:not(.complete) .field.add{grid-template-columns:38% minmax(0,1fr)}
+#register .fields:not(.complete) .field.add .full{color:#e6edf4}
+@media(max-width:1260px){
+ #register .fields{padding-left:24px}
+ #register .field{font-size:13px}
+}
+@media(max-width:1020px){
+ aside{grid-template-rows:auto auto auto}
+ aside:has(#snapshot.show){grid-template-rows:auto auto 310px}
+ aside #db{max-height:420px}
+}
+@media(max-width:710px){
+ aside .title{padding:8px 10px}
+ #register .fields{padding-inline:12px}
+ #register .field{font-size:12px}
+ #register summary{padding:12px;gap:6px}
+ #unit{padding:14px}
+
+ #languages button{padding:4px 6px;font-size:12px}
+ #stepName{overflow-wrap:anywhere}
+ #toggleJSON{font-size:14px}
+ #snapshot.show .title{flex-wrap:wrap}
+ #snapshot.show #tabs,dialog #snapshot #tabs{order:3;width:100%;margin-bottom:4px}
+ #snapshot.show .expand{margin-left:auto}
+}
+/* Topology views use fixed grid channels for the connections between nodes. */
+[hidden]{display:none!important}
+#board{font-size:13px;height:32px;margin-left:12px;padding:0 11px}
+#views button{padding:4px 10px;font-size:13px}
+#views button[aria-pressed=true]{color:white}
+#flow .title #motion{width:auto;color:var(--muted);font-size:12px;gap:6px;padding-inline:5px}
+#motion:after{content:"";width:20px;height:10px;border:1px solid #8795a7;border-radius:10px;background:radial-gradient(circle at 5px center,#a5b4c4 3px,transparent 3.5px)}
+#motion[aria-pressed=true]:after{background:radial-gradient(circle at 15px center,#fff 3px,transparent 3.5px);background-color:#435265}
+#flow .title{gap:7px}
+#diagram{container-type:inline-size;min-height:0;flex:1;overflow:auto;background-color:#0f141a;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Ccircle cx='9' cy='9' r='.85' fill='%23282f39'/%3E%3C/svg%3E")}
+:is(#graph,#previewGraph){position:relative;display:grid;min-width:552px;min-height:575px;height:100%;padding:16px 25px 25px;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:36px;grid-template-rows:38px repeat(6,minmax(60px,1fr));row-gap:21px;align-items:stretch}
+:is(#graph,#previewGraph).data{grid-template-rows:repeat(4,minmax(78px,1fr));row-gap:52px;column-gap:46px;padding:38px 30px}
+:is(#graph,#previewGraph) .heading{display:flex;line-height:1.22;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#c7d1dd}
+.heading code{font-size:12px;color:var(--dim)}
+:is(#graph,#previewGraph) svg.wires{position:absolute;width:100%;height:100%;inset:0;overflow:visible;pointer-events:none}
+.vertex{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:7px 10px;font-size:14px;background:var(--raised);border:1px solid var(--edge);border-radius:5px;text-align:left;transition:opacity .16s,border-color .16s}
+.vertex .tool{font-weight:600;gap:6px;line-height:1.28}
+.vertex .i{width:16px;height:16px;color:var(--muted)}
+.vertex small{color:var(--muted);font:12px/1.22 var(--mono);overflow-wrap:anywhere}
+.vertex small.sync{color:var(--sync)}
+.network .vertex small{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vertex.done{border-color:#3f7865;background:#142320}
+.vertex.focused,.vertex.halt{background:color-mix(in srgb,var(--signal) 9%,#13181e);border-color:var(--signal);box-shadow:inset 0 0 0 .5px var(--signal)}
+.vertex.focused .i,.vertex.halt .i{color:var(--signal)}
+.vertex.dim,.wires .dim{opacity:.24}
+.vertex.linked{outline:1px solid #95a9c0;outline-offset:2px}
+.vertex code{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.vertex .tableHead{display:flex;justify-content:space-between;width:100%;align-items:center;gap:5px}
+.vertex .tableHead small{font-size:12px}
+.data .vertex{gap:9px}
+#diagramKey{display:flex;align-items:center;gap:10px;min-height:54px;flex-wrap:wrap;padding:12px 19px;font-size:13px;color:var(--muted);border-top:1px solid var(--line)}
+#diagramKey .rule{width:25px;display:inline-block;border-top:2px solid #8d9db0}
+#diagramKey .dash{border-top-style:dashed}
+#diagramKey .rule+span{margin-right:10px}
+.notePin{position:absolute;right:-5px;top:-8px;border-radius:4px;border:1px solid #8a9bab;background:#25313d;color:#fff;padding:0 5px;font:12px/17px var(--mono);min-width:18px;text-align:center}
+@keyframes arrive{from{outline:3px solid var(--signal);outline-offset:3px}to{outline:1px solid transparent;outline-offset:7px}}
+@keyframes readout{from{background:var(--flash)}to{background:transparent}}
+body.animate .vertex.focused,body.animate .node.current{animation:arrive .6s ease-out}
+body.animate #db details[open].touched>summary{animation:readout .55s ease-out}
+@media(prefers-reduced-motion:reduce){.vertex{transition:none}}
+@media(max-width:1290px){#flow .legend{display:none}#motion{margin-left:auto}}
+@media(max-width:1020px){#diagram{flex:none;height:655px}#board{margin-left:4px}}
+@media(max-width:560px){
+ #views button{padding:4px 6px;font-size:12px}
+ #flow .title{padding-inline:7px;gap:3px}
+ #flow .title .icon{width:25px}
+
+ #diagram{height:600px}
+}
+.graphHint{align-self:center;font-size:13px;color:var(--muted);text-align:center}
+.wires g{color:var(--ink);opacity:var(--alpha);transition:opacity .14s}
+.wires .faded{opacity:.075}
+.wires .bright{opacity:1;color:#d4e0eb}
+.related{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:20px}
+.related button{padding:7px 10px;border:1px solid var(--edge);border-radius:4px;text-align:left;overflow-wrap:anywhere}
+#info .related code{color:var(--muted);font-size:12px}
+#flow .title #motion{margin-left:auto}
+#flow .legend:not([hidden])+#motion{margin-left:0}
+@media(max-width:1290px){#flow .legend:not([hidden])+#motion{margin-left:auto}}
+.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+#info .tools .ctl{font-size:13px;margin:0;padding:6px 10px}
+#info .subtle,.subtle{font-size:13px;color:var(--muted);line-height:1.6}
+.issue,.reply,.compare,.empty{border:1px solid var(--edge);border-radius:5px;padding:14px 16px;display:grid;gap:8px;width:100%;text-align:left;margin:12px 0}
+.issue,.compare{background:var(--raised)}
+.empty{border-style:dashed;text-align:center;color:var(--muted);padding:32px 16px}
+.bodyText{overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.7}
+#info .compare h3,#info .compare p{margin:0}
+#info .compare h3:nth-of-type(2){border-top:1px solid #3d4a59;padding-top:14px;margin-top:6px}
+#discussion{display:grid;gap:14px;padding-top:8px}
+#discussion label{display:grid;gap:7px;color:#ced8e2}
+#discussion input,#discussion textarea{border-radius:4px;background:#0d1319;color:var(--text);border:1px solid var(--edge);font:14px/1.6 "Segoe UI",system-ui,sans-serif;resize:vertical;width:100%;padding:9px 12px}
+.proposal{border:1px solid var(--edge);border-radius:4px}
+.proposal summary{padding:12px}
+.proposal label{margin:10px 12px}
+.reply details{border:0}
+.reply summary{padding:0;font-size:13px}
+#recovery button{position:relative}
+#info #notice{color:var(--muted)}
+@container(max-width:740px){
+ :is(#graph,#previewGraph),:is(#graph,#previewGraph).data{padding-inline:19px;column-gap:30px}
+ :is(#graph,#previewGraph) .vertex{padding:7px}
+ :is(#graph,#previewGraph) .heading{font-size:13px;gap:4px}
+ :is(#graph,#previewGraph) .tool{font-size:13px}
+ :is(#graph,#previewGraph) .vertex .tool .i{display:none}
+ :is(#graph,#previewGraph) .vertex code{font-size:12px}
+ :is(#graph,#previewGraph) .vertex .tableHead{flex-wrap:wrap}
+}
+@media(max-width:430px){
+ #flow .title #motion{font-size:0;gap:0}
+ #flow .title{gap:1px}
+ #views button{padding-inline:5px}
+}
+#info .sourceDoc{color:var(--muted);font-size:13px;text-underline-offset:3px;padding:6px 0}
+#info .sourceDoc:hover{color:white}
+#diagramKey{line-height:1.45}
+#dialogHeading{overflow-wrap:anywhere}
+/* One control bar for the standalone and embedded views. */
+.progressLine{grid-column:1/-1;grid-row:2}
+.actions{justify-content:flex-end;gap:8px}
+#board{margin:0}
+#theme,#help{color:var(--text)}
+#theme .i,#help .i{width:19px;height:19px}
+@media(max-width:1160px){
+ .bar{grid-template-columns:auto 1fr auto}
+ .choose .meta{display:none}
+ .choose .select{width:185px}
+ .transport{justify-content:center;gap:5px}
+ .transport .ctl{padding-inline:9px;font-size:13px}
+ #play{min-width:0}
+ .actions{gap:4px}
+ #languages button{font-size:12px;padding:5px 7px}
+}
+@media(max-width:1020px){
+ .bar{grid-template-columns:auto 1fr}
+ .actions{grid-row:1;grid-column:2}
+ .transport{grid-column:1/-1;grid-row:2;justify-content:start}
+ .progressLine{grid-row:3}
+ .choose .meta{display:flex}
+ .choose .select{width:214px}
+}
+@media(max-width:710px){
+ .bar{display:flex;flex-wrap:wrap}
+ .actions{order:-1;width:100%;justify-content:start}
+ #languages{margin-left:auto}
+ #board{padding:0 7px;font-size:12px;gap:4px}
+ .choose .select{width:74%}
+ .transport{justify-content:space-between}
+ .transport .ctl{padding:0 4px;font-size:12px}
+}
+@media(max-width:380px){
+ #board svg{display:none}
+ #languages button{padding-inline:4px}
+}
+.keyed:is(.node,.vertex):not(.current,.focused,.blocked,.halt,.done,.visited){border-color:#719199;background:#21373f}
+:root[data-theme=light]{
+ color-scheme:light;--base:#f5f3ee;--panel:#fffefa;--raised:#f6f6f1;--line:#d7dad3;--edge:#c2ccc7;
+ --text:#1e393e;--muted:#4b6569;--dim:#586c6f;--ok:#137052;--wait:#94500c;--bad:#af342d;--sync:#00687f;
+ --teal:#365f67;--coral:#f38b6e;--wire:#3e676f;--flow-ink:#54767b;--flash:#bde2d5;
+ scrollbar-color:#a9bbb8 #f3f3ed
+}
+[data-theme=light] :focus-visible{outline-color:#005771;outline-offset:2px}
+[data-theme=light] button:not(:disabled):hover,[data-theme=light] select:hover{background-color:#e1ebe7;color:#163a40}
+[data-theme=light] :is(.ctl,select,.title,#recovery,pre){background:var(--panel)}
+[data-theme=light] .ctl.quiet{background:none}
+[data-theme=light] :is(.ctl.primary,.tabs [aria-pressed=true],#views button[aria-pressed=true]){background:var(--teal);color:white;border-color:var(--teal)}
+[data-theme=light] .ctl.primary:hover:not(:disabled){background:#234951;color:white}
+[data-theme=light] #progress button:not(.past,.present):before{background:#ccd6d2}
+[data-theme=light] #progress button:hover:before{background:#355d62}
+[data-theme=light] #progress .present:before{background:#d45639}
+[data-theme=light] :is(#map,#diagram){
+ background-color:#f0ebe3;
+ background-image:radial-gradient(#cfcac265 .85px,transparent 1px);
+ background-size:18px 18px
+}
+[data-theme=light] :is(#graph,#previewGraph) .heading,[data-theme=light] #discussion label,[data-theme=light] :is(.lane h3,.nodeName,.string,.touched>summary){color:var(--text)}
+[data-theme=light] .lane h3:before{background:#89a4a1}
+[data-theme=light] .lane.live h3:before{background:#d95f43}
+[data-theme=light] .lane.live .section{color:#a6422f}
+[data-theme=light] :is(.node,.vertex){border-color:#b6c4be;background:#fffef9;border-radius:4px}
+[data-theme=light] :is(.node.visited,.vertex.done){background:#ddede3;border-color:#7fb09d}
+[data-theme=light] .keyed:is(.node,.vertex){background:var(--teal);color:#fff;border-color:var(--teal)}
+[data-theme=light] .keyed :is(.nodeName,.tool,.tableHead){color:white}
+[data-theme=light] .keyed :is(.tag,.nodeTop,.nodeSub,small,.i){color:#dfedea}
+[data-theme=light] .keyed:is(.visited,.done){box-shadow:inset 4px 0 #73d9af}
+[data-theme=light] :is(.node.current,.vertex.focused){background:var(--coral);border-color:#ca5c45;color:#2d302e;box-shadow:none}
+[data-theme=light] :is(.node.current,.vertex.focused) :is(.tag,.nodeTop,.nodeName,.nodeSub,.i,small,.tableHead,.tool){color:#302c26}
+[data-theme=light] .node.current:after{background:#973d2a}
+[data-theme=light] :is(.node.blocked,.node.isGate,.vertex.halt){background:#ffe3db;border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad);color:#842d26}
+[data-theme=light] :is(.node.blocked,.node.isGate,.vertex.halt) :is(.nodeTop,.tag,.nodeName,.nodeSub,.i,small,.tool){color:#842d26}
+[data-theme=light] button:is(.node,.vertex):hover{outline:2px solid var(--teal);outline-offset:2px;background-color:#e3efea;color:var(--text)}
+[data-theme=light] button:is(.node,.vertex):hover :is(.nodeTop,.tag,.nodeName,.nodeSub,.i,small,.tool,.tableHead){color:var(--text)}
+[data-theme=light] :is(.vertex.linked,.legend i){outline-color:var(--teal)}
+[data-theme=light] .legend i:not(.trail,.blocked,.keyMark){background:var(--coral);border-color:#ca5c45}
+[data-theme=light] .wires .bright{color:#112f34}
+[data-theme=light] #diagramKey .rule{border-color:var(--teal)}
+[data-theme=light] #motion[aria-pressed=true]:after{background-color:var(--teal);border-color:var(--teal)}
+[data-theme=light] :is(.tabs,summary:hover){background:#eef0eb}
+[data-theme=light] :is(.guard,h2 .i,.field .i,.keyname,.before,.null,.literal,.jsonkey,pre){color:var(--muted)}
+[data-theme=light] :is(#register .fields:not(.complete) .field.add .full,#info .sourceDoc:hover){color:var(--text)}
+[data-theme=light] .jsonkey{color:var(--sync)}
+[data-theme=light] #discussion :is(input,textarea){background:white}
+[data-theme=light] #info .compare h3:nth-of-type(2){border-color:var(--line)}
+[data-theme=light] dialog::backdrop{background:#19333665}
+[data-theme=light] .notePin{background:#233f45;border-color:var(--panel)}
+[data-theme=light] #info code{color:var(--text)}
+#editor .tools{margin:10px 0}
+dialog:has(#editor:not([hidden])):not(.wide){width:min(1360px,96vw)}
+@media(min-width:1120px){
+ #editor{display:grid;grid-template-columns:minmax(420px,2fr) minmax(568px,3fr);gap:20px}
+ #editor .editorFields{padding-top:7px}
+}
+@media(max-width:1119px){
+ dialog:has(#editor):not(.wide){width:min(840px,96vw)}
+}
+#editor label{display:flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap}
+#editor input[type=checkbox]{accent-color:var(--sync)}
+.connection{display:grid;grid-template-columns:1fr 1.3fr auto auto;gap:8px;align-items:center;margin:7px 0}
+.connection select,.connection input[type=text]{background:var(--panel);color:var(--text);width:100%;font:13px/1.5 var(--mono);border:1px solid var(--edge);border-radius:4px;height:36px;padding:5px 8px}
+.connection select{appearance:auto}
+.connection .icon{font-size:21px}
+#changes{background:var(--raised);padding:12px;font:13px/1.65 var(--mono);border-radius:4px}
+.previewArea{overflow:auto;container-type:inline-size}
+#previewGraph{border:1px solid var(--line);height:clamp(575px,74dvh,720px);background:var(--base);border-radius:4px}
+#previewGraph .vertex{pointer-events:none}
+#previewGraph .editing{outline:2px solid var(--sync);outline-offset:3px}
+#previewGraph .notePin{display:none}
+@media(max-width:530px){
+ .connection{grid-template-columns:1fr auto auto}
+ .connection input[type=text]{grid-row:2;grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<!-- ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true"><symbol viewBox="0 0 24 24" id="i-FileText"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-CircleHelp"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-ChevronDown"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-ChevronLeft"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-ChevronRight"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-RotateCcw"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Workflow"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Maximize2"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-SquareTerminal"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Info"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Database"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Braces"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-X"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-CornerLeftUp"><path d="M14 9 9 4 4 9"/><path d="M20 20h-7a4 4 0 0 1-4-4V4"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-ShieldCheck"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-ArrowRight"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Play"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Pause"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-CornerDownRight"><path d="m15 10 5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Upload"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-ScanText"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8h8"/><path d="M7 12h10"/><path d="M7 16h6"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-ListChecks"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Archive"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-FileScan"><path d="M20 10V8a2.4 2.4 0 0 0-.706-1.704l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h4.35"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M16 14a2 2 0 0 0-2 2"/><path d="M16 22a2 2 0 0 1-2-2"/><path d="M20 14a2 2 0 0 1 2 2"/><path d="M20 22a2 2 0 0 0 2-2"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-FilePenLine"><path d="M14.364 13.634a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506l4.013-4.009a1 1 0 0 0-3.004-3.004z"/><path d="M14.487 7.858A1 1 0 0 1 14 7V2"/><path d="M20 19.645V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l2.516 2.516"/><path d="M8 18h1"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Link2"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Languages"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-GitPullRequestArrow"><circle cx="5" cy="6" r="3"/><path d="M5 9v12"/><circle cx="19" cy="18" r="3"/><path d="m15 9-3-3 3-3"/><path d="M12 6h5a2 2 0 0 1 2 2v7"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-ScanSearch"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-ListFilter"><path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Stamp"><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13"/><path d="M20 15.5a2.5 2.5 0 0 0-2.5-2.5h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1z"/><path d="M5 22h14"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Layers"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-DatabaseZap"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 15 21.84"/><path d="M21 5V8"/><path d="M21 12L18 17H22L19 22"/><path d="M3 12A9 3 0 0 0 14.59 14.87"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Search"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-BookOpen"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-TriangleAlert"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-RefreshCcw"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-FileX2"><path d="M11 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v5"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="m15 17 5 5"/><path d="m20 17-5 5"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Globe"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+<symbol viewBox="0 0 24 24" id="i-Cpu"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol></svg>
+<nav class="bar" aria-label="Scenario playback">
+ <label class="choose row"><span class="meta">SCENARIO</span><span class="select" data-icon="ChevronDown"><select id="scenario" aria-label="Scenario"></select></span></label>
+ <div class="row progressLine"><button class="count row" id="count" title="Choose a step" aria-live="polite"></button><div id="progress"></div></div>
+ <div class="transport tool">
+  <button class="ctl" id="prev" title="Previous step (Left arrow)" data-icon="ChevronLeft">Prev Step</button>
+  <button class="ctl primary" id="next" title="Next step (Right arrow)">Next Step<span data-icon="ChevronRight"></span></button>
+  <button class="ctl" id="play"></button>
+  <button class="ctl quiet" id="reset" data-icon="RotateCcw">Reset</button>
+ </div>
+ <div class="actions tool">
+  <button class="ctl" id="board" data-icon="FilePenLine"><span id="boardLabel"></span></button>
+  <div id="languages" class="tabs" role="group" aria-label="Language / 界面语言">
+    <button id="english" lang="en">English</button><button id="chinese" lang="zh-Hans">简体中文</button>
+  </div>
+  <button class="icon" id="theme"></button>
+  <button class="icon" data-icon="CircleHelp" id="help" aria-label="Guide and source" title="Guide and source"></button>
+ </div>
+</nav>
+<main>
+ <section class="panel" id="flow">
+  <div class="title">
+   <div class="tabs" id="views" role="group">
+    <button data-view="flow">流程图</button><button data-view="network">业务拓扑</button><button data-view="data">数据拓扑</button>
+   </div>
+   <div class="legend spacer"><span><i></i>Current</span><span><i class="trail"></i>Traversed</span><span><i class="blocked"></i>Blocked</span><span><i class="keyMark"></i>Key</span></div>
+   <button class="icon" id="motion"></button>
+   <button class="icon expand" data-icon="Maximize2" aria-label="Expand signal flow"></button>
+  </div>
+  <div id="map"><svg id="lines" aria-hidden="true"></svg></div>
+  <div id="recovery"></div>
+  <div id="diagram" tabindex="0" hidden><div id="graph"></div></div>
+  <div id="diagramKey" hidden></div>
+ </section>
+ <aside aria-label="Telemetry inspector">
+  <section class="panel">
+   <div class="title"><h2 data-icon="SquareTerminal"><span id="stepName"></span></h2><div id="boundary" class="badge spacer"></div><button id="inspect" class="icon" data-icon="Info" title="Inspect code boundary" aria-label="Inspect code boundary"></button></div>
+   <div id="unit" aria-live="polite"></div>
+  </section>
+  <section class="panel" id="register">
+   <div class="title"><h2 data-icon="Database">DB register</h2>
+    <div class="tabs spacer" id="filters"><button id="touched"></button><button id="all"></button></div>
+    <button class="icon expand" data-icon="Maximize2" aria-label="Expand database register"></button>
+   </div>
+   <div class="scroll" id="db"></div>
+  </section>
+  <section class="panel" id="snapshot">
+   <div class="title"><button id="toggleJSON" aria-controls="payload" aria-expanded="false" class="tool" data-icon="Braces"><span id="jsonLabel"></span><span data-icon="ChevronDown"></span></button>
+    <div id="tabs" class="tabs spacer"></div>
+    <button class="icon expand" data-icon="Maximize2" aria-label="Expand payload"></button>
+   </div>
+   <pre class="scroll" id="payload" tabindex="0"></pre>
+  </section>
+ </aside>
+</main>
+<input id="nodeFile" type="file" accept="application/json,.json" hidden>
+<input id="importFile" type="file" accept="application/json,.json" hidden>
+<dialog id="dialog" aria-labelledby="dialogHeading">
+ <div class="row" id="closeRow"><h2 id="dialogHeading"></h2><button class="icon" id="close" data-icon="X" aria-label="Close dialog"></button></div>
+ <div class="scroll" id="info"></div>
+</dialog>
+<script>
+'use strict';
+
+// Field order from docs/data-design.md. The first field is the row key except on project_papers.
+const schema = {
+  "intake": "id project_id channel actor input_value at file_sha256 doi doi_status doi_source raw_metadata_crossref raw_metadata_pubmed metadata_json metadata_status metadata_conflict version_relation_json decision dedup_by paper_id",
+  "papers": "paper_id slug title title_key kind doi pmid arxiv_id journal year authors keywords domains stage parent_id retracted_at added_at updated_at",
+  "files": "file_id paper_id role extraction_id path sha256 bytes stored_at",
+  "extractions": "id paper_id source_file_id text_file_id layout_file_id assets keywords status at",
+  "cards": "card_id paper_id source_extraction_id source_card_id lang version tldr body_json source_hash status created_at",
+  "anchors": "anchor_id card_id block_id kind value unit source_file_id source_page source_quote source_rect round_no current_check_id state",
+  "card_chunks": "chunk_id build_id card_id block_id seq text tokens content_hash",
+  "card_vectors": "vector_id build_id chunk_id content_hash embed_model embed_version vec_ref",
+  "index_builds": "build_id reason embed_model embed_version status created_at activated_at",
+  "checks": "id anchor_id round_no card_text source_text verdict source review_id reason at",
+  "reviews": "review_id card_id anchor_id check_id status reviewer opened_at closed_at comment",
+  "projects": "project_id name note active created_at",
+  "project_papers": "project_id paper_id active added_at",
+  "chat_log": "id session_id question answer index_build_id retrieval citations model at",
+  "failures": "id module ref_id error first_seen_at attempts next_retry_at resolved_at"
+};
+const scenarios=['Happy Path','Gate Blocked','Uncertain Review','Check Fail & Rewrite','Stale Worker Guard','Family Retraction'];
+const stages=[
+ ['Intake','upload','evidence','gate','archive'],
+ ['Extraction & Carding','extract','generate','bind','translate'],
+ ['Verification & Review','reconcile','check','queue','decision'],
+ ['Indexing & Usage','build','activate','search','read']
+];
+// Label, icon, signal, logical unit, input/output contract, guard, optional HTTP route.
+const nodes={
+ upload:['Upload PDF','Upload','multipart/form-data','services/intake/intake_service.py → submit_upload()',
+ 'api/routes/intakes.py → create_intake_upload() accepts file, actor, role=pdf and an optional active project. Validate type, filename, size and %PDF-, stage .upload.part, fsync, rename and hash before writing intake. Move source.pdf into incoming_root/<intake_id>/ and enqueue after commit.',
+ 'An actor, Idempotency-Key and matching digest reuse one intake. A different digest returns 409 IDEMPOTENCY_CONFLICT. No business table stores the key.','POST /api/v1/intakes'],
+ evidence:['Read evidence','ScanText','XMP / Info / text','services/intake/pdf_service.py → read_evidence()',
+ 'workers/intake_worker.py reads metadata and early pages of the staged PDF. The optional integrations/metadata_resolver.py → resolve_metadata() adapter stays offline in this run.',
+ 'Reuse the staged file and hash. No extraction, derived files, papers or anchors belong to this pass.'],
+ gate:['Metadata gate','ListChecks','title · kind · year','services/intake/metadata_service.py → build_and_gate()',
+ 'Normalize identifiers and kind into exactly eight metadata keys. Only metadata_status=ok with doi_status=found or not_found reaches deduplication.',
+ 'incomplete, conflict or failed keeps decision=NULL and records one unresolved intake failure. A missing DOI alone is allowed.'],
+ archive:['Dedup & archive','Archive','papers + files','services/intake/dedup_service.py → deduplicate_and_decide()',
+ 'Match file hash, DOI/PMID/arXiv, then explicit version relation. Weak matches without strong IDs go to needs_review. services/intake/paper_service.py → persist_and_archive() reuses or creates the paper, freezes the slug and registers a complete PDF.',
+ 'Reuse final decisions on retry. Rename before the short database transaction, clear staging after commit. Link the project once at the family root.'],
+ extract:['Extract PDF','FileScan','MinerU','workers/extraction_worker.py → run_extraction(paper_id)',
+ 'enqueue_full_extraction(paper_id) schedules a current version with a complete PDF. services/extraction/extractions.py → extract_paper() calls MinerU via integrations/mineru_client.py. save_outputs() registers files and copies the original author keywords in order.',
+ 'Commit running before MinerU. Each attempt has a new extraction ID. Reuse the latest ok extraction with nonempty text.'],
+ generate:['Generate card','FilePenLine','English primary','services/cards/cards.py → ensure_en_card(paper_id)',
+ 'integrations/llm_client.py → generate_card() consumes current text, metadata and configured domains. services/cards/card_schema.py → validate_card_output() checks five ordered sections, block IDs, unique after, exact quotes, numbers and domains.',
+ 'Commit generating before calling the model. Reuse a valid current card unless a dispute requires a rewrite. Use the text hash, never the PDF hash.'],
+ bind:['Bind anchors','Link2','body_json · v2','services/cards/anchors.py → build_card_body_and_anchors()',
+ 'Locate evidence against the PDF layout. services/cards/cards.py → persist_card() stores schema=2 blocks with refs, English anchors, domains and the carded milestone. Missing required evidence fails the whole card.',
+ 'Supersede prior English and Chinese cards before publishing the replacement in one transaction. Trigger reconcile_card(card_id) on commit and schedule translation independently.'],
+ translate:['Translate card','Languages','English → Chinese','services/cards/card_translation.py → translate_card(en_card_id)',
+ 'Translate tldr, headings, text and after from the English card. Keep section keys, block IDs, numbers, units, ordered refs, source_extraction_id and source_hash.',
+ 'No PDF read, new anchors, checks or domains. Retry only this translation. A late translation triggers another full build.'],
+ reconcile:['Reconcile card','GitPullRequestArrow','Eligibility gate','services/verification/checks.py → reconcile_card(card_id)',
+ 'After English commit, checks, human decisions, retry or workers/scheduler.py sweeps, inspect the current English card, anchors and open reviews. Dispatch extracted anchors or wait for review. All verified or zero anchors with no pending tickets advances checked.',
+ 'Repeat safely. papers.stage is a historical maximum. services/indexing/indexing.py → is_indexable(card_id) checks current objects before handoff.'],
+ check:['Check anchor','ScanSearch','LLM verdict','services/verification/checks.py → check_next_anchor(card_id)',
+ 'Match refs to the complete sentence containing after. Locate PDF text by source_page and source_quote with optional source_rect. integrations/llm_client.py calls DeepSeek. Commit checks and the anchor pointer together, then reconcile.',
+ 'Match anchor_id, round_no, current English card and state. Never select by time. fail disputes and cancels same-card pending reviews atomically. uncertain opens one pending review per anchor.'],
+ queue:['Review queue','ListFilter','Group by card','api/routes/reviews.py → list_reviews()',
+ 'GET returns matching reviews grouped and paginated by card, with checks[] snapshots. Optional filters are status, card_id and cursor.',
+ 'Read-only. Opening the queue has no effect on reviewer or status. A pending review blocks indexing.','GET /api/v1/reviews'],
+ decision:['Submit decision','Stamp','Atomic update','api/routes/reviews.py → decide_review()',
+ 'services/verification/reviews.py records reviewer, decision and optional comment. Append a human check from the saved snapshots. approved verifies and calls reconcile_card(card_id) after commit. rejected disputes, cancels other pending reviews and triggers rewrite.',
+ 'Only the current English card and review_id with status=pending can win. Concurrent or repeated decisions return 409 REVIEW_NOT_PENDING. No failure queue entry.','POST /api/v1/reviews/{id}/decision'],
+ build:['Build snapshot','Layers','Chunks + vectors','services/indexing/indexing.py → start_build()',
+ 'workers/indexing_worker.py filters the entire collection with is_indexable(card_id). services/chunking.py splits body_json by block. services/embedding.py writes matching vectors for the same build and model.',
+ 'Check current version, retracted_at, ok status, latest extraction and text hash, verified anchors and no pending reviews. Chinese also requires its current English source. Never reuse active chunks.'],
+ activate:['Activate index','DatabaseZap','Atomic switch','services/indexing/indexing.py → activate_build()',
+ 'After all vectors succeed, supersede the old active build and activate the new one in a single transaction. Only included papers advance to indexed.',
+ 'One active build at most. On timeout or failure, keep the previous active, mark the new build failed and retry the entire build.'],
+ search:['Search & QA','Search','mode = qa','api/routes/search.py',
+ 'With no query, services/paper_search.py → search_papers() lists papers using filters alone. Otherwise services/retrieval.py and embedding.py use the active model. Recheck is_indexable without changing scores. mode=search returns hits. mode=qa calls services/qa.py and logs the answer.',
+ 'Default top_k=8. Collapse bilingual hits by paper_id + block_id. Only valid hits can supply citations. No hits skips the model and still writes a QA snapshot.','POST /api/v1/search'],
+ read:['Read card','BookOpen','PDF citation','api/routes/cards.py → get_card()',
+ 'Read one current card in en or zh. Resolve citations[].refs to English anchors and open the source PDF page. Highlight only when source_rect exists.',
+ 'Chinese requires its English source. Old versions and retracted families are excluded. No check, retrieval or QA writes.','GET /api/v1/cards/{id}'],
+ failure:['Failure queue','TriangleAlert','failures','services/shared/failures.py → record_failure()',
+ 'GET /api/v1/failures lists failures. Retry by intake ID, paper ID for extractions, card ID for cards, anchor ID for checks or build ID for indexing.',
+ 'One unresolved row per module + ref_id. Exclude needs_review, review decisions and synchronous QA.'],
+ retry:['Retry task','RefreshCcw','retry','api/routes/failures.py → retry_failure()',
+ 'Resume the earliest unfinished step. Increment attempts on restart, reuse finished outputs and set resolved_at on success. Automatic intake retries run after 30 seconds and 2 minutes. After three attempts only manual retry remains.',
+ 'Return 202 for an unresolved item. Already resolved returns 409 FAILURE_ALREADY_RESOLVED. Missing returns 404 FAILURE_NOT_FOUND.','POST /api/v1/failures/{id}/retry'],
+ retract:['Retract family','FileX2','Manual action','papers.retracted_at',
+ 'Manually set retracted_at across the root and all versions. Supersede family cards, cancel any pending reviews and trigger a full build with reason=retraction.',
+ 'Exclude immediately on reads. Preserve papers, milestones, checks and chat history. Remove projections only after switching away from the old build.']
+};
+const $=id=>document.getElementById(id);
+const icon=name=>`<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const pad=n=>String(n).padStart(2,'0');
+const pick=(o,keys)=>Object.fromEntries(keys.split(' ').map(k=>[k,o[k]]));
+const fields=Object.fromEntries(Object.entries(schema).map(([t,s])=>[t,s.split(' ')]));
+const tables=Object.keys(schema);
+const keyOf=(t,row)=>t==='project_papers'?row.project_id+'/'+row.paper_id:row[fields[t][0]];
+const copy=o=>JSON.parse(JSON.stringify(o));
+const equals=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const names=['Marta Ramos Vega','Henrik H Hansen','Camilla Stampe Jensen','Evdoxia Alexiou','Martin R Madsen','Franziska Wichern','Maiken Søndergaard Kristiansen','Jacob Lercke Skytte','Casper Graversen Salinas','Florence Sotty','Allan Jensen','Sandra Vergo','Jacob Hecksher-Sørensen'];
+const metadata={title:'Transferrin receptor-binding blood-brain barrier shuttle enhances brain delivery and plaque-clearing efficacy of a therapeutic anti-Aβ antibody',kind:'paper',doi:'10.1186/s12987-025-00737-7',year:2025,authors:names,journal:'Fluids and Barriers of the CNS',pmid:'41310626',arxiv_id:null};
+const keywords=['Alzheimer’s disease','Blood-brain barrier','Transferrin receptor','Shuttle antibody','CNS drug delivery','Brain biodistribution','Anti-Aβ antibody','Amyloid plaque','Light sheet fluorescence microscopy','Transgenic mouse model'];
+const domains=['antibody-design'];
+const filename='TfR1-BBB-2025.pdf';
+const sections=[
+ ['background','Background and research question','研究背景与核心问题','The study asks whether a shuttle changes how aducanumab reaches the mouse brain.','研究探讨穿梭载体是否会改变阿杜卡奴单抗进入小鼠脑部的方式。'],
+ ['conclusions','Main conclusions','核心结论','The shuttle improved antibody delivery to the mouse brain.','穿梭载体提高了抗体向小鼠脑部的递送效率。','enhanced brain delivery'],
+ ['results','Results and evidence','结果与证据','TfR1-Adu achieved a similar reduction in plaques at one fifth of the Adu dose.','TfR1-Adu 以 Adu 五分之一的剂量取得了相近的斑块减少幅度。','comparable reduction in plaque burden was achieved with a five-fold lower dose of TfR1-Adu'],
+ ['methods','Study design and methods','研究设计与方法','The authors assessed distribution using light-sheet imaging.','作者使用光片成像评估分布。','light sheet fluorescence microscopy'],
+ ['limits','Scope and limitations','适用范围与局限','The comparison concerns APP/PS1 mice.','该比较仅涉及 APP/PS1 小鼠。','APP/PS1 mouse model']
+];
+const model={embed_model:'bge-m3',embed_version:'1.0'};
+const stagesOrder=['identified','archived','extracted','carded','checked','indexed'];
+// Deterministic fixture IDs and file digests. No file or service is accessed on playback.
+const uid=n=>'01KDF2Q800HXP4M81W0B'+String(n).padStart(6,'0');
+const hash=n=>fixtureHashes[n];
+const fixtureHashes=[
+  "9ab88c62701cf71bed8a465946eff45b4293c7f10b0a3432516cc9d5696802a8",
+  "3c529db240fe117fe1779ca3001530ef53a1be87bc9a9e1cbbd1af30ab5adc88",
+  "1d4177b1d1fc25666ab2bd7495189b167d14315b529abe1fb8ab50976f5e7956",
+  "1699c7857ea25fb7723894cdfb96d5a9f4228ab7504b56187627389beb38ac40",
+  "31e2d89388694049c098428ee78f3f538c65463957934d5ba2456dffe6768026",
+  "1c5deff84da7642fda5fb40898819cee31b2843be295eaf8799aab39d62cdd59",
+  "3d8c3287803922673c41e95b5a09293f01960d57a31943c1570ce331fa430a9a",
+  "9d79dad75839c3b51972032eb0eb53475d9b9fe4ed62e0341f4f247c0311ae37",
+  "b257e35e602856f96aa2bb354305446fb76f92a410c8783c232ec43c38868f48",
+  "06cb7acb95f703843dc80a3c26da05bcf2e30c7de02398c4a98a2a998ada5560",
+  "18ce8705ce855331e6989a9ad268c3966a9259c9af23b12cbf3926cb291504fc",
+  "06cc66fd967375d2b4ce0994413a0e784a424194327acce9ae8ea398f686e03e",
+  "ba6a85be10e186470ad764859610059fd2107e5e2be50a9746bd541f8e25aed0",
+  "bd7387497a79d9d5051e9c5db189ea896ad7139cfe0280abf311dc54d6d19371",
+  "7d60ba0c610255c0dadfd7ffe2ff0c2474c03dd22d52fd333c59f02e69e8acf5",
+  "fe9f506fc48c3fc706cd7350bb34d2f160b556be3e83b383d2f72b5b8f60522e",
+  "cc595801227da27a10bf5c72a54a4eba8beba29c187941ca1ba84a2dee850557",
+  "543d0334a03428eb1ec6c0735690994e4233b9e043feda8b99b49bb96a94a685",
+  "dc7241fc82d0b28b1689e32ef5334562703bd1cc91456e08b00cd9484fe0477e",
+  "a226e5e013d63df09f644fd97a7bfa959feb24e4c7c35fc8abdfd12cfc9c913c"
+];
+function cardContent(version,zh,wrong){
+ const tldr=zh?'在小鼠中，使用穿梭载体的抗体以更低剂量减少了斑块。':'In mice, the shuttled antibody reduced plaque burden at a lower dose.';
+ const anchors=[];
+ const body_json={schema:2,sections:sections.map(([key,heading,cn,en,textCN,quote],i)=>{
+  const id='b'+(i+1),text=wrong&&i===2?(zh?'TfR1-Adu 需要五倍的 Adu 剂量才能取得相近的斑块减少幅度。':'TfR1-Adu required five times the Adu dose for a similar reduction in plaques.'):zh?textCN:en;
+  const anchor_id=uid(100*version+i);
+  if(quote&&!zh)anchors.push({anchor_id,card_id:uid(10*version),block_id:id,kind:'text',source_file_id:uid(4),source_page:1,source_quote:quote,round_no:1,state:'extracted'});
+  const citations=quote?[{after:text.slice(text.lastIndexOf(' ',Math.floor(text.length/2))+1),refs:[anchor_id]}]:[];
+  return {key,heading:zh?cn:heading,blocks:[{id,text,citations}]};
+ })};
+ return {tldr,body_json,anchors};
+}
+function generated(content){
+ const sections=copy(content.body_json.sections);
+ for(const {blocks} of sections)for(const {citations} of blocks)for(const c of citations){
+  const a=content.anchors.find(a=>a.anchor_id===c.refs[0]);
+  c.evidence=[{kind:a.kind,quote:a.source_quote}];
+  delete c.refs;
+ }
+ return {tldr:content.tldr,sections,domains};
+}
+
+// Materialize a trace once. A frame is a transaction boundary or an explicitly read-only operation.
+function trace(scenario){
+ const blocked=scenario===1, review=scenario===2, rewrite=scenario===3, late=scenario===4, family=scenario===5;
+ const frames=[],db=Object.fromEntries(tables.map(t=>[t,{}]));
+ const project=uid(1),intake=uid(2),paper=uid(3),pdf=uid(4),extraction=uid(5),textFile=uid(6),root=family?uid(90):paper;
+ let clock=Date.parse('2026-12-28T02:00:00Z'),serial=2000;
+ const at=(delta=0)=>new Date(clock+delta*1000).toISOString().replace('.000Z','Z');
+ const rows=t=>Object.values(db[t]);
+ function add(t,data){
+  const id=keyOf(t,data);
+  if(!id||db[t][id]||Object.keys(data).some(k=>!fields[t].includes(k)))throw Error('Invalid insert '+t);
+  return db[t][id]=Object.fromEntries(fields[t].map(k=>[k,data[k]??null]));
+ }
+ function update(t,id,data){
+  if(!db[t][id]||Object.keys(data).some(k=>!fields[t].includes(k)))throw Error('Invalid update '+t);
+  return Object.assign(db[t][id],data);
+ }
+ function advance(stage,changes={}){
+  const current=db.papers[paper].stage;
+  if(stagesOrder.indexOf(stage)>stagesOrder.indexOf(current))changes.stage=stage;
+  if(Object.keys(changes).length)update('papers',paper,{...changes,updated_at:at()});
+ }
+ const paperData={...metadata,title_key:metadata.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' '),slug:'ramos-vega-2025',authors:names.map((name,i)=>({name,orcid:'',order:i+1})),keywords:[],domains:[],added_at:at(),updated_at:at()};
+ add('projects',{project_id:project,name:'BBB literature',note:'Antibody transport',active:1,created_at:at(-86400)});
+ // The family branch starts with a simulated earlier preprint of this same work.
+ if(family){
+  const old=at(-43200),slug=paperData.slug+'-preprint';
+  add('papers',{...paperData,paper_id:root,slug,kind:'preprint',doi:null,pmid:null,journal:null,stage:'carded',added_at:old,updated_at:old,keywords,domains});
+  add('files',{file_id:uid(91),paper_id:root,role:'pdf',path:'/clb/raw/'+slug+'/main.pdf',sha256:hash(6),bytes:6148221,stored_at:old});
+  add('extractions',{id:uid(92),paper_id:root,source_file_id:uid(91),text_file_id:uid(93),keywords,assets:[],status:'ok',at:old});
+  add('files',{file_id:uid(93),paper_id:root,role:'text',path:'/clb/extracted/'+slug+'/'+uid(92)+'/main.md',extraction_id:uid(92),sha256:hash(7),bytes:72500,stored_at:old});
+  for(const zh of [false,true]){
+   const {tldr,body_json,anchors}=cardContent(9,zh,false);
+   add('cards',{card_id:uid(94+Number(zh)),paper_id:root,source_extraction_id:uid(92),source_card_id:zh?uid(94):null,lang:zh?'zh':'en',version:1,tldr,body_json,source_hash:hash(7),status:'ok',created_at:old});
+   for(const a of anchors)add('anchors',{...a,card_id:uid(94),source_file_id:uid(91)});
+  }
+ }
+ let previous=copy(db);
+ function step(node,label,summary,guard,reads,payload,config={}){
+  const snapshot=copy(db);
+  const writes=tables.filter(t=>!equals(previous[t],snapshot[t]));
+  const readTables=reads?reads.split(' '):[];
+  // Surface atomic state transitions together before append-only evidence.
+  if(writes.includes('reviews')&&writes.includes('checks')){
+   writes.splice(writes.indexOf('checks'),1);
+   writes.push('checks');
+  }
+  const touched=[...new Set([...writes,...readTables])];
+  const frame={node,label,summary,guard,reads:readTables,touched,payload:copy(payload),before:previous,db:snapshot,time:at(),...config};
+  frames.push(frame);
+  previous=snapshot;
+  clock+=1000*(config.seconds??4);
+ }
+ const input={file:filename,actor:'lin',role:'pdf',project_id:project};
+ const receipt=add('intake',{id:intake,project_id:project,channel:'by_file',actor:input.actor,input_value:filename,at:at(),file_sha256:hash(0),doi_status:'pending'});
+ step('upload','Upload PDF','Validate and stage the PDF, then create one intake and enqueue the worker.','The same actor, key and request digest reuse this intake.','projects',
+ {Response:{intake_id:intake,file_sha256:hash(0),state:'processing',location:'/api/v1/intakes/'+intake},Request:input},{result:'202 Accepted'});
+ const meta={...metadata,year:blocked?null:2025};
+ const evidence={...meta,doi_source:'from_pdf_text'};
+ step('evidence','Read PDF evidence','Read XMP, Info and the opening pages for bibliographic evidence. External resolution is off.','Reuse the staged PDF. Full extraction waits for archive.','intake',{Evidence:evidence});
+ update('intake',intake,{doi:meta.doi,doi_source:evidence.doi_source,doi_status:'found',metadata_json:meta,metadata_status:blocked?'incomplete':'ok',version_relation_json:family?{target_paper_id:root}:null});
+ if(blocked){
+  const failure=add('failures',{id:uid(40),module:'intake',ref_id:intake,error:'Missing required field year',first_seen_at:at(),attempts:1,next_retry_at:at(30)});
+  step('gate','Block missing year','The PDF lacks year. Keep decision and paper_id NULL and record the intake failure.','Do not deduplicate or create a paper before the gate passes.','intake failures',
+  {Intake:receipt,Failure:failure},{block:'gate',result:'incomplete',seconds:30});
+  for(let attempts=2;attempts<=3;attempts++){
+   update('failures',failure.id,{attempts,next_retry_at:attempts===2?at(120):null});
+   step('retry','Retry metadata gate','The worker rereads the staged PDF. The year is still missing. '+(attempts===2?'Retry again in two minutes.':'Automatic retries are exhausted.'),
+   'Reuse the same unresolved failure and intake. No new upload.','failures intake',{Failure:failure,Metadata:meta},
+   {unit:nodes.gate[3],route:null,block:'gate',result:'attempt '+attempts+' / 3',seconds:attempts===2?120:4});
+  }
+  step('failure','Inspect unresolved failure','The intake is blocked until manual retry or a corrected submission. No paper exists.','Only an unresolved failure can be retried manually.','failures',
+  {Response:{items:[failure],next_cursor:null}},{unit:'api/routes/failures.py → list_failures()',route:'GET /api/v1/failures?module=intake&resolved=false',block:'gate',result:'failed'});
+  return frames;
+ }
+ step('gate','Pass metadata gate','Normalize eight metadata keys. Title, kind and year are present and the DOI was found.','The gate writes metadata only. decision remains NULL.','intake',{Metadata:meta,Intake:receipt},{result:'ok'});
+ update('intake',intake,{decision:family?'create_version':'create_paper',dedup_by:family?'by_version_relation':null});
+ step('archive','Decide identity',family?'An explicit relation links the new paper to an existing preprint.':'Neither the file hash nor a strong identifier matches. Create a new paper.',
+ 'Never infer a version from title, year or kind.','intake files papers',{Decision:pick(receipt,'decision dedup_by paper_id version_relation_json')});
+ const p=add('papers',{...paperData,paper_id:paper,parent_id:family?root:null,stage:'identified',added_at:at(),updated_at:at()});
+ const identified=copy(p);
+ const original=add('files',{file_id:pdf,paper_id:paper,role:'pdf',path:'/clb/raw/'+p.slug+'/main.pdf',sha256:receipt.file_sha256,bytes:8579420,stored_at:at()});
+ update('intake',intake,{paper_id:paper});
+ add('project_papers',{project_id:project,paper_id:root,active:1,added_at:at()});
+ if(family)for(const c of rows('cards'))update('cards',c.card_id,{status:'superseded'});
+ advance('archived');
+ step('archive','Archive PDF',family?'The formal paper replaces the preprint. Supersede both earlier cards and link the family root.':'Rename the PDF, then commit the paper, file and project link together. The stage moves from identified to archived.',
+ 'Clear staging after commit. Retry reuses the path and hash.','intake papers files project_papers'+(family?' cards reviews':''),
+ {Identified:identified,Archived:p,PDF:original},{unit:'services/intake/paper_service.py → persist_and_archive()',result:'archived'});
+ const extracted=add('extractions',{id:extraction,paper_id:paper,source_file_id:pdf,status:'running',at:at()});
+ step('extract','Start MinerU','enqueue_full_extraction(paper_id) hands the current archived PDF to extract_paper().','Commit running first. MinerU runs outside the transaction.','papers files extractions',{Extraction:extracted},{result:'running',seconds:38});
+ const outputs=['text','layout','figure','table'].map((role,i)=>add('files',{file_id:uid(6+i),paper_id:paper,role,extraction_id:extraction,
+  path:'/clb/extracted/'+p.slug+'/'+extraction+'/'+['main.md','layout.json','figures/fig-01.png','tables/table-01.png'][i],sha256:hash(i+1),bytes:[84162,248605,472190,91811][i],stored_at:at()}));
+ update('extractions',extraction,{status:'ok',text_file_id:textFile,layout_file_id:uid(7),assets:[{file_id:uid(8),kind:'figure',page:4},{file_id:uid(9),kind:'table',page:5}],keywords});
+ advance('extracted',{keywords});
+ step('extract','Save extraction','Register text, layout and assets. Copy the original author keywords in order.','Only the latest successful extraction with text is current.','extractions papers',{Extraction:extracted,Files:outputs},{unit:'services/extraction/extractions.py → save_outputs()',result:'ok'});
+ let en,zh,anchors;
+ const checkView=c=>({check_id:c.id,...pick(c,'source verdict card_text source_text reason at')});
+ const currentReads='cards papers extractions files anchors reviews';
+ function reconcile(initial=false){
+  const open=rows('reviews').filter(r=>r.card_id===en.card_id&&r.status==='pending');
+  const remaining=anchors.filter(a=>a.state==='extracted');
+  const ready=anchors.every(a=>a.state==='verified')&&!open.length;
+  if(ready)advance('checked');
+  const summary=ready?'Every anchor is verified and no review is pending. Advance checked and call is_indexable(card_id).':
+   remaining.length?'Dispatch the next of '+remaining.length+' unchecked anchors. '+(initial?'Translation can run independently.':'Keep uncertain anchors paused.'):
+   'A pending review blocks indexing. Wait for a decision on the saved evidence.';
+  step('reconcile',ready?'Hand off to indexing':remaining.length?'Reconcile English card':'Wait for review',summary,
+   'Recompute from the current English card, anchors and tickets. Never gate on stage.',currentReads,
+   {Anchors:anchors.map(a=>pick(a,'anchor_id state round_no current_check_id')),Reviews:open},
+   {result:ready?'checked':open.length?'pending':'extracted',block:open.length?'reconcile':null});
+ }
+ function publish(version){
+  const wrong=rewrite&&version===1;
+  const content=cardContent(version,false,wrong);
+  const base={paper_id:paper,source_extraction_id:extraction,version,source_hash:outputs[0].sha256,status:'generating'};
+  const old=[en,zh].filter(Boolean);
+  en=add('cards',{...base,card_id:uid(10*version),lang:'en',created_at:at()});
+  step('generate',version===1?'Generate English card':'Rewrite English card',version===1?'Generate tldr, sections and domains from the extracted text. Validate all five section keys and evidence.':'Correct the disputed comparison in a new English version. Leave the old pair intact until validation succeeds.',
+  'Use the current text hash. Only one ok card per paper and language.','papers files extractions cards',
+  {Output:generated(content),Card:en},{result:'generating',seconds:12});
+  for(const c of old)update('cards',c.card_id,{status:'superseded'});
+  anchors=content.anchors.map(a=>add('anchors',a));
+  update('cards',en.card_id,{...pick(content,'tldr body_json'),status:'ok'});
+  advance('carded',{domains});
+  step('bind',version===1?'Bind English anchors':'Replace card pair',version===1?'Resolve each quote to a page. Replace evidence candidates with anchor refs and commit the English card.':'Supersede both old languages before publishing English v2 and fresh anchors in the same transaction.',
+  'Commit first, then call reconcile_card(card_id) and schedule translation.','cards files extractions papers'+(old.length?' reviews':''),
+  {body_json:en.body_json,Anchors:anchors},{result:'ok'});
+  reconcile(true);
+  zh=add('cards',{...base,card_id:uid(10*version+1),source_card_id:en.card_id,lang:'zh',created_at:at()});
+  step('translate','Start translation','Translate the English tldr and body_json in a separate task.','Only read the English card. A translation failure cannot block its checks.','cards',{Input:pick(en,'tldr body_json'),Card:zh},{result:'generating'});
+  update('cards',zh.card_id,{...pick(cardContent(version,true,wrong),'tldr body_json'),status:'ok'});
+  step('translate','Save Chinese card','Keep all block IDs and English anchor refs in order. Translate the text and citation positions.','Reuse the English source_hash. Do not create new anchors.','cards',{body_json:zh.body_json,Card:zh},{result:'ok'});
+ }
+
+ function check(a,verdict){
+  const {anchor_id,block_id}=a;
+  const card_text=en.body_json.sections.flatMap(s=>s.blocks).find(b=>b.id===block_id).text;
+  const source_text=a.source_quote;
+  const pair={card_text,source_text};
+  const reason=verdict==='fail'?'The card reverses the dose comparison.':verdict==='uncertain'?'Confirm the interpretation against the source wording.':'The sentence agrees with the source excerpt.';
+  const stale=late&&block_id==='b3';
+  let failure;
+  if(stale){
+   failure=add('failures',{id:uid(41),module:'checks',ref_id:anchor_id,error:'DeepSeek timeout',first_seen_at:at(),attempts:1,next_retry_at:at(30)});
+   step('failure','Round 1 timeout','The first check worker exceeds its deadline. Record the failure against this anchor.',
+   'A model timeout writes no checks row and moves no pointer.','cards anchors files failures',{Failure:failure,Input:pair},{result:'failed',seconds:30});
+   update('failures',failure.id,{attempts:2,next_retry_at:null});
+   update('anchors',anchor_id,{round_no:a.round_no+1});
+   step('retry','Start round 2','Reconcile the current card and retry this anchor with a new round number.',
+    'An older worker can no longer write a result for this anchor.','failures '+currentReads,{Anchor:a,Failure:failure},
+    {unit:nodes.check[3],route:null,result:'round_no = 2'});
+  }
+  const c=add('checks',{id:uid(serial++),anchor_id,round_no:a.round_no,...pair,verdict,source:'llm',reason,at:at()});
+  update('anchors',anchor_id,{state:{pass:'verified',fail:'disputed',uncertain:'uncertain'}[verdict],current_check_id:c.id});
+  if(failure)update('failures',failure.id,{resolved_at:at()});
+  if(verdict==='uncertain')add('reviews',{review_id:uid(serial++),card_id:en.card_id,anchor_id,check_id:c.id,status:'pending',opened_at:at()});
+  if(verdict==='fail')for(const r of rows('reviews'))if(r.card_id===en.card_id&&r.status==='pending')update('reviews',r.review_id,{status:'cancelled',closed_at:at()});
+  const summary={pass:'Accept the full English sentence against its page 1 evidence. Advance the anchor pointer.',uncertain:'Pause this anchor and open a pending review from the saved check. Indexing is blocked.',fail:'The dose comparison is reversed. Dispute the anchor and cancel every pending ticket on this card atomically.'};
+  step('check','Check '+block_id+' · '+verdict,summary[verdict],
+   'Require the current English card, anchor_id, round_no and valid state.',currentReads,
+   {Check:c,Anchor:a},{result:block_id+' · '+verdict,block:verdict==='uncertain'?'reconcile':verdict==='fail'?'check':null,tone:verdict==='fail'?'bad':verdict==='pass'?'ok':'wait'});
+  if(stale){
+   const incoming={anchor_id,round_no:1,verdict:'fail',reason:'Late result from round 1.'};
+   if(a.round_no===incoming.round_no)throw Error('Round did not advance');
+   step('check','Discard stale worker','Round 1 returned after round 2 passed. The conditional update matched zero rows.','Keep current_check_id and verified unchanged. No history insert.','anchors checks cards',
+    {Incoming:incoming,Current:a,Accepted:c},{result:'0 writes',tone:'ok',focus:{anchors:anchor_id,checks:c.id}});
+  }
+ }
+ function approve(){
+  const r=rows('reviews').find(r=>r.status==='pending'),trigger=db.checks[r.check_id],a=db.anchors[r.anchor_id];
+  step('queue','List reviews','Return pending reviews grouped by English card, including their check snapshots.','Reading the queue leaves every ticket unchanged.','reviews checks',
+   {Response:{items:[{card_id:r.card_id,reviews:[{...r,checks:[checkView(trigger)]}]}],next_cursor:null}},
+   {route:'GET /api/v1/reviews?status=pending',result:'pending',block:'reconcile',focus:{checks:trigger.id},seconds:60});
+  const request={reviewer:'Mei Lin',decision:'approved',comment:'The stated comparison agrees with the evidence.'};
+  if(r.status!=='pending'||en.status!=='ok'||en.card_id!==r.card_id)throw Error('REVIEW_NOT_PENDING');
+  update('reviews',r.review_id,{status:request.decision,reviewer:request.reviewer,closed_at:at(),comment:request.comment});
+  const human=add('checks',{...trigger,id:uid(serial++),source:'human',verdict:'pass',review_id:r.review_id,reason:r.comment,at:at()});
+  update('anchors',a.anchor_id,{state:'verified',current_check_id:human.id});
+  step('decision','Approve review','Close the ticket, append the human check and verify the anchor atomically. Reconcile after commit.',
+   'Match review_id and pending on the current card. A second writer gets 409 REVIEW_NOT_PENDING.','reviews cards checks anchors',
+   {Request:request,Response:{review:r,checks:[checkView(trigger),checkView(human)]}},{result:'approved',pathId:r.review_id});
+  reconcile();
+ }
+ publish(1);
+ if(rewrite){
+  check(anchors[0],'uncertain');
+  reconcile();
+  check(anchors[1],'fail');
+  publish(2);
+ }
+ for(const a of anchors){
+  check(a,review&&a===anchors.at(-1)?'uncertain':'pass');
+  reconcile();
+ }
+ if(review)approve();
+ function eligible(card){
+  const main=card.lang==='en'?card:db.cards[card.source_card_id];
+  const current=rows('extractions').filter(x=>x.paper_id===paper&&x.status==='ok'&&x.text_file_id).sort((a,b)=>b.at.localeCompare(a.at))[0];
+  return card.paper_id===paper&&!p.retracted_at&&main?.lang==='en'&&[main,card].every(c=>c.status==='ok'&&c.paper_id===paper&&c.source_extraction_id===current.id&&c.source_hash===db.files[current.text_file_id].sha256)
+   &&rows('anchors').every(a=>a.card_id!==main.card_id||a.state==='verified')
+   &&!rows('reviews').some(r=>r.card_id===main.card_id&&r.status==='pending');
+ }
+ function build(reason){
+  const old=rows('index_builds').find(b=>b.status==='active');
+  const build_id=uid(serial++);
+  const b=add('index_builds',{build_id,reason,...model,status:'building',created_at:at()});
+  const included=rows('cards').filter(eligible);
+  step('build','Start full snapshot',old?'Rescan the full collection. The retracted family contributes no eligible cards.':'Recheck all cards against current extractions, text hashes, anchors, reviews and family status.',
+    'Start with an empty building snapshot. Never copy active projections.',currentReads+' index_builds',
+    {Build:b,Eligible:included.map(c=>c.card_id)},{result:'building'});
+  const chunks=[];
+  for(const card of included){
+   const blocks=card.body_json.sections.flatMap(s=>s.blocks);
+   blocks.forEach(({id,text},i)=>chunks.push(add('card_chunks',{chunk_id:uid(serial++),build_id,card_id:card.card_id,block_id:id,seq:i+1,text,tokens:(card.lang==='en'?[18,12,22,12,11]:[26,20,29,16,15])[i],content_hash:hash(10+chunks.length)})));
+  }
+  if(included.length){
+   step('build','Chunk card bodies','Split English and Chinese body_json blocks independently, in reading order.',
+    'Each build_id, card_id and seq combination is unique.','index_builds cards',{Chunks:chunks},{unit:'services/chunking.py',result:'building'});
+   const vectors=chunks.map((c,i)=>add('card_vectors',{vector_id:uid(serial++),...pick(c,'build_id chunk_id content_hash'),...model,vec_ref:1001+i}));
+   step('build','Embed all chunks','Map every chunk to a card_embeddings rowid in the same vector space.',
+    'Match build_id and content_hash. One vector per chunk.','index_builds card_chunks',{Vectors:vectors},{unit:'services/embedding.py',result:'building'});
+  }
+  if(old)update('index_builds',old.build_id,{status:'superseded'});
+  update('index_builds',b.build_id,{status:'active',activated_at:at()});
+  if(included.length)advance('indexed');
+  step('activate','Switch active snapshot',old?'Supersede the old build and activate a complete empty snapshot in one transaction.':'All vectors are ready. Activate the new snapshot and advance the paper to indexed.',
+   'Keep exactly one active build. A failed build leaves the old one intact.','index_builds card_chunks card_vectors papers',
+   {Builds:rows('index_builds'),Paper:p},{result:'active'});
+  if(old){
+   for(const t of ['card_vectors','card_chunks'])for(const r of rows(t))if(r.build_id===old.build_id)delete db[t][keyOf(t,r)];
+   step('activate','Remove retired projections','Remove vectors and chunks for the withdrawn family from the retired snapshot.',
+   'Keep business rows, check history and the original QA snapshot intact.','index_builds card_vectors card_chunks',
+   {Builds:rows('index_builds'),Chunks:rows('card_chunks'),Vectors:rows('card_vectors')},{unit:'services/indexing/indexing.py',result:'active'});
+  }
+ }
+ build('initial');
+ const location=a=>pick(a,'anchor_id block_id source_file_id source_page source_rect');
+ const session=uid(45);
+ function qa(){
+  const active=rows('index_builds').find(b=>b.status==='active');
+  const request={mode:'qa',query:'How did plaque reduction compare in the mice?',filters:{project_id:project,year:2025},top_k:2,session_id:session};
+  const candidates=rows('card_chunks').filter(c=>c.build_id===active.build_id&&c.block_id==='b3').filter(c=>eligible(db.cards[c.card_id]));
+  const chunk=candidates[0],a=anchors[1];
+  const citations=chunk?[{...pick(chunk,'chunk_id card_id'),anchor_ids:[a.anchor_id]}]:[];
+  const answer=chunk?'In the mouse study, TfR1-Adu achieved similar plaque reduction at one fifth of the Adu dose [1].':'无有效命中';
+  const hits=chunk?[{card:{...pick(en,'card_id paper_id lang'),available_langs:['en','zh']},chunk:pick(chunk,'chunk_id block_id text'),score:0.94,anchors:[location(a)]}]:[];
+  const retrieval={filters:request.filters,hits:chunk?[{...citations[0],lang:en.lang,text:chunk.text,content_hash:chunk.content_hash,score:hits[0].score,anchors:hits[0].anchors}]:[]};
+  const log=add('chat_log',{id:uid(serial++),session_id:session,question:request.query,answer,index_build_id:active.build_id,retrieval,citations,model:chunk?'deepseek-chat':null,at:at()});
+  step('search',chunk?'Answer with citations':'Confirm no valid hits',chunk?'Collapse bilingual matches by paper and block. Cite the English hit and save an immutable QA snapshot.':'The active build has no valid hits. Return the fixed message and log the empty result without calling DeepSeek.',
+   chunk?'Recheck eligibility and accept citations only from this result set.':'Preserve the earlier answer. No model call or failure record.',
+   'projects project_papers index_builds card_chunks card_vectors '+(chunk?currentReads:'papers'),
+   {Response:{session_id:session,answer,citations,hits,...(!chunk?{note:'无有效命中'}:{})},Request:request,Log:log},{result:chunk?'1 citation':'0 hits'});
+ }
+ qa();
+ if(family){
+  for(const x of rows('papers'))update('papers',x.paper_id,{retracted_at:at(),updated_at:at()});
+  for(const c of rows('cards'))if(c.status==='ok')update('cards',c.card_id,{status:'superseded'});
+  for(const r of rows('reviews'))if(r.status==='pending')update('reviews',r.review_id,{status:'cancelled',closed_at:at()});
+  step('retract','Withdraw entire family','Set retracted_at on both versions. All four cards are now superseded. Exclude the family from reads immediately.',
+    'Preserve the indexed high-water mark and the project link.','papers cards reviews',
+    {Family:rows('papers').map(x=>pick(x,'paper_id parent_id stage retracted_at')),Cards:rows('cards').map(c=>pick(c,'card_id paper_id lang status'))},
+    {result:'superseded',tone:'bad'});
+  build('retraction');
+  qa();
+ }else if(review){
+  step('read','Resolve citation','Read the current English card. Follow b3 through citations[].refs to page 1 of the archived PDF.',
+   'With source_rect=NULL, open the source page without highlighting.','cards papers anchors files',
+   {Response:{...pick(en,'card_id paper_id lang version status tldr body_json'),anchors:anchors.map(location)}},{result:'200 OK',pathId:en.card_id,focus:{files:pdf,cards:en.card_id,anchors:anchors[1].anchor_id}});
+ }
+ return frames;
+}
+
+// Localized presentation only. Stored records, payloads and logical identifiers stay unchanged.
+let zh=true;
+try{zh=localStorage.getItem('clb.mission.language')!=='en'}catch{}
+const tr=(en,cn)=>zh?cn:en;
+const cnScenarios=['正常流程','元数据门禁拦截','存疑转人工复核','校验失败与重写','迟到结果保护','文献族撤稿'];
+const cnStages=['收件与入库','提炼与成卡','校验与复核','索引与使用'];
+const cnTabs={Response:'响应',Request:'请求',Evidence:'证据',Metadata:'元数据',Intake:'收件',Decision:'判重',Identified:'建档',Archived:'归档',Extraction:'提取',Files:'文件',Output:'输出',Card:'卡片',Anchors:'锚点',Reviews:'工单',Input:'输入',Check:'校验',Anchor:'锚点',Build:'构建',Eligible:'可索引卡片',Chunks:'分块',Vectors:'向量',Builds:'构建',Paper:'文献',Log:'问答记录',Failure:'失败记录',Incoming:'迟到结果',Current:'当前锚点',Accepted:'已接受结果',Family:'文献族',Cards:'卡片'};
+const cnResults={'1 citation':'1 条引用','0 writes':'0 行写入','0 hits':'0 条命中','attempt 2 / 3':'第 2 / 3 次','attempt 3 / 3':'第 3 / 3 次'};
+const cnNodes={
+ upload:['上传 PDF','multipart/form-data','api/routes/intakes.py → create_intake_upload() 接收文件、提交人和可选项目。校验文件名、类型、大小及 %PDF- 文件头，暂存并计算哈希。将文件移入收件目录，写入 intake，提交后入队。','同一 actor 和 Idempotency-Key 在请求摘要相同时复用收件记录。摘要不同则返回 409 IDEMPOTENCY_CONFLICT。幂等键不写入业务表。'],
+ evidence:['读取 PDF 证据','XMP / Info / 首页','workers/intake_worker.py 从 PDF 元数据和前几页提取题录线索。本次离线运行跳过 integrations/metadata_resolver.py → resolve_metadata()。','复用暂存文件和哈希。预解析不写 extractions、files、papers 或 anchors。'],
+ gate:['元数据门禁','title · kind · year','规范化强标识与文献类型，写入固定八键的 metadata_json。仅当 metadata_status=ok 且 doi_status 为 found 或 not_found 时进入判重。','缺少 DOI 可以继续。元数据为 incomplete、conflict 或 failed 时保留 decision=NULL，同一收件只保留一条未解决的失败记录。'],
+ archive:['判重与归档','papers + files','依次检查文件哈希、DOI 等强标识和显式版本关系。无强标识的疑似重复项进入 needs_review。services/intake/paper_service.py → persist_and_archive() 创建或复用文献，固定 slug 并登记 PDF。','重试复用已有判重结论。先完成文件重命名，再提交短事务，最后清理暂存区。项目只关联文献族根行。'],
+ extract:['提取全文','MinerU','enqueue_full_extraction(paper_id) 只调度已有完整 PDF 的当前版本。services/extraction/extractions.py → extract_paper() 经 integrations/mineru_client.py 调用 MinerU。save_outputs() 登记派生文件，按原顺序保存作者关键词。','先提交 running，再调用 MinerU。每次尝试使用新提取编号。优先复用最新且正文非空的 ok 提取结果。'],
+ generate:['生成英文主卡','五节正文','integrations/llm_client.py → generate_card() 读取当前正文、元数据及配置领域。services/cards/card_schema.py → validate_card_output() 校验五节顺序、段落编号、引用位置、证据、数字和领域。','调用模型前先提交 generating。除争议重写外，复用当前有效卡片。source_hash 取正文文件的哈希。'],
+ bind:['定位引用锚点','body_json · v2','按版式定位证据原文。services/cards/cards.py → persist_card() 保存 schema=2 正文、refs 和英文锚点，回写领域并推进至 carded。必需证据无法定位时整卡失败。','同一事务内先将旧英文卡和旧译本置为 superseded，再发布新卡。提交后调用 reconcile_card(card_id)，并行调度翻译。'],
+ translate:['生成中文译本','英文 → 中文','只翻译英文卡的摘要、标题、正文和 after。保留节顺序、段落编号、数字、单位、refs、source_extraction_id 和 source_hash。','不读 PDF，不新增锚点、校验或领域。翻译失败只重试译本，稍后就绪时触发下一次全量构建。'],
+ reconcile:['协调校验','检查索引资格','英文卡提交、校验结束、人工裁决、失败重试或 workers/scheduler.py 补扫后，检查当前英文卡、锚点和待处理工单，决定继续校验、等待复核或交接索引。','无锚点或全部 verified 且无 pending 工单才推进 checked。papers.stage 只记录历史最高里程碑，索引资格由 services/indexing/indexing.py → is_indexable(card_id) 判断。'],
+ check:['校验锚点','模型判定','根据 refs 找到包含 after 的英文完整句，用 source_page 和 source_quote 定位原文，有坐标时辅助定位。经 integrations/llm_client.py 调用 DeepSeek，在同一事务写入 checks 并更新锚点指针。','写入前核对当前英文卡、anchor_id、round_no 和状态。只认 current_check_id。fail 时标记 disputed 并取消同卡待处理工单，uncertain 时为该锚点创建一张 pending 工单。'],
+ queue:['查看复核队列','按卡片分组','按卡片分组、分页返回工单和 checks 快照，支持 status、card_id 和 cursor。','查询不改变工单状态或复核人。存在 pending 工单时不能建立索引。'],
+ decision:['提交复核决定','原子更新','services/verification/reviews.py 保存 reviewer、decision 和可选 comment。仅依据快照追加人工校验。approved 后提交事务并重新协调，rejected 则标记争议、取消同卡其他待处理工单并触发重写。','只允许当前有效英文卡上匹配 review_id 且仍为 pending 的工单提交一次。并发落败或重复提交返回 409 REVIEW_NOT_PENDING，不进入失败队列。'],
+ build:['构建全量快照','分块与向量','workers/indexing_worker.py 调用 is_indexable(card_id) 重新筛选全库。services/chunking.py 按正文段落分块，services/embedding.py 使用同一构建和模型生成向量。','检查当前版本、撤稿、卡片状态、提取与正文哈希、锚点及待处理工单。中文译本还需关联当前英文卡。禁止复用 active 的分块。'],
+ activate:['切换索引','原子切换','向量全部生成后，在同一事务将旧构建置为 superseded 并激活新构建。只有纳入新构建的文献才推进 indexed。','最多一个 active。失败或超时保留旧索引，新构建置为 failed，重试整个构建。'],
+ search:['检索与问答','mode = qa','无 query 时 services/paper_search.py → search_papers() 仅按条件返回文献。否则 services/retrieval.py 和 embedding.py 使用当前索引的模型。mode=search 返回命中，mode=qa 经 services/qa.py 生成并记录答案。','top_k 默认 8。复查索引资格且保留原分数，按 paper_id + block_id 合并双语命中。引用限本次有效结果。无命中时跳过模型，仍记录问答。'],
+ read:['阅读卡片','定位 PDF 原文','读取当前卡片的英文或中文正文，经 citations[].refs 定位到英文锚点，打开 PDF 对应页。仅在有 source_rect 时高亮。','中文译本依赖有效英文卡。排除旧版和撤稿文献，不新增校验或问答记录。'],
+ failure:['失败队列','failures','GET /api/v1/failures 查询失败记录。收件、提取、成卡、校验和索引分别按收件、文献、卡片、锚点和构建编号重试。','同一 module + ref_id 最多一条未解决记录。needs_review、人工裁决和同步问答不进入失败队列。'],
+ retry:['重试任务','retry','从最早未完成步骤恢复，开始重试时增加 attempts，成功后写入 resolved_at。收件失败后依次等待 30 秒、2 分钟，累计三次尝试后需手动重试。','手动重试未解决项返回 202，已解决返回 409 FAILURE_ALREADY_RESOLVED，记录不存在返回 404 FAILURE_NOT_FOUND。'],
+ retract:['文献族撤稿','人工标记','人工为根行及所有版本设置 retracted_at。停用同族卡片，取消待处理工单，并以 reason=retraction 触发全量构建。','查询立即排除该族。保留文献、历史最高阶段、校验和问答记录，切换索引后再清理旧投影。']
+};
+const scenarioName=i=>tr(scenarios[i],cnScenarios[i]);
+const boundaryName=s=>tr(s,({'HTTP SYNC':'HTTP 同步','WORKER ASYNC':'后台异步',MANUAL:'人工操作'})[s]);
+const cnSteps={
+ 'Upload PDF':['上传 PDF','校验并暂存 PDF，创建收件记录后交给后台处理。'],
+ 'Read PDF evidence':['读取题录线索','从元数据和前几页读取题录，本次不访问外部服务。'],
+ 'Pass metadata gate':['通过元数据门禁','八项元数据已规范化，标题、类型和年份齐全。'],
+ 'Decide identity':['判定文献身份','文件哈希和强标识均未命中，准备新建文献。'],
+ 'Archive PDF':['归档原件','在同一事务登记文献、PDF 和项目关联，阶段从 identified 推进至 archived。'],
+ 'Start MinerU':['启动全文提取','将当前版本的已归档 PDF 交给 MinerU。'],
+ 'Save extraction':['保存提取结果','登记正文、版式和图表，按原顺序回写作者关键词。'],
+ 'Generate English card':['生成英文主卡','从正文生成摘要、五节内容和领域，校验结构与证据。'],
+ 'Bind English anchors':['写入英文卡与锚点','定位原文页码，将证据候选替换为锚点引用。'],
+ 'Reconcile English card':['协调英文卡校验',''],
+ 'Start translation':['启动中文翻译','独立翻译英文卡的摘要和正文，校验可同时进行。'],
+ 'Save Chinese card':['保存中文译本','保留段落编号和锚点顺序，只翻译文本与引用位置。'],
+ 'Hand off to indexing':['交接索引','全部锚点通过且无待处理工单，推进至 checked 并检查索引资格。'],
+ 'Start full snapshot':['开始全量构建','根据当前提取、正文哈希、校验、工单和文献族状态重新筛选全部卡片。'],
+ 'Chunk card bodies':['切分卡片正文','按阅读顺序分别切分中英文卡片的正文段落。'],
+ 'Embed all chunks':['生成分块向量','将每个分块映射到同一向量空间的 card_embeddings 行。'],
+ 'Switch active snapshot':['切换当前索引','向量全部就绪，激活新快照并推进至 indexed。'],
+ 'Answer with citations':['生成带引用的回答','合并同段双语命中，引用英文结果并保存不可变的问答快照。'],
+ 'Block missing year':['缺少年份，暂停入库','记录收件失败，decision 和 paper_id 保持 NULL。'],
+ 'Retry metadata gate':['重试元数据门禁',''],
+ 'Inspect unresolved failure':['等待人工处理','尚未创建文献。可手动重试或重新投递更正后的 PDF。'],
+ 'Wait for review':['等待人工复核','待处理工单阻止索引，需依据已保存的证据快照裁决。'],
+ 'List reviews':['查看复核队列','按英文卡分组返回待处理工单和校验快照。'],
+ 'Approve review':['人工复核通过','在同一事务中结单、追加人工校验并更新锚点，提交后重新协调。'],
+ 'Resolve citation':['定位引用原文','从英文卡 b3 段的引用定位到归档 PDF 第 1 页。'],
+ 'Rewrite English card':['重写英文主卡','在新版本中修正剂量比较，校验完成前保留旧卡及译本。'],
+ 'Replace card pair':['替换旧卡与译本','先停用旧英文卡和译本，再在同一事务发布英文第 2 版及新锚点。'],
+ 'Round 1 timeout':['首轮校验超时','按锚点记录调用超时，不写入校验结论。'],
+ 'Start round 2':['启动第 2 轮校验','重新检查当前卡片，递增轮次后重试该锚点。'],
+ 'Discard stale worker':['丢弃迟到结果','第 2 轮已通过，第 1 轮返回时未匹配任何可更新的行。'],
+ 'Withdraw entire family':['文献族撤稿','两个版本均已标记撤稿，四张卡片全部失效，查询立即排除该族。'],
+ 'Remove retired projections':['清理旧索引数据','从已停用的快照中删除撤稿文献的向量和分块。'],
+ 'Confirm no valid hits':['确认无有效命中','返回固定提示并记录空结果，跳过 DeepSeek 调用。']
+};
+function stepCopy(f){
+ if(!zh)return [f.label,f.summary];
+ if(f.label.startsWith('Check ')){
+  const explanation={pass:'英文完整句与第 1 页证据一致，更新锚点指针。',uncertain:'证据存疑，暂停该锚点并创建复核工单，阻止索引。',fail:'剂量比较方向相反。在同一事务中标记争议并取消同卡待处理工单。'};
+  return ['校验锚点 '+f.result,explanation[f.payload.Check.verdict]];
+ }
+ const [label,summary]=cnSteps[f.label];
+ const p=f.payload;
+ if(f.node==='reconcile'&&p.Anchors.some(a=>a.state==='extracted'))return [label,'还有 '+p.Anchors.filter(a=>a.state==='extracted').length+' 个锚点待校验，继续调度下一个。'];
+ if(f.node==='retry'&&p.Metadata)return [label,p.Failure.attempts===2?'暂存的 PDF 仍缺年份，2 分钟后再次重试。':'仍缺年份，自动重试次数已用完。'];
+ if(p.Decision?.decision==='create_version')return [label,'显式版本关系指向已入库的预印本，创建同族新版本。'];
+ if(p.Archived?.parent_id)return [label,'正式版取代预印本，停用旧卡与译本，项目仍关联族根行。'];
+ if(p.Build?.reason==='retraction')return [label,'重新扫描全库，排除已撤稿文献族的所有卡片。'];
+ if(p.Builds?.length===2&&p.Paper)return [label,'在同一事务内停用旧构建，激活不含撤稿文献的空快照。'];
+ return [label,summary];
+}
+const stepName=f=>stepCopy(f)[0];
+
+let frames,index=0,timer=null,onlyTouched=true,tab,frame,expandedPanel=null,returnPoint=null;
+const tone=v=>['ok','active','approved','verified','pass','checked','indexed','archived','extracted'].includes(v)?'ok':
+ ['pending','uncertain','processing','incomplete','generating','running','building'].includes(v)?'wait':
+ ['failed','fail','disputed','rejected','conflict'].includes(v)?'bad':'';
+const routeFor=f=>Object.hasOwn(f,'route')?f.route:nodes[f.node][6];
+const boundaryFor=f=>routeFor(f)?'HTTP SYNC':f.node==='retract'?'MANUAL':'WORKER ASYNC';
+const signal=f=>f.tone||((f.block==='gate')?'bad':routeFor(f)?'sync':tone(f.result)||'wait');
+// Topology is design metadata, separate from the simulated business database.
+const extraUnits={
+ decide:['Resolve match','人工改判','api/routes/intakes.py → decide_intake()','POST /api/v1/intakes/{id}/decision',
+ 'Resolve needs_review after the gate and resume persistence. A duplicate requires a target. A new version requires explicit evidence.',
+ '仅在门禁通过且判重为 needs_review 时人工改判，从落库步骤继续。duplicate 需要目标文献，create_version 需要显式版本证据。'],
+ rewrite:['Rewrite','重写英文卡','services/cards/cards.py','',
+ 'Generate the next English version after fail or rejected. Supersede the old pair when the replacement is valid, then reconcile its fresh anchors.',
+ 'fail 或 rejected 后生成下一版英文卡。新卡结构与证据通过后，在同一事务替换旧卡与译本，再协调新锚点。'],
+ eligible:['Index eligibility','索引资格','services/indexing/indexing.py → is_indexable(card_id)','',
+ 'Check the current English card, extraction, text hash, verified anchors, open reviews and family status. Check each candidate again at retrieval.',
+ '核对当前英文卡、提取及正文哈希、全锚点验证、未结工单与撤稿状态。检索后对每个候选再次检查。'],
+ sweep:['Reconcile sweep','定时补扫','workers/scheduler.py','',
+ 'Reconcile current cards and pending work. Skip unresolved failures and never use the historical stage to schedule work.',
+ '扫描当前卡片和锚点，调用 reconcile_card(card_id)。跳过已有未解决失败项，不按历史里程碑补扫。'],
+ list:['Paper list','条件列表','services/paper_search.py → search_papers()','POST /api/v1/search',
+ 'With query empty, apply filters and return papers without reading the vector index or calling an embedding model.',
+ 'query 为空时只按 filters 返回文献列表。不查向量索引，不调用嵌入模型。']
+};
+const serviceGrid=[
+ ['upload','extract','reconcile','build'],
+ ['evidence','generate','check','activate'],
+ ['gate','bind','queue','search'],
+ ['archive','translate','decision','read'],
+ ['decide','rewrite','eligible','list'],
+ ['failure','retry','sweep','retract']
+];
+const dataGrid=[
+ ['projects','project_papers','intake','failures'],
+ ['chat_log','papers','files','extractions'],
+ ['index_builds','cards','anchors','checks'],
+ ['card_vectors','card_chunks',null,'reviews']
+];
+// Editable topology. Each line is also a standalone node file. See docs/project-flow.md.
+// links: [target, label] or [target, label, 1] for a branch or logical reference.
+const topology = [
+ {"node":"upload","key":false,"links":[["evidence","202"]]},
+ {"node":"extract","key":false,"links":[["generate","text_file_id"],["failure","extractions",1]]},
+ {"node":"reconcile","key":false,"links":[["check","extracted"],["eligible","verified"]]},
+ {"node":"build","key":false,"links":[["activate","building"],["failure","indexing",1]]},
+ {"node":"evidence","key":false,"links":[["gate","metadata_json"]]},
+ {"node":"generate","key":true,"links":[["bind","evidence"],["failure","cards",1]]},
+ {"node":"check","key":true,"links":[["reconcile","pass",1],["queue","uncertain",1],["rewrite","fail",1],["failure","checks",1]]},
+ {"node":"activate","key":true,"links":[["search","active"]]},
+ {"node":"gate","key":false,"links":[["archive","ok"],["failure","intake",1]]},
+ {"node":"bind","key":false,"links":[["translate","en · ok",1],["reconcile","reconcile_card"]]},
+ {"node":"queue","key":false,"links":[["decision","pending",1]]},
+ {"node":"search","key":false,"links":[["read","citations.refs"],["list","filters",1],["eligible","is_indexable",1]]},
+ {"node":"archive","key":true,"links":[["extract","enqueue_full_extraction"],["decide","needs_review",1]]},
+ {"node":"translate","key":false,"links":[["build","zh · ok",1]]},
+ {"node":"decision","key":false,"links":[["reconcile","approved",1],["rewrite","rejected",1]]},
+ {"node":"read","key":false,"links":[]},
+ {"node":"decide","key":false,"links":[["archive","decision",1]]},
+ {"node":"rewrite","key":false,"links":[["generate","version + 1",1]]},
+ {"node":"eligible","key":false,"links":[["build","is_indexable"]]},
+ {"node":"list","key":false,"links":[]},
+ {"node":"failure","key":false,"links":[["retry","ref_id",1]]},
+ {"node":"retry","key":false,"links":[["gate","retry",1],["extract","retry",1],["generate","retry",1],["check","retry",1],["build","retry",1]]},
+ {"node":"sweep","key":false,"links":[["reconcile","reconcile_card",1]]},
+ {"node":"retract","key":false,"links":[["build","retraction",1]]},
+ {"node":"projects","key":false,"links":[]},
+ {"node":"project_papers","key":false,"links":[["projects","project_id"],["papers","paper_id"]]},
+ {"node":"intake","key":false,"links":[["projects","project_id"],["papers","paper_id"]]},
+ {"node":"failures","key":false,"links":[["intake","intake · ref_id",1],["papers","extractions · ref_id",1],["cards","cards · ref_id",1],["anchors","checks · ref_id",1],["index_builds","indexing · ref_id",1]]},
+ {"node":"chat_log","key":false,"links":[["index_builds","index_build_id"]]},
+ {"node":"papers","key":true,"links":[["papers","parent_id"]]},
+ {"node":"files","key":false,"links":[["papers","paper_id"],["extractions","extraction_id"]]},
+ {"node":"extractions","key":false,"links":[["papers","paper_id"],["files","source_file_id · text_file_id · layout_file_id"]]},
+ {"node":"index_builds","key":true,"links":[]},
+ {"node":"cards","key":true,"links":[["papers","paper_id"],["extractions","source_extraction_id"],["cards","source_card_id"]]},
+ {"node":"anchors","key":false,"links":[["cards","card_id"],["files","source_file_id"],["checks","current_check_id"]]},
+ {"node":"checks","key":false,"links":[["anchors","anchor_id"],["reviews","review_id"]]},
+ {"node":"card_vectors","key":false,"links":[["index_builds","build_id"],["card_chunks","chunk_id"]]},
+ {"node":"card_chunks","key":false,"links":[["index_builds","build_id"],["cards","card_id"]]},
+ {"node":"reviews","key":false,"links":[["checks","check_id"],["anchors","anchor_id"],["cards","card_id"]]}
+];
+const keyNodes=topology.filter(o=>o.key).map(o=>o.node);
+const allLinks=topology.flatMap(o=>o.links.map(edge=>[o.node,...edge]));
+const serviceLinks=allLinks.filter(([id])=>!tables.includes(id));
+const dataLinks=allLinks.filter(([id])=>tables.includes(id));
+const unitTables={
+ upload:'intake projects',evidence:'intake',gate:'intake failures',archive:'intake papers files project_papers cards reviews',
+ decide:'intake papers',extract:'papers files extractions failures',generate:'papers files extractions cards failures',bind:'anchors cards papers files reviews',
+ translate:'cards failures',rewrite:'cards reviews anchors',reconcile:'papers cards anchors reviews',check:'cards files anchors checks reviews failures',
+ queue:'reviews checks',decision:'reviews checks anchors cards',eligible:'papers files extractions cards anchors reviews',sweep:'cards anchors reviews failures',
+ build:'index_builds cards card_chunks card_vectors failures',activate:'index_builds papers card_chunks card_vectors',
+ search:'projects project_papers papers index_builds card_vectors card_chunks cards anchors chat_log',read:'papers cards anchors files',
+ list:'projects project_papers papers',retract:'papers cards reviews',failure:'failures',retry:'failures'
+};
+const unitNames={
+ upload:'intakes.py',evidence:'pdf_service.py',gate:'metadata_service.py',archive:'paper_service.py',
+ extract:'MinerU',generate:'DeepSeek',bind:'anchors.py',translate:'card_translation.py',reconcile:'checks.py',check:'DeepSeek',
+ queue:'GET',decision:'POST',build:'indexing.py',activate:'indexing.py',search:'POST',read:'GET',failure:'failures.py',
+ retry:'module + ref_id',retract:'retracted_at',rewrite:'version + 1',eligible:'is_indexable()',sweep:'scheduler.py',decide:'needs_review',list:'filters'
+};
+const tableLabels={
+ intake:['Intake','收件流水'],papers:['Papers','文献与版本'],files:['Files','文件登记'],extractions:['Extraction runs','全文提取'],
+ cards:['Bilingual cards','双语卡片'],anchors:['Evidence','引用锚点'],card_chunks:['Chunks','正文分块'],card_vectors:['Vector references','向量引用'],
+ index_builds:['Snapshots','索引构建'],checks:['Check history','校验结论'],reviews:['Review tickets','复核工单'],projects:['Projects','项目'],
+ project_papers:['Project links','项目关联'],chat_log:['QA snapshots','问答快照'],failures:['Retry queue','失败与重试']
+};
+const subjectName=id=>tables.includes(id)?id:extraUnits[id]?extraUnits[id][zh?1:0]:zh?cnNodes[id][0]:nodes[id][0];
+const baseline=id=>tables.includes(id)?schema[id]:extraUnits[id]?extraUnits[id][zh?5:4]:zh?cnNodes[id][2]:nodes[id][4];
+const subjectValid=id=>typeof id==='string'&&(tables.includes(id)||Object.hasOwn(extraUnits,id)||Object.hasOwn(nodes,id));
+let view='flow',motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+try{motion=motion&&localStorage.getItem('clb.motion')!=='off'}catch{}
+function packet(d,color){
+ if(!motion)return '';
+ return `<circle r="3.3" stroke="var(--panel)" fill="${color}"><animateMotion path="${d}" dur="1.25s" repeatCount="2" fill="remove"/><set attributeName="visibility" to="hidden" begin="2.5s"/></circle>`;
+}
+$('motion').onclick=()=>{
+ motion=!motion;
+ try{localStorage.setItem('clb.motion',motion?'on':'off')}catch{}
+ renderMap();
+};
+$('views').onclick=e=>{
+ const item=e.target.closest('button');
+ if(!item)return;
+ view=item.dataset.view;
+ renderMap();
+};
+function renderView(){
+ document.body.classList.toggle('animate',motion);
+ $('boardLabel').textContent=tr('Design review','方案评审')+(openNotes().length?' · '+openNotes().length:'');
+ $('motion').setAttribute('aria-pressed',motion);
+ $('motion').title=motion?tr('Turn motion off','关闭动效'):tr('Turn motion on','开启动效');
+ $('motion').setAttribute('aria-label',$('motion').title);
+ $('motion').textContent=tr('Motion','动效');
+ $('views').setAttribute('aria-label',tr('View','视图'));
+ [...$('views').children].forEach((b,i)=>{
+  b.textContent=tr(['Flow','Services','Data model'][i],['流程图','业务拓扑','数据拓扑'][i]);
+  b.setAttribute('aria-pressed',b.dataset.view===view);
+ });
+ $('map').hidden=$('recovery').hidden=view!=='flow';
+ $('diagram').hidden=$('diagramKey').hidden=view==='flow';
+ if(view==='flow')$('graph').replaceChildren();
+ else{
+  $('map').querySelectorAll('.lane').forEach(l=>l.remove());
+  $('lines').replaceChildren();$('recovery').replaceChildren();
+ }
+ document.querySelector('#flow .legend').hidden=view!=='flow';
+ if(view!=='flow')renderGraph();
+}
+function renderGraph(draft=null){
+ const graph=draft?$('previewGraph'):$('graph');
+ const data=draft?tables.includes(draft.node):view==='data',grid=data?dataGrid:serviceGrid;
+ const past=frames.slice(0,index).map(f=>f.node);
+ graph.className=data?'data':'network';
+ const heading=data?'':stages.map(([name],i)=>`<div class="heading"><code>${pad(i+1)}</code>${tr(name,cnStages[i])}</div>`).join('');
+ const vertices=grid.flat().map((id,i)=>{
+  if(!id)return `<div class="graphHint">${draft?'':tr('Select a table to inspect its keys and relationships.','点击表名查看字段和关联。')}</div>`;
+  const touched=data?frame.touched.includes(id):frame.node===id;
+  const operations=data?tableData(id).ops:[];
+  const blocked=!data&&frame.block===id;
+  const color=data?(operations[0]==='READ'?'muted':'ok'):blocked&&id!=='reconcile'?'bad':signal(frame);
+  const keyed=draft?.node===id?draft.key:keyNodes.includes(id);
+  const state=draft?(draft.node===id?'editing':''):blocked?'halt':touched?'focused':!data&&past.includes(id)?'done':'';
+  const http=!data&&(nodes[id]?.[6]||extraUnits[id]?.[3]);
+  const title=data?tr(...tableLabels[id]):subjectName(id);
+  const body=data?`<div class="tableHead"><code>${id}</code><small>${draft?'':Object.keys(frame.db[id]).length}</small></div>
+    <small class="${!draft&&touched?color:''}">${!draft&&operations.length?operations.join(' / '):title}</small>`:
+    `<span class="tool">${icon(nodes[id]?.[1]||({decide:'Stamp',rewrite:'FilePenLine',eligible:'ListChecks',sweep:'RefreshCcw',list:'ListFilter'})[id])}${title}</span>
+    <small class="${http?'sync':''}" title="${unitNames[id]}">${unitNames[id]}</small>`;
+  return `<button ${draft?'type="button" tabindex="-1"':''} class="vertex ${keyed?'keyed':''} ${state}" data-node="${id}" style="--signal:var(--${color})" title="${escapeText(http||title)}">${body}${pin(id)}</button>`;
+ }).join('');
+ graph.innerHTML=`<svg class="wires" aria-hidden="true"></svg>${heading}${vertices}`;
+ if(draft){
+  drawGraph(graph,draft);
+  return;
+ }
+ $('diagramKey').innerHTML=`<i class="rule"></i><span>${data?tr('Foreign key → target','外键 → 被引用表'):tr('Main path','主流程')}</span>
+ <i class="rule dash"></i><span>${data?tr('Logical reference','逻辑引用'):tr('Branch or retry','分支与重试')}</span>
+ <span class="spacer">${data?tr('15 tables · counts are rows','15 张表 · 数字为行数'):tr('Hover to isolate links','悬停查看直接关联')}</span>`;
+ drawGraph();
+}
+
+// Route around the rows and columns, including back edges and self references.
+function wire(a,b,k,reverse){
+ const lane=(k%5-2)*3,offset=reverse?7:0;
+ const sx=Math.sign(b.col-a.col),sy=Math.sign(b.row-a.row);
+ if(a===b)return `M${a.r-26} ${a.t}v-14h37v28H${a.r+1}`;
+ if(!sx&&Math.abs(b.row-a.row)===1){
+  return `M${a.x+offset*sy} ${sy>0?a.b:a.t}V${sy>0?b.t-1:b.b+1}`;
+ }
+ if(!sy&&Math.abs(b.col-a.col)===1){
+  return `M${sx>0?a.r:a.l} ${a.y+offset*sx}H${sx>0?b.l-1:b.r+1}`;
+ }
+ const side=sx||(a.col===0?1:a.col===3?-1:sy);
+ const end=sx?-sx:side;
+ const startX=side>0?a.r:a.l,endX=end>0?b.r:b.l;
+ const near=startX+side*(16+lane),far=endX+end*(16-lane);
+ const startY=a.y+lane*1.75,endY=b.y+lane*1.75;
+ if(Math.abs(a.col-b.col)<=1)return `M${startX} ${startY}H${near}V${endY}H${endX+end}`;
+ const cross=(sy>0?a.b+11:a.t-11)+lane;
+ return `M${startX} ${startY}H${near}V${cross}H${far}V${endY}H${endX+end}`;
+}
+function drawGraph(graph=$('graph'),draft=null){
+ if((!draft&&view==='flow')||!graph.clientWidth)return;
+ const data=graph.classList.contains('data'),base=data?dataLinks:serviceLinks;
+ const links=draft?[...base.filter(([a])=>a!==draft.node),...draft.links.map(edge=>[draft.node,...edge])]:base;
+ const grid=data?dataGrid:serviceGrid,box=graph.getBoundingClientRect();
+ const positions={};
+ graph.querySelectorAll('.vertex').forEach(v=>{
+  const r=v.getBoundingClientRect(),id=v.dataset.node,i=grid.flat().indexOf(id);
+  positions[id]={x:r.x-box.x+r.width/2,y:r.y-box.y+r.height/2,l:r.x-box.x,t:r.y-box.y,r:r.right-box.left,b:r.bottom-box.top,col:i%4,row:Math.floor(i/4)};
+ });
+ const path=frames.slice(0,index+1).map(f=>f.node).filter((x,i,arr)=>x!==arr[i-1]);
+ const traversed=new Set();
+ for(let i=1;i<path.length;i++){
+  let from=path[i-1],to=path[i];
+  const middle=({'reconcile-build':'eligible','check-generate':'rewrite','decision-generate':'rewrite'})[from+'-'+to];
+  if(middle){traversed.add(from+'-'+middle);from=middle}
+  if(to==='translate')from='bind';
+  if(to==='queue')from='check';
+  if(from==='translate'&&to==='check')from='reconcile';
+  traversed.add(from+'-'+to);
+ }
+ const edges=links.map(([a,b,label,conditional],i)=>{
+  const d=wire(positions[a],positions[b],i,links.some(([x,y])=>x===b&&y===a));
+  if(draft){
+   const direct=a===draft.node;
+   return {level:direct?1:0,html:`<g style="--ink:${direct?'var(--sync)':'var(--wire)'};--alpha:${direct?1:.18}"><path d="${d}" marker-end="url(#draftTip)" fill="none" stroke="currentColor" stroke-width="${direct?2:1}" ${conditional?'stroke-dasharray="4 4"':''}/></g>`};
+  }
+  const used=!data&&traversed.has(a+'-'+b);
+  const hot=data?tableData(a).changes.some(id=>{
+   const row=frame.db[a][id];
+   if(!row)return false;
+   if(conditional&&row.module!==label.split(' ')[0])return false;
+   const keys=conditional?['ref_id']:label.split(' · ');
+   return keys.some(key=>row[key]&&frame.db[b][row[key]]&&row[key]!==frame.before[a][id]?.[key]);
+  }):
+   used&&b===frame.node&&(path.at(-2)===a||['eligible','rewrite'].includes(a)||b==='translate'||b==='queue'||(a==='reconcile'&&path.at(-2)==='translate'));
+  const color=hot&&!data?'var(--'+signal(frame)+')':hot||used?'var(--ok)':'var(--wire)';
+  const opacity=hot||used?1:conditional?.42:.78;
+  return {level:hot?2:used?1:0,html:`<g data-a="${a}" data-b="${b}" style="--ink:${color};--alpha:${opacity}"><path d="${d}" marker-end="url(#tip)" fill="none" stroke="currentColor" stroke-width="${used||hot?1.8:1.25}" stroke-linejoin="round" ${conditional?'stroke-dasharray="4 4"':''}/>${hot?packet(d,color):''}</g>`};
+ });
+ graph.querySelector('svg.wires').innerHTML=`<defs><marker id="${draft?'draftTip':'tip'}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path fill="context-stroke" d="M0 0L6 3L0 6Z"/></marker></defs>`+edges.sort((a,b)=>a.level-b.level).map(e=>e.html).join('');
+}
+function isolate(id){
+ const linked=new Set([id]);
+ $('graph').querySelectorAll('g[data-a]').forEach(edge=>{
+  const {a,b}=edge.dataset,hit=id===a||id===b;
+  if(hit){linked.add(a);linked.add(b)}
+  edge.classList.toggle('bright',hit);
+  edge.classList.toggle('faded',!!id&&!hit);
+ });
+ $('graph').querySelectorAll('.vertex').forEach(v=>{
+  const key=v.dataset.node;
+  v.classList.toggle('linked',key===id);
+  v.classList.toggle('dim',!!id&&!linked.has(key));
+ });
+}
+for(const [event,enter] of [['mouseover',true],['mouseout',false],['focusin',true],['focusout',false]]){
+ $('graph').addEventListener(event,e=>{
+  const el=e.target.closest('.vertex');
+  if(el&&!el.contains(e.relatedTarget))isolate(enter?el.dataset.node:null);
+ });
+}
+function relations(id){
+ const data=tables.includes(id),links=data?dataLinks:serviceLinks;
+ const related=links.filter(([a,b])=>id===a||id===b);
+ const edges=related.map(([a,b,label])=>`<button data-related="${id===a?b:a}">${subjectName(a)} → ${subjectName(b)} <code>${escapeText(label)}</code></button>`).join('');
+ const refs=data?Object.keys(unitTables).filter(k=>unitTables[k].split(' ').includes(id)):unitTables[id].split(' ');
+ return `<h3>${tr('Direct connections','直接关联')}</h3><div class="related">${edges}</div>
+ <h3>${data?tr('Service nodes','关联节点'):tr('Related tables','关联表')}</h3><div class="related">${refs.map(k=>`<button data-related="${k}">${subjectName(k)}</button>`).join('')}</div>`;
+}
+function inspectOther(id){
+ const data=tables.includes(id),extra=extraUnits[id];
+ const section=data?`<h3>${tr(...tableLabels[id])} · ${fields[id].length} ${tr('columns','列')}</h3><p><code>${fields[id].join(' · ')}</code></p>`:
+  `<p>${extra[3]?'<span class="route">'+extra[3]+'</span><br>':''}<code>${extra[2]}</code></p><p>${baseline(id)}</p>`;
+ const matches=data?frames.flatMap((f,i)=>f.touched.includes(id)?[i]:[]):[];
+ present(subjectName(id),reviewAction(id)+section+relations(id)+(matches.length?`<h3>${tr('Steps using this table','涉及该表的步骤')}</h3>${matches.map(i=>`<button data-jump="${i}" class="ctl">${pad(i+1)} · ${stepName(frames[i])}</button>`).join('')}`:''));
+}
+
+// Design discussions use a separate append-only file, never the simulated reviews table.
+const reviewStore='clb.architecture.review.v1';
+let events=[],author='',storageOK=true;
+const allSubjects=[...Object.keys(nodes),...Object.keys(extraUnits),...tables];
+const eventOrder=(a,b)=>a.at.localeCompare(b.at)||a.id.localeCompare(b.id);
+const threadEvents=root=>events.filter(e=>e.root===root.id);
+const isOpen=root=>!['accept','close'].includes(threadEvents(root).filter(e=>['accept','close','reopen'].includes(e.action)).at(-1)?.action);
+const roots=()=>events.filter(e=>e.action==='open');
+const openNotes=()=>roots().filter(isOpen);
+const pin=id=>{
+ const count=openNotes().filter(e=>e.subject===id).length;
+ return count?`<span class="notePin">${count}</span>`:'';
+};
+function docLink(id){
+ if(!location.pathname.endsWith('/assets/mission-control.html'))return '';
+ const fr={upload:'101',evidence:'107-pdf',gate:'103',archive:'104',decide:'106',extract:'203',generate:'301',bind:'303',translate:'301',rewrite:'302',reconcile:'402',check:'401',queue:'403',decision:'403',eligible:'504',sweep:'702',build:'503',activate:'503',search:'505',read:'506',list:'507-filters',retract:'205',failure:'701',retry:'701'};
+ const link=tables.includes(id)?'data-design.html#'+id:'product-requirements.html#fr-'+fr[id];
+ return `<a class="sourceDoc" href="../${link}" target="_blank" rel="noopener">${tr('Source document','查看文档原文')} ↗</a>`;
+}
+function reviewAction(id){
+ const count=roots().filter(e=>e.subject===id).length;
+ return `<div class="tools"><button class="ctl" data-new="${id}">${icon('FilePenLine')}${tr('Discuss or propose','讨论或提议修改')}</button>
+ <button class="ctl" data-edit="${id}">${tr('Edit topology','编辑拓扑')}</button>${docLink(id)}${count?`<button class="ctl" data-board="${id}">${tr('Discussions','相关讨论')} · ${count}</button>`:''}</div>`;
+}
+function validatePackage(pkg){
+ const validID=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x);
+ const short=(x,n)=>typeof x==='string'&&x.length<=n;
+ const bad=()=>{throw Error(tr('Invalid review file or incompatible scenario.','评审文件格式错误或场景版本不兼容。'))};
+ if(pkg?.format!==reviewStore||!Array.isArray(pkg.events)||pkg.events.length>3000)bad();
+ const sizes=new Map(),items=new Map();
+ for(const e of pkg.events){
+  if(!e||!validID(e.id)||!validID(e.root)||!short(e.at,24)||!Number.isFinite(Date.parse(e.at))||
+     !short(e.author,60)||!e.author.trim()||!short(e.message,2400)||!short(e.proposal,5000)||
+     !['open','reply','revise','accept','close','reopen'].includes(e.action)||items.has(e.id))bad();
+  const entry=pick(e,'id root action at author message proposal');
+  if(e.action==='accept'&&e.revision!==undefined){
+   if(!validID(e.revision))bad();
+   entry.revision=e.revision;
+  }
+  if(e.action==='open'){
+   if(e.id!==e.root||!subjectValid(e.subject)||!short(e.original,5000)||
+      !Number.isInteger(e.scenario)||!scenarios[e.scenario]||!Number.isInteger(e.step)||e.step<0||
+      !['flow','network','data'].includes(e.view))bad();
+   if(!sizes.has(e.scenario))sizes.set(e.scenario,trace(e.scenario).length);
+   if(e.step>=sizes.get(e.scenario))bad();
+   Object.assign(entry,pick(e,'subject original scenario step view'));
+  }
+  items.set(e.id,entry);
+ }
+ for(const e of items.values()){
+  if(items.get(e.root)?.action!=='open')bad();
+  if(e.revision){
+   const target=items.get(e.revision);
+   if(target?.root!==e.root||!target.proposal||!['open','revise'].includes(target.action))bad();
+  }
+ }
+ return [...items.values()];
+}
+function mergeReview(incoming){
+ const merged=new Map(events.map(e=>[e.id,e]));
+ for(const e of incoming){
+  if(merged.has(e.id)&&!equals(merged.get(e.id),e))throw Error(tr('Conflicting event ID. No changes made.','记录编号有冲突，未导入。'));
+  merged.set(e.id,e);
+ }
+ const added=merged.size-events.length;
+ if(merged.size>3000)throw Error(tr('Too many entries.','记录超过容量。'));
+ events=[...merged.values()].sort(eventOrder);
+ return added;
+}
+function persist(){
+ try{
+  localStorage.setItem(reviewStore,JSON.stringify({format:reviewStore,events}));
+  localStorage.setItem(reviewStore+'.author',author);
+  storageOK=true;
+ }catch{storageOK=false}
+ renderMap();
+}
+try{
+ const saved=localStorage.getItem(reviewStore);
+ if(saved)mergeReview(validatePackage(JSON.parse(saved)));
+ author=localStorage.getItem(reviewStore+'.author')||'';
+}catch{storageOK=false}
+window.addEventListener('storage',e=>{
+ if(e.key===reviewStore&&e.newValue){
+  try{if(mergeReview(validatePackage(JSON.parse(e.newValue))))renderMap()}catch{storageOK=false}
+ }
+});
+const noteDate=e=>new Date(e.at).toLocaleString(zh?'zh-CN':'en-GB',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+const reviewLabel=action=>tr(...({
+ open:['Started','发起'],reply:['Reply','回复'],revise:['Revision','修订'],accept:['Accepted','已采纳'],close:['Closed','已关闭'],reopen:['Reopened','重新打开']
+})[action]);
+function decisionLabel(e,history){
+ const label=reviewLabel(e.action);
+ if(!e.revision)return label;
+ return label+tr(' revision ','修订稿 ')+(history.filter(x=>x.proposal).findIndex(x=>x.id===e.revision)+1);
+}
+const contextLabel=r=>scenarioName(r.scenario)+' · '+tr('Step ','步骤 ')+pad(r.step+1);
+const reviewNotice=()=>`<p class="subtle">${storageOK?tr('Saved in this browser. Exchange JSON files to merge team feedback. Proposals do not change the published design.','评审保存在本浏览器。通过 JSON 文件合并团队意见，提案不会自动改写正式文档。'):tr('Storage unavailable. Export JSON before closing.','本地存储不可用，关闭前请导出 JSON。')}</p>`;
+const byId=id=>events.find(e=>e.id===id&&e.action==='open');
+function board(subject='',notice=''){
+ const list=roots().filter(e=>!subject||e.subject===subject).reverse().sort((a,b)=>Number(isOpen(b))-Number(isOpen(a)));
+ const rows=list.map(r=>{
+  const history=threadEvents(r);
+  const resolution=history.filter(e=>['close','accept','reopen'].includes(e.action)).at(-1);
+  const status=isOpen(r)?tr('Open','待讨论'):decisionLabel(resolution,history);
+  return `<button class="issue" data-thread="${r.id}"><span class="row"><b>${subjectName(r.subject)}</b><span class="subtle">${status} · ${history.length}</span></span>
+  <span class="bodyText">${escapeText(r.message)}</span>
+  <span class="subtle">${escapeText(r.author)} · ${contextLabel(r)} · ${noteDate(r)}</span></button>`;
+ }).join('');
+ const anchor=subject||frame.node;
+ present(tr('Design review','方案评审')+(subject?' · '+subjectName(subject):''),`<div class="tools">
+ <button class="ctl primary" data-new="${anchor}">${icon('FilePenLine')}${tr('Discuss ','讨论 · ')}${subjectName(anchor)}</button>
+ ${subject?`<button class="ctl" data-board="">${tr('All threads','全部讨论')}</button>`:''}
+ <button class="ctl" data-nodefile>${tr('Load node JSON','载入节点 JSON')}</button>
+ <button class="ctl" data-import>${tr('Import JSON','合并 JSON')}</button>
+ <button class="ctl" data-export="json" ${events.length?'':'disabled'}>${tr('Export JSON','导出 JSON')}</button>
+ <button class="ctl" data-export="md" ${events.length?'':'disabled'}>${tr('Minutes','评审纪要')}</button></div>
+ ${reviewNotice()}<p role="status" id="notice">${escapeText(notice)}</p>
+ ${rows||`<div class="empty">${tr('No discussions yet. Select a flow node or table to start a discussion or suggest a change.','还没有评审记录。选择流程节点或数据表，即可发起讨论或提出修改。')}</div>`}`);
+}
+const authorField=()=>`<label>${tr('Your name','署名')}<input name="author" required maxlength="60" value="${escapeText(author)}" autocomplete="off"></label>`;
+function newDiscussion(id,draft=null){
+ present(tr('New discussion','发起讨论')+' · '+subjectName(id),`<p class="subtle">${contextLabel({scenario:currentScenario(),step:index})} · ${stepName(frame)}</p>
+ <form id="discussion" data-subject="${id}">${authorField()}
+ <label>${tr('Question or reason for change','问题或修改原因')}<textarea name="message" required rows="3" maxlength="2400"></textarea></label>
+ <details class="proposal"><summary>${icon('FilePenLine')}${tr('Edit a copy of the current design (optional)','在当前方案副本上修改（可选）')}</summary>
+ <label>${tr('Proposed replacement','建议的新内容')}<textarea name="proposal" rows="6" maxlength="5000">${escapeText(baseline(id))}</textarea></label></details>
+ <div class="tools"><button class="ctl primary" type="submit">${tr('Save discussion','保存讨论')}</button>
+ <button class="ctl" type="button" data-board="">${tr('Cancel','取消')}</button></div></form>${reviewNotice()}`);
+ if(draft){
+  const form=$('discussion');
+  form.dataset.topology=id;
+  form.elements.message.value=changeSummary(draft);
+  form.elements.proposal.value=JSON.stringify(draft,null,2);
+  form.querySelector('details').open=true;
+ }
+}
+function showThread(r){
+ const history=threadEvents(r);
+ const changed=history.filter(e=>e.proposal);
+ const draft=changed.at(-1)?.proposal||'';
+ const messages=history.map(e=>`<article class="reply"><div class="subtle">${escapeText(e.author)} · ${decisionLabel(e,history)} · ${noteDate(e)}</div>
+ <div class="bodyText">${escapeText(e.message)}</div>
+ ${isNodeProposal(e.proposal,r.subject)?`<button class="ctl" data-preview="${e.id}">${tr('Preview topology','预览拓扑')} · ${changed.indexOf(e)+1}</button>`:''}
+ ${e.proposal?`<details><summary>${icon('ChevronRight')}${tr('Revision ','修订稿 ')}${changed.indexOf(e)+1}</summary><div class="bodyText">${escapeText(e.proposal)}</div></details>`:''}</article>`).join('');
+ const original=r.original;
+ present(subjectName(r.subject)+' · '+contextLabel(r),`<div class="tools"><button class="ctl" data-board="">${tr('All threads','全部讨论')}</button>
+ <button class="ctl" data-locate="${r.id}">${icon('CornerDownRight')}${tr('Replay context','回到评审位置')}</button></div>
+ ${draft?`<section class="compare"><h3>${tr('Original at review time','发起时的原方案')}</h3><p class="bodyText">${escapeText(original)}</p>
+ <h3>${tr('Latest proposal','最新提案')} · ${changed.length}</h3><p class="bodyText">${escapeText(draft)}</p></section>`:''}
+ ${messages}
+ <form id="discussion" data-root="${r.id}">${authorField()}
+ <label>${tr('Comment or decision','回复或结论')}<textarea name="message" maxlength="2400" rows="2"></textarea></label>
+ ${isOpen(r)?`<details class="proposal"><summary>${icon('FilePenLine')}${tr('Revise proposal','修订提案')}</summary>
+ <label>${tr('New revision','修订内容')}<textarea name="proposal" rows="5" maxlength="5000">${escapeText(draft||original)}</textarea></label></details>`:''}
+ <div class="tools"><button class="ctl primary" value="reply">${tr('Save reply / revision','保存回复或修订')}</button>
+ ${isOpen(r)?`${draft?`<button class="ctl" value="accept" data-revision="${changed.at(-1).id}">${tr('Accept proposal','采纳提案')}</button>`:''}<button class="ctl" value="close">${tr('Close thread','结束讨论')}</button>`:
+ `<button class="ctl" value="reopen">${tr('Reopen','重新打开')}</button>`}</div></form>${reviewNotice()}`);
+}
+$('info').onsubmit=e=>{
+ e.preventDefault();
+ if(e.target.id!=='discussion')return;
+ const form=e.target,root=byId(form.dataset.root),id=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(18)),n=>n.toString(16).padStart(2,'0')).join('');
+ const input=form.elements;
+ author=input.author.value.trim();
+ const message=input.message.value.trim();
+ const subject=form.dataset.subject||root.subject;
+ const initial=root?threadEvents(root).filter(e=>e.proposal).at(-1)?.proposal||root.original:form.dataset.topology?JSON.stringify(specFor(subject),null,2):baseline(subject);
+ let proposal=input.proposal?.value.trim()||'';
+ if(proposal===initial.trim())proposal='';
+ if(proposal&&(form.dataset.topology||isNodeProposal(root?.original,subject))&&!isNodeProposal(proposal,subject)){
+  input.proposal.closest('details').open=true;
+  input.proposal.setCustomValidity(tr('Check the node ID, label and unique link targets.','请检查节点 ID、连线说明和目标，目标不可重复。'));
+  input.proposal.reportValidity();input.proposal.setCustomValidity('');return;
+ }
+ let action=root?(e.submitter?.value||'reply'):'open';
+ if(action==='reply'&&proposal)action='revise';
+ if(!author||(!message&&['open','reply'].includes(action))){
+  const field=author?input.message:input.author;
+  field.setCustomValidity(tr('Enter text to continue.','请先填写内容。'));field.reportValidity();
+  field.oninput=()=>field.setCustomValidity('');
+  return;
+ }
+ if(proposal&&['accept','close'].includes(action)){
+  input.proposal.closest('details').open=true;
+  input.proposal.setCustomValidity(tr('Save your revision before closing.','请先保存修订，再处理提案。'));
+  input.proposal.reportValidity();input.proposal.setCustomValidity('');return;
+ }
+ const item={id,root:root?.id||id,action,at:new Date().toISOString(),author,message,proposal};
+ if(action==='accept')item.revision=e.submitter.dataset.revision;
+ if(!root)Object.assign(item,{subject,original:initial,scenario:currentScenario(),step:index,view});
+ mergeReview([item]);persist();showThread(root||item);
+};
+function exportReview(format){
+ const md=format==='md';
+ const safe=s=>s.split('\n').map(line=>'    '+line).join('\n');
+ const text=md?'# CLB · '+tr('Design review','方案评审')+'\n\n'+roots().map(r=>{
+  const entries=threadEvents(r);
+  return '## '+subjectName(r.subject)+' · '+contextLabel(r)+'\n\n'+tr('Original','原方案')+'\n\n'+safe(r.original)+'\n\n'+entries.map(e=>
+   safe(decisionLabel(e,entries)+' · '+e.author+' · '+e.at+'\n'+e.message+(e.proposal?'\n'+tr('Revision ','修订稿 ')+(entries.filter(x=>x.proposal).indexOf(e)+1)+'\n'+e.proposal:''))).join('\n\n');
+ }).join('\n\n'):JSON.stringify({format:reviewStore,events},null,2);
+ downloadText('clb-review-'+new Date().toISOString().slice(0,10)+'.'+format,text,md?'text/markdown;charset=utf-8':'application/json');
+}
+function downloadText(filename,text,type){
+ const url=URL.createObjectURL(new Blob([text],{type}));
+ const link=document.createElement('a');
+ link.download=filename;
+ link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+}
+$('importFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ e.target.value='';
+ try{
+  if(file.size>48*1024*1024)throw Error(tr('File too large.','文件过大。'));
+  const additions=validatePackage(JSON.parse(await file.text()));
+  const n=mergeReview(additions);persist();
+  board('',tr('New entries · ','新合并记录 · ')+n);
+ }catch(error){board('',tr('Import failed. ','导入失败。')+error.message)}
+};
+$('board').onclick=()=>board();
+$('info').addEventListener('click',e=>{
+ const button=e.target.closest('button');
+ if(!button)return;
+ const d=button.dataset;
+ if(d.edit)editNode(specFor(d.edit));
+ else if(d.nodefile!==undefined)$('nodeFile').click();
+ else if(d.preview){
+  const event=events.find(x=>x.id===d.preview);
+  editNode(parseNode(JSON.parse(event.proposal)),event.root);
+ }
+ else if(d.new)newDiscussion(d.new);
+ else if(d.board!==undefined)board(d.board);
+ else if(d.thread)showThread(byId(d.thread));
+ else if(d.import!==undefined)$('importFile').click();
+ else if(d.export)exportReview(d.export);
+ else if(d.locate){
+  const r=byId(d.locate);dialog.close();
+  $('scenario').value=r.scenario;frames=trace(r.scenario);view=r.view;go(r.step);
+  let target=$('flow').querySelector('[data-node="'+r.subject+'"]');
+  if(!target){
+   view=tables.includes(r.subject)?'data':'network';renderMap();
+   target=$('graph').querySelector('[data-node="'+r.subject+'"]');
+  }
+  if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest',inline:'nearest'})}
+ }
+});
+
+function renderMap(){
+ renderView();
+ if(view!=='flow')return;
+ const visited=new Set(frames.slice(0,index).map(f=>f.node));
+ const color=signal(frame);
+ const active=frame.node;
+ const nodeButton=id=>{
+  const [,image,,,,,http]=nodes[id];
+  const [name,sub]=zh?cnNodes[id]:[nodes[id][0],nodes[id][2]];
+  const state=id===active?'current':frame.block===id?'blocked':visited.has(id)?'visited':'';
+  return `<button id="node-${id}" data-node="${id}" class="node ${keyNodes.includes(id)?'keyed':''} ${state} ${id===frame.block?'isGate':''} ${http?'http':''}" style="--signal:var(--${state==='blocked'?(id==='reconcile'?'wait':'bad'):color})" title="${tr('Inspect ','查看')}${name}" ${state==='current'?'aria-current="step"':''}>
+   <span class="nodeTop">${icon(image)}<span class="tag">${boundaryName(http?'HTTP SYNC':'WORKER ASYNC')}</span></span>
+   <span class="nodeName">${name}</span><span class="nodeSub">${sub}</span>${pin(id)}</button>`;
+ };
+ const map=$('map');
+ map.querySelectorAll('.lane').forEach(l=>l.remove());
+ stages.forEach(([name,...ids],i)=>{
+  const live=ids.includes(active)||(active==='retract'&&i===3)||(['failure','retry'].includes(active)&&i===(frame.block==='gate'?0:2));
+  const status=live?frame.result:'';
+  const sc=frame.tone||tone(status)||(frame.block==='gate'?'bad':color);
+  map.insertAdjacentHTML('beforeend',`<div class="lane ${live?'live':''}" style="--signal:var(--${color})">
+   <h3><span class="section">${tr('STAGE','阶段')} ${pad(i+1)}</span>${tr(name,cnStages[i])}${status?`<span class="status ${sc}"><i class="dot"></i>${zh?cnResults[status]||status:status}</span>`:''}</h3>
+   ${ids.map(nodeButton).join('')}</div>`);
+ });
+ const failures=Object.values(frame.db.failures).filter(f=>!f.resolved_at).length;
+ const recoveryButton=(id,label)=>`<button id="node-${id}" data-node="${id}" class="${id===active?'current':''}" style="--signal:var(--${color})">${icon(nodes[id][1])}${tr(label,cnNodes[id][0])}${pin(id)}</button>`;
+ $('recovery').innerHTML=recoveryButton('failure','Failure queue')+`<span class="meta ${failures?'bad':''}">${failures} ${tr('unresolved','条未解决')}</span><span class="link"></span>`+
+   recoveryButton('retry','Retry task')+`<span class="link"></span><span class="meta">${icon('CornerLeftUp')} ${tr('Resume worker','恢复执行')}</span>`+
+   (+$('scenario').value===5?recoveryButton('retract','Retract family'):'');
+ draw();
+}
+function draw(){
+ if(view!=='flow'){drawGraph();return}
+ const map=$('map'),canvas=map.getBoundingClientRect();
+ if(!canvas.width)return;
+ const loc=id=>{
+  const r=$('node-'+id).getBoundingClientRect();
+  return {l:r.left-canvas.left,r:r.right-canvas.left,t:r.top-canvas.top,b:r.bottom-canvas.top,x:r.left-canvas.left+r.width/2,y:r.top-canvas.top+r.height/2};
+ };
+ const taken=new Set(),past=frames.slice(0,index+1);
+ let last;
+ for(const f of past){
+  if(['failure','retry','retract'].includes(f.node))continue;
+  if(last&&last!==f.node)taken.add(last+'-'+f.node);
+  last=f.node;
+ }
+ if(past.some(f=>f.node==='translate'))taken.add('bind-translate');
+ if(past.some(f=>f.node==='check'))taken.add('reconcile-check');
+ if(taken.has('check-queue')||taken.has('reconcile-queue'))taken.add('check-queue');
+ let svg='';
+ const narrow=matchMedia('(max-width:710px)').matches;
+ function connect(from,to,mode='direct',optional=false){
+  const a=loc(from),b=loc(to);
+  const done=taken.has(from+'-'+to);
+  const hot=done&&to===frame.node&&from!==to;
+  const color=done?'var(--ok)':'var(--flow-ink)';
+  let d,end;
+  const left=narrow?5:9;
+  if(mode==='direct'&&Math.abs(a.y-b.y)<1){
+   d=`M${a.r} ${a.y}H${b.l-6}`;
+   end=`M${b.l-8} ${b.y-4}l6 4 -6 4`;
+  }else if(mode==='down'){
+   d=`M${a.l} ${a.y}H${left+4}q-4 0 -4 4V${b.y-4}q0 4 4 4H${b.l-5}`;
+   end=`M${b.l-8} ${b.y-4}l6 4 -6 4`;
+  }else if(mode==='back'){
+   const y=a.b+(from==='decision'?17:9);
+   d=`M${a.x} ${a.b}V${y}H${b.x+24}V${b.b+5}`;
+   end=`M${b.x+20} ${b.b+8}l4 -6 4 6`;
+  }else if(mode==='rewrite'){
+   const x=Math.max(a.r-15,loc('reconcile').l+254);
+   d=`M${a.r-15} ${a.t}V${a.t-7}H${x}V${b.b+20}H${b.r-15}V${b.b+5}`;
+   end=`M${b.r-19} ${b.b+8}l4 -6 4 6`;
+  }else{
+   const y=a.b+(narrow?10:12);
+   if(narrow&&from==='check'){
+    d=`M${a.x} ${a.b}V${y}H${b.x}V${b.t-5}`;
+    end=`M${b.x-4} ${b.t-8}l4 6 4 -6`;
+   }else{
+   d=`M${a.x} ${a.b}V${y-5}q0 5 -5 5H${left+5}q-5 0 -5 5V${b.y-5}q0 5 5 5H${b.l-5}`;
+   end=`M${b.l-8} ${b.y-4}l6 4 -6 4`;
+   }
+  }
+  svg+=`<g class="${hot?'moving':''}" fill="none" stroke="${color}" stroke-width="${done?1.9:1.45}" stroke-linejoin="round"><path d="${d}" ${optional&&!done?'stroke-dasharray="4 4"':''}/><path d="${end}"/>${hot?packet(d,color):''}</g>`;
+ }
+ for(const [,a,b,c,d] of stages){
+  connect(a,b);connect(b,c,'direct',c==='queue');connect(c,d,'direct',d==='translate'||d==='decision');
+ }
+ connect('archive','extract','return');
+ connect('bind','reconcile','return');
+ connect('reconcile','build','down');
+ if(!narrow){
+  connect('check','reconcile','back',true);
+  if(+currentScenario()===2)connect('decision','reconcile','back',true);
+  if(+currentScenario()===3&&taken.has('check-generate'))connect('check','generate','rewrite');
+ }
+ $('lines').innerHTML=svg;
+}
+function currentScenario(){return Number($('scenario').value)}
+function renderUnit(){
+ const route=routeFor(frame),unit=frame.unit||nodes[frame.node][3];
+ const [label,summary]=stepCopy(frame);
+ $('stepName').textContent=label;
+ $('boundary').style.setProperty('--signal','var(--'+(route?'sync':frame.node==='retract'?'bad':'muted')+')');
+ $('boundary').textContent=boundaryName(boundaryFor(frame));
+ $('unit').innerHTML=`<p>${escapeText(summary)}</p>`+(route?`<div class="route">${escapeText(route)}</div>`:`<code>${escapeText(unit)}</code>`);
+}
+const priority={
+ intake:'metadata_status decision doi_status input_value channel paper_id',papers:'stage retracted_at kind slug parent_id',files:'role path bytes',
+ extractions:'status keywords text_file_id',cards:'status lang version source_card_id',anchors:'state round_no current_check_id block_id',
+ card_chunks:'seq block_id text',card_vectors:'vec_ref embed_model chunk_id',index_builds:'status reason activated_at',checks:'verdict source round_no reason',
+ reviews:'status reviewer comment closed_at',projects:'name active',project_papers:'active paper_id',chat_log:'answer citations model',failures:'module error attempts next_retry_at resolved_at'
+};
+function showValue(v,full){
+ if(v===undefined)return '<span class="null">∅</span>';
+ if(v===null)return '<span class="null">NULL</span>';
+ const object=typeof v==='object';
+ const str=object?JSON.stringify(v):String(v);
+ const brief=object?(Array.isArray(v)?'['+v.length+tr(v.length===1?' item]':' items]',' 项]'):'{'+Object.keys(v).length+tr(' keys}',' 个字段}')):
+  /^[0-9A-HJKMNP-TV-Z]{26}$/.test(str)?str.slice(0,4)+'…'+str.slice(-6):
+  str.length>46?str.slice(0,35)+'…':str;
+ return `<span class="${tone(v)}">${escapeText(full?str:brief)}</span>`;
+}
+function tableData(t){
+ const before=frame.before[t],after=frame.db[t];
+ const ids=[...new Set([...Object.keys(before),...Object.keys(after)])];
+ const changes=ids.filter(id=>!equals(before[id],after[id]));
+ const action=id=>!before[id]?'INSERT':!after[id]?'DELETE':changes.includes(id)?'UPDATE':frame.reads.includes(t)?'READ':'';
+ const sorted=[...changes,...ids.filter(id=>!changes.includes(id))];
+ const focus=frame.focus?.[t]||(!changes.length&&['cards','anchors','papers','files','extractions','index_builds'].includes(t)?sorted.findLast(id=>{
+  const r=after[id];
+  return t==='cards'?r.lang==='en'&&r.status==='ok':t==='papers'?r.kind==='paper':t==='files'?r.role==='text':t==='anchors'?r.current_check_id:t==='index_builds'?r.status==='active':true;
+ }):null);
+ if(focus&&sorted.includes(focus))sorted.unshift(...sorted.splice(sorted.indexOf(focus),1));
+ const ops=[...new Set((changes.length?changes:frame.reads.includes(t)?['read']:[]).map(id=>id==='read'?'READ':action(id)))];
+ return {before,after,ids,changes,action,sorted,ops};
+}
+function registerBody(t,full=false){
+ const {before,after,ids,changes,action,sorted}=tableData(t);
+ if(!ids.length)return `<div class="fields"><div class="recordhead">${tr('0 rows','0 行')}${full?' · '+schema[t].split(' ').join(' · '):''}</div>${full?'':'<button class="more">'+tr('Show columns','查看字段')+'</button>'}</div>`;
+ const records=(full?sorted:sorted.slice(0,1)).map(id=>{
+  const old=before[id],row=after[id],op=action(id);
+  const changed=changes.includes(id);
+  const fav=(t==='intake'&&op==='INSERT'?'input_value doi_status':priority[t]).split(' ');
+  let keys=[...new Set([...fav,...fields[t]])];
+  if(!full){
+   if(op==='UPDATE')keys=keys.filter(k=>!equals(old[k],row[k]));
+   if(op==='INSERT')keys=keys.filter(k=>row[k]!==null||fav.includes(k));
+   if(t==='intake'&&frame.block==='gate')keys=['metadata_status','decision'];
+   keys=keys.slice(0,t==='anchors'?3:2);
+  }
+  const title=full?`<div class="recordhead">${changed?op:tr('Row','记录')} · ${id}</div>`:'';
+  return `<div class="record">${title}${keys.map(k=>{
+   const diff=changed&&(!old||!row||!equals(old[k],row[k]));
+   if(!full&&op==='INSERT')return `<div class="field add"><span class="keyname">${k}</span><span class="full">${showValue(row[k],false)}</span></div>`;
+   return `<div class="field"><span class="keyname">${k}</span>${diff?
+    `<span class="before">${showValue(old?.[k],full)}</span>${icon('ArrowRight')}<span>${showValue(row?.[k],full)}</span>`:
+    `<span class="full">${showValue(row?.[k],full)}</span>`}</div>`;
+  }).join('')}</div>`;
+ }).join('');
+ const caption=full?tr('Show summary','收起详情'):tr('View all fields','查看全部字段');
+ return `<div class="fields ${full?'complete':''}">${records}<button class="more" aria-expanded="${full}">${caption}</button></div>`;
+}
+let showReads=false;
+function renderDB(){
+ const writes=frame.touched.filter(t=>tableData(t).changes.length);
+ const reads=frame.touched.filter(t=>!writes.includes(t));
+ const rest=tables.filter(t=>!frame.touched.includes(t));
+ $('touched').textContent=tr('This step','本步');
+ $('touched').setAttribute('aria-pressed',onlyTouched);
+ $('all').setAttribute('aria-pressed',!onlyTouched);
+ function table(t){
+  const {after,changes,ops}=tableData(t),count=Object.keys(after).length;
+  const touched=frame.touched.includes(t);
+  const open=changes.length>0||(!writes.length&&t===reads[0]);
+  const qty=changes.length?changes.length+tr(' changed',' 行变更'):count+tr(count===1?' row':' rows',' 行');
+  return `<details data-table="${t}" class="${touched?'touched':''}" ${open?'open':''}><summary>
+   <span class="arrow">${icon('ChevronRight')}</span><code>${t}</code><span class="qty spacer">${qty}</span>
+   ${ops.map(o=>`<span class="op ${o==='READ'?'':'write'}">${o}</span>`).join('')}</summary>${registerBody(t)}</details>`;
+ }
+ let content=writes.map(table).join('');
+ if(onlyTouched&&writes.length&&reads.length){
+  content+=`<button id="readGroup" aria-expanded="${showReads}" aria-controls="readList">${icon('ChevronRight')}${tr(reads.length+' read-only '+(reads.length===1?'table':'tables'),'只读查询 · '+reads.length+' 张表')}</button><div id="readList" ${showReads?'':'hidden'}>${reads.map(table).join('')}</div>`;
+ }else content+=reads.map(table).join('');
+ if(!onlyTouched)content+=rest.map(table).join('');
+ $('db').innerHTML=content;
+ $('db').scrollTop=0;
+}
+$('db').onclick=e=>{
+ if(e.target.closest('#readGroup')){
+  showReads=!showReads;
+  $('readList').hidden=!showReads;
+  $('readGroup').setAttribute('aria-expanded',showReads);
+  return;
+ }
+ const button=e.target.closest('.more');
+ if(!button)return;
+ const d=button.closest('details');
+ const full=button.getAttribute('aria-expanded')!=='true';
+ d.querySelector('.fields').outerHTML=registerBody(d.dataset.table,full);
+ $('db').scrollTop+=d.getBoundingClientRect().top-$('db').getBoundingClientRect().top;
+};
+function renderPayload(){
+ const keys=Object.keys(frame.payload);
+ $('tabs').innerHTML=keys.map(k=>`<button data-key="${k}" aria-pressed="${tab===k}">${zh?cnTabs[k]||k:k}</button>`).join('');
+ const json=JSON.stringify(frame.payload[tab],null,2);
+ $('payload').innerHTML=json.replace(/"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|\b(?:true|false|null|-?\d+(?:\.\d+)?)\b/g,(m,offset)=>{
+  const key=json[offset+m.length]===':';
+  return `<span class="${key?'jsonkey':m[0]==='"'?(tone(m.slice(1,-1))||(/^"[a-f0-9]{64}"$/.test(m)?'digest string':'string')):'literal'}">${escapeText(m)}</span>`;
+ });
+ const endpoint=routeFor(frame);
+ $('payload').title=endpoint?endpoint.replace('{id}',frame.pathId||'{id}'):stepName(frame);
+ $('payload').scrollTop=0;
+}
+$('tabs').onclick=e=>{if(e.target.matches('button')){tab=e.target.dataset.key;renderPayload()}};
+$('all').onclick=()=>{onlyTouched=false;renderDB()};
+$('touched').onclick=()=>{onlyTouched=true;renderDB()};
+
+function render(preserve=false){
+ frame=frames[index];
+ if(!preserve){tab=Object.keys(frame.payload)[0];showReads=false}
+ $('prev').disabled=index===0;
+ $('next').disabled=index===frames.length-1;
+ $('count').innerHTML=`${tr('Step','步骤')} ${pad(index+1)} <span>/ ${pad(frames.length)}</span>${icon('ChevronDown')}`;
+ $('progress').innerHTML=frames.map((f,i)=>`<button class="${i<index?'past':i===index?'present '+signal(f):''}" data-step="${i}" title="${i+1} · ${stepName(f)}" aria-label="${tr('Step','步骤')} ${i+1}, ${stepName(f)}" ${i===index?'aria-current="step"':''}></button>`).join('');
+ renderUnit();renderDB();renderPayload();renderMap();
+ if(index===frames.length-1)stop();
+}
+function stop(){
+ clearInterval(timer);timer=null;
+ $('play').innerHTML=icon('Play')+tr('Auto-Play','自动播放');
+ $('play').setAttribute('aria-pressed','false');
+}
+function go(n){
+ stop();index=Math.min(Math.max(n,0),frames.length-1);render();
+}
+function loadScenario(){
+ frames=trace(currentScenario());
+ go(0);
+}
+$('toggleJSON').onclick=()=>{
+ if(dialog.open)return;
+ const open=$('snapshot').classList.toggle('show');
+ $('toggleJSON').setAttribute('aria-expanded',open);
+};
+$('scenario').onchange=()=>{loadScenario();$('scenario').blur()};
+$('prev').onclick=()=>go(index-1);
+$('next').onclick=()=>go(index+1);
+$('reset').onclick=()=>go(0);
+$('progress').onclick=e=>{if(e.target.matches('button'))go(+e.target.dataset.step)};
+$('play').onclick=()=>{
+ if(timer)return stop();
+ if(index===frames.length-1)go(0);
+ $('play').innerHTML=icon('Pause')+tr('Pause','暂停');
+ $('play').setAttribute('aria-pressed','true');
+ timer=setInterval(()=>{index++;render()},2600);
+};
+const dialog=$('dialog');
+function present(title,html){
+ stop();
+ $('dialogHeading').textContent=title;
+ $('info').hidden=false;
+ $('info').innerHTML=html;
+ dialog.showModal();$('info').scrollTop=0;
+}
+function inspect(id){
+ if(!Object.hasOwn(nodes,id))return inspectOther(id);
+ const [enName,,,baseUnit,enContract,enGuard,baseRoute]=nodes[id];
+ const [name,,contract,guard]=zh?cnNodes[id]:[enName,null,enContract,enGuard];
+ const unit=id===frame.node&&frame.unit?frame.unit:baseUnit;
+ const route=id===frame.node?routeFor(frame):baseRoute;
+ const matches=frames.flatMap((f,i)=>f.node===id?[i]:[]);
+ const steps=matches.map(i=>`<button data-jump="${i}" class="ctl">${icon('CornerDownRight')} ${pad(i+1)} · ${stepName(frames[i])}</button>`).join('');
+ present(name,reviewAction(id)+`<h3>${boundaryName(route?'HTTP SYNC':id==='retract'?'MANUAL':'WORKER ASYNC')}</h3>
+ <p>${route?'<span class="route">'+escapeText(route)+'</span><br>':''}<code>${escapeText(unit)}</code></p>
+ ${unit!==baseUnit?'<p><code>'+escapeText(baseUnit)+'</code></p>':''}
+ <h3>${tr('Responsibility and data flow','职责与数据流')}</h3><p>${escapeText(contract)}</p><h3>${tr('Guards and reuse','并发保护与复用')}</h3><p>${escapeText(guard)}</p>
+ ${id===frame.node?`<p class="guard">${icon('ShieldCheck')}${escapeText(zh?guardCN(frame):frame.guard)}</p>`:''}
+ ${relations(id)}
+ ${steps?'<h3>'+tr('Jump to a step','跳转到对应步骤')+'</h3>'+steps:'<p>'+tr('This scenario does not run this unit.','当前场景不执行此节点。')+'</p>'}`);
+}
+function guardCN(f){
+ if(f.label.startsWith('Check '))return '仅允许当前有效卡片、锚点、轮次和状态匹配的结果写入。';
+ return ({
+  'Upload PDF':'提交人、幂等键和请求摘要一致时复用本次收件。',
+  'Read PDF evidence':'复用暂存 PDF，归档后才开始全文提取。',
+  'Pass metadata gate':'门禁只写元数据，decision 保持 NULL。',
+  'Decide identity':'不得根据标题、年份或类型推断版本关系。',
+  'Archive PDF':'提交后再清理暂存区，重试复用路径和哈希。',
+  'Start MinerU':'先提交 running，再在事务外调用 MinerU。',
+  'Save extraction':'只采用最新且正文非空的成功提取。',
+  'Generate English card':'使用正文哈希，每篇文献每种语言最多一张 ok 卡。',
+  'Rewrite English card':'使用正文哈希，每篇文献每种语言最多一张 ok 卡。',
+  'Bind English anchors':'提交后调用 reconcile_card(card_id)，并行安排翻译。',
+  'Replace card pair':'提交后调用 reconcile_card(card_id)，并行安排翻译。',
+  'Start translation':'只读取英文主卡，翻译失败不阻塞校验。',
+  'Save Chinese card':'复用英文卡的 source_hash 和锚点。',
+  'Start full snapshot':'只向新的 building 构建写入，不复制旧投影。',
+  'Chunk card bodies':'同一 build_id、card_id 和 seq 的组合必须唯一。',
+  'Embed all chunks':'核对 build_id 和 content_hash，每个分块只有一个向量。',
+  'Switch active snapshot':'只保留一个 active，构建失败时沿用旧索引。',
+  'Answer with citations':'再次校验资格，引用只能来自这次有效命中。',
+  'Block missing year':'门禁通过前不得判重或创建文献。',
+  'Retry metadata gate':'复用原收件和未解决的失败记录，无需重新上传。',
+  'Inspect unresolved failure':'只有未解决的失败记录才能手动重试。',
+  'List reviews':'查看队列不修改工单。',
+  'Approve review':'原子匹配 review_id 和 pending，并发提交落败返回 409 REVIEW_NOT_PENDING。',
+  'Resolve citation':'source_rect=NULL 时只跳转到对应页，不高亮。',
+  'Round 1 timeout':'超时不写 checks，也不移动当前指针。',
+  'Start round 2':'旧轮次不能再写入该锚点。',
+  'Discard stale worker':'current_check_id 和 verified 均不变，不追加历史记录。',
+  'Withdraw entire family':'保留 indexed 里程碑和项目关联。',
+  'Remove retired projections':'保留业务行、校验历史和原问答快照。',
+  'Confirm no valid hits':'保留旧答案，不调用模型，不记录失败。'
+ })[f.label]||'根据当前英文卡、锚点和工单重新判断，不以 stage 代替资格。';
+}
+$('count').onclick=()=>present(scenarioName(currentScenario())+tr(' · Step list',' · 步骤列表'),frames.map((f,i)=>`<button data-jump="${i}" class="ctl ${i===index?'primary':''}">${pad(i+1)} · ${stepName(f)}</button>`).join(''));
+// One independently editable JSON record per node, shared by the UI and repository.
+const specFor=id=>topology.find(o=>o.node===id);
+function parseNode(raw){
+ const fail=()=>{throw Error(tr('Check the node, link labels and targets. Use each target once and stay within the same graph.','请检查节点、连线说明和目标。目标须在同一张图中且不可重复。'))};
+ if(!raw||!specFor(raw.node)||typeof raw.key!=='boolean'||!Array.isArray(raw.links)||Object.keys(raw).length!==3)fail();
+ const targets=new Set(),data=tables.includes(raw.node);
+ const links=raw.links.map(edge=>{
+  if(!Array.isArray(edge)||!(edge.length===2||edge.length===3&&edge[2]===1))fail();
+  const [target,label]=edge;
+  if(!specFor(target)||tables.includes(target)!==data||targets.has(target)||typeof label!=='string'||
+   !label.trim()||label.length>64||/[<\u0000-\u001f]/.test(label))fail();
+  targets.add(target);
+  return [target,label.trim(),...edge.slice(2)];
+ });
+ return {node:raw.node,key:raw.key,links};
+}
+function isNodeProposal(text,id){
+ if(!text?.trimStart().startsWith('{'))return false;
+ try{return parseNode(JSON.parse(text)).node===id}catch{return false}
+}
+function changeSummary(draft){
+ const base=specFor(draft.node),lines=[];
+ if(base.key!==draft.key)lines.push(draft.key?tr('Mark as key node','设为关键节点'):tr('Remove key marker','移除关键标记'));
+ const describe=([target,label,branch])=>subjectName(draft.node)+' → '+subjectName(target)+' · '+label+(branch?tr(' (dashed)','（虚线）'):'');
+ for(const item of base.links)if(!draft.links.some(edge=>equals(edge,item)))lines.push('− '+describe(item));
+ for(const item of draft.links)if(!base.links.some(edge=>equals(edge,item)))lines.push('+ '+describe(item));
+ return lines.join('\n');
+}
+const previewObserver=new ResizeObserver(entries=>{
+ for(const {target} of entries)if(target.isConnected&&target.draft)drawGraph(target,target.draft);
+});
+dialog.addEventListener('close',()=>previewObserver.disconnect());
+function editNode(initial,threadId=''){
+ const id=initial.node,data=tables.includes(id);
+ const ids=(data?dataGrid:serviceGrid).flat().filter(Boolean);
+ const row=([target,label,branch])=>`<div class="connection">
+  <select aria-label="${tr('Target','目标节点')}">${ids.map(key=>`<option value="${key}" ${key===target?'selected':''}>${subjectName(key)}</option>`).join('')}</select>
+  <input type="text" maxlength="64" aria-label="${tr('Link label','连线说明')}" value="${escapeText(label)}" placeholder="${tr('Link label','连线说明')}">
+  <label><input type="checkbox" ${branch?'checked':''}>${tr('Dash','虚线')}</label>
+  <button type="button" class="icon" data-remove aria-label="${tr('Remove link','删除连线')}">×</button>
+ </div>`;
+ present(tr('Edit topology · ','编辑拓扑 · ')+subjectName(id),`<div id="editor"><div class="editorFields">
+ <p class="subtle">${tr('Only outgoing links and the key marker change in this preview. Replay and stored data stay unchanged.','仅预览当前节点的出向连线和关键标记，回放逻辑和业务数据保持不变。')}</p>
+ <div class="tools"><code>${id}</code><label class="spacer"><input id="keyNode" type="checkbox" ${initial.key?'checked':''}>${tr('Key node','关键节点')}</label></div>
+ <div id="outgoing">${initial.links.map(row).join('')}</div>
+ <div class="tools"><button class="ctl" id="addLink">+ ${tr('Add link','添加连线')}</button>
+ <button class="ctl" id="saveNode">${tr('Export node JSON','导出节点 JSON')}</button>
+ <button class="ctl" data-nodefile>${tr('Load node JSON','载入节点 JSON')}</button></div>
+ <div class="bodyText" id="changes" role="status"></div>
+ <div class="tools"><button class="ctl primary" id="submitNode">${threadId?tr('Revise in thread','回到讨论修订'):tr('Propose change','发起修改提案')}</button>
+ <button class="ctl" id="cancelNode">${tr('Back','返回')}</button></div>
+ </div><div class="previewArea"><div id="previewGraph"></div></div></div>`);
+ const editor=$('editor'),out=$('outgoing'),graph=$('previewGraph');
+ function refresh(){
+  const links=Array.from(out.children,el=>[el.querySelector('select').value,el.querySelector('input').value,
+   ...(el.querySelector('[type=checkbox]').checked?[1]:[])]);
+  $('addLink').disabled=links.length>=ids.length;
+  try{
+   const draft=parseNode({node:id,key:$('keyNode').checked,links});
+   const changes=changeSummary(draft);
+   $('saveNode').disabled=false;
+   $('submitNode').disabled=threadId?equals(draft,initial)||!isOpen(byId(threadId)):!changes;
+   $('changes').textContent=changes||tr('Matches the current design.','与当前方案一致。');
+   graph.draft=draft;graph.hidden=false;renderGraph(draft);
+  }catch(err){
+   $('changes').textContent=err.message;
+   $('submitNode').disabled=$('saveNode').disabled=true;
+   graph.hidden=true;
+  }
+ }
+ editor.oninput=refresh;
+ editor.onclick=e=>{
+  const remove=e.target.closest('[data-remove]');
+  if(remove){remove.parentElement.remove();refresh()}
+ };
+ $('addLink').onclick=()=>{
+  const used=Array.from(out.querySelectorAll('select'),s=>s.value);
+  const next=ids.find(k=>!used.includes(k)&&k!==id)||id;
+  out.insertAdjacentHTML('beforeend',row([next,'']));
+  out.lastElementChild.querySelector('input').focus();refresh();
+ };
+ $('saveNode').onclick=()=>downloadText('clb-node-'+id+'.json',JSON.stringify(graph.draft,null,2),'application/json');
+ $('submitNode').onclick=()=>{
+  const draft=graph.draft;
+  previewObserver.disconnect();
+  if(!threadId)return newDiscussion(id,draft);
+  showThread(byId(threadId));
+  $('discussion').querySelector('details').open=true;
+  $('discussion').elements.proposal.value=JSON.stringify(draft,null,2);
+  $('discussion').elements.message.value=changeSummary(draft);
+  $('discussion').scrollIntoView({block:'nearest'});
+ };
+ $('cancelNode').onclick=()=>{
+  previewObserver.disconnect();
+  if(threadId)showThread(byId(threadId));else inspect(id);
+ };
+ refresh();
+ previewObserver.disconnect();previewObserver.observe(graph);
+}
+$('nodeFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ e.target.value='';
+ try{
+  if(file.size>32768)throw Error(tr('File too large.','文件过大。'));
+  const draft=parseNode(JSON.parse(await file.text()));
+  editNode(draft);
+ }catch(error){
+  const message=tr('Cannot load node. ','节点载入失败。')+error.message;
+  if($('editor')&&dialog.open)$('changes').textContent=message;else board('',message);
+ }
+};
+
+$('inspect').onclick=()=>inspect(frame.node);
+$('flow').onclick=e=>{
+ const button=e.target.closest('[data-node]');
+ if(button&&!dialog.open)inspect(button.dataset.node);
+ else if(button&&dialog.open){
+  const id=button.dataset.node;
+  dialog.addEventListener('close',()=>inspect(id),{once:true});dialog.close();
+ }
+};
+$('info').onclick=e=>{
+ const related=e.target.closest('[data-related]');
+ if(related)return inspect(related.dataset.related);
+ const target=e.target.closest('[data-jump]');
+ if(target){dialog.close();go(+target.dataset.jump)}
+};
+const paperInfo=()=>`<h3>${filename}</h3><p>${metadata.title}</p>
+ <p>Ramos Vega et al. · ${metadata.journal} · 2025<br><code>DOI ${metadata.doi}<br>PMID ${metadata.pmid} · PMC12661762</code></p>
+ <h3>${tr('Simulation scope','模拟范围')}</h3><p>${tr('The published article supplies the bibliographic data, keywords and brief evidence excerpts. Cards, IDs, digests, paths, sizes, preprint, service responses and failures are simulated. The retraction is hypothetical.','题录、作者关键词和简短证据摘录来自已发表论文。卡片、编号、哈希、路径、文件大小、预印本、服务响应和失败情形均为模拟数据。撤稿仅为演示。')}</p>
+ <p>${tr('The offline replay keeps data in memory. It contains no PDF and never calls services or changes a real database.','离线回放只使用内存数据，不包含 PDF，不调用外部服务，也不会修改真实数据库。')}</p>`;
+$('help').onclick=()=>present(tr('Guide and source','操作指南'),`<h3>${tr('Playback','回放')}</h3>
+ <p>${tr('Use the arrow keys, progress segments or Auto-Play. Click the step counter to jump to any step. Reset returns to the first upload.','使用左右方向键、进度条或自动播放推进流程。点击步骤计数器可直接跳转，重置会返回首次收件。')}</p>
+ <h3>${tr('Topology and review','拓扑与评审')}</h3><p>${tr('Switch views without losing your place. Hover or focus to trace neighbors. Open a node or table to comment or edit a proposal. Use Design review to merge JSON files and export minutes.','切换视图会保留当前步骤。悬停或用 Tab 聚焦可追踪相邻节点。打开节点或表即可批注、修改方案副本。在“方案评审”里合并 JSON 文件或导出纪要。')}</p>
+ <h3>${tr('Node colors and edits','节点配色与修改')}</h3><p>${tr('In light mode, teal marks key nodes and coral marks the current step or touched tables. Choose Edit topology to change outgoing links and preview the result. Share individual node JSON files with an agent. Load edited files under Design review before proposing changes.','浅色模式下，深青色标出关键节点，珊瑚色标出当前步骤或涉及的表。点击节点进入“编辑拓扑”，可调整出向连线并预览。导出单个节点 JSON 交给 Agent，修改后在“方案评审”里载入，核对差异再发起提案。')}</p>
+ <h3>${tr('Inspect a node','查看节点')}</h3><p>${tr('Click a node for its responsibilities and concurrency rules. Dashed lines show conditional work. Translation runs independently of verification.','点击节点查看职责、输入输出和并发保护规则。虚线表示条件分支，中文翻译与校验各自独立执行。')}</p>
+ <h3>${tr('Database changes','数据库变化')}</h3><p>${tr('This step shows key fields from the first changed row of each table. Expand a table for all rows and fields, or show all 15 tables. READ means no write. ∅ means an absent row and NULL an empty field.','“本步”优先展示每张表首条变更记录的关键字段。展开可查看所有行和字段，切换到“全部”可查看 15 张表。READ 表示只读，∅ 表示行不存在，NULL 表示字段为空。')}</p>
+ <h3>${tr('Payloads','数据快照')}</h3><p>${tr('Expand JSON to view requests, responses or stored snapshots. Multipart file values show filenames. Stored timestamps use UTC.','展开 JSON 查看请求、响应或存储快照。上传请求中的文件内容以文件名代替，时间戳使用 UTC。')}</p><h3>${tr('Example paper','示例文献')}</h3>${paperInfo()}`);
+document.querySelectorAll('.expand').forEach(button=>button.onclick=()=>{
+ stop();
+ expandedPanel=button.closest('.panel');
+ returnPoint=document.createComment('panel position');
+ expandedPanel.before(returnPoint);
+ $('dialogHeading').textContent=tr('Step ','步骤 ')+pad(index+1)+' / '+pad(frames.length)+' · '+stepName(frame);
+ $('info').hidden=true;dialog.classList.add('wide');dialog.append(expandedPanel);dialog.showModal();draw();
+});
+dialog.addEventListener('close',()=>{
+ if(expandedPanel){returnPoint.replaceWith(expandedPanel);expandedPanel=null;dialog.classList.remove('wide');draw()}
+});
+$('close').onclick=()=>dialog.close();
+dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
+document.addEventListener('keydown',e=>{
+ if(dialog.open||e.metaKey||e.ctrlKey||e.altKey||e.target.matches('select,input,textarea,[contenteditable]'))return;
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();go(index+(e.key==='ArrowRight'?1:-1))}
+});
+document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
+let light=true;
+try{light=localStorage.getItem('clb.theme')!=='dark'}catch{}
+function setTheme(){
+ document.documentElement.dataset.theme=light?'light':'dark';
+ const label=light?tr('Use dark theme','切换至深色模式'):tr('Use light theme','切换至浅色模式');
+ $('theme').title=label;
+ $('theme').setAttribute('aria-label',label);
+ $('theme').innerHTML=`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${light?'<path d="M20.7 13.3A9 9 0 0 1 10.7 3.2a9 9 0 1 0 10 10.1Z"/>':'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>'}</svg>`;
+}
+$('theme').onclick=()=>{
+ light=!light;setTheme();
+ try{localStorage.setItem('clb.theme',light?'light':'dark')}catch{}
+};
+function language(){
+ setTheme();
+ document.documentElement.lang=zh?'zh-Hans':'en';
+ document.title=tr('CLB · Architecture sandbox','CLB · 架构沙盘');
+ $('english').setAttribute('aria-pressed',!zh);
+ $('chinese').setAttribute('aria-pressed',zh);
+ const selected=currentScenario()||0;
+ $('scenario').innerHTML=scenarios.map((s,i)=>`<option value="${i}">${pad(i+1)}  ·  ${scenarioName(i)}</option>`).join('');
+ $('scenario').value=selected;
+ // Update just the label so inline icons and control handlers remain mounted.
+ for(const [selector,en,cn] of [
+  ['.choose>.meta','SCENARIO','场景'],['#prev','Prev Step','上一步'],['#next','Next Step','下一步'],['#reset','Reset','重置'],
+  ['.legend span:first-child','Current','当前'],['.legend span:nth-child(2)','Traversed','已执行'],['.legend span:nth-child(3)','Blocked','阻塞'],['.legend span:last-child','Key','关键节点'],
+  ['#register h2','Database changes','数据库变化'],['#all','All 15','全部 15 张表']
+ ]){
+  const el=document.querySelector(selector);
+  const text=[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
+  if(text)text.nodeValue=tr(en,cn);
+  else el.append(tr(en,cn));
+ }
+ $('jsonLabel').textContent=tr('JSON snapshot','JSON 快照');
+ for(const [selector,en,cn] of [
+  ['#help','Guide and source','操作指南与文献来源'],
+  ['#prev','Previous step (Left arrow)','上一步（左方向键）'],['#next','Next step (Right arrow)','下一步（右方向键）'],
+  ['#count','Choose a step','选择步骤'],['#inspect','Inspect code boundary','查看执行单元与并发保护'],
+  ['#flow .expand','Expand signal flow','放大流程图'],['#register .expand','Expand database register','放大数据库视图'],
+  ['#snapshot .expand','Expand payload','放大 JSON 快照'],['#close','Close dialog','关闭窗口']
+ ]){
+  const el=document.querySelector(selector);
+  el.title=tr(en,cn);
+  if(el.hasAttribute('aria-label'))el.setAttribute('aria-label',el.title);
+ }
+ $('scenario').setAttribute('aria-label',tr('Scenario','场景'));
+ document.querySelector('nav').setAttribute('aria-label',tr('Scenario playback','场景回放'));
+ document.querySelector('aside').setAttribute('aria-label',tr('Telemetry inspector','执行详情'));
+ if(frames){
+  const open=[...$('db').querySelectorAll('details[open]')].map(d=>[d.dataset.table,!!d.querySelector('.complete')]);
+  const offset=$('db').scrollTop;
+  render(true);
+  for(const d of $('db').querySelectorAll('details')){
+   const saved=open.find(([key])=>key===d.dataset.table);
+   d.open=!!saved;
+   if(saved?.[1])d.querySelector('.fields').outerHTML=registerBody(d.dataset.table,true);
+  }
+  $('db').scrollTop=offset;
+  $('play').innerHTML=timer?icon('Pause')+tr('Pause','暂停'):icon('Play')+tr('Auto-Play','自动播放');
+ }
+}
+function setLanguage(value){
+ zh=value;
+ try{localStorage.setItem('clb.mission.language',zh?'zh-Hans':'en')}catch{}
+ language();
+}
+$('english').onclick=()=>setLanguage(false);
+$('chinese').onclick=()=>setLanguage(true);
+language();
+loadScenario();
+const observer=new ResizeObserver(draw);
+observer.observe($('map'));observer.observe($('graph'));
+</script>
+</body>
+</html>
