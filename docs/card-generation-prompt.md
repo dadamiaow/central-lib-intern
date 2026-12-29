@@ -6,7 +6,7 @@
 
 ## 1 存放与调用
 
-提示词模板位于后端仓库的 `clb/prompts/`，随 Git 版本管理。本页的两段提示词分别直接引用以下两份模板文件，不在文档中另存副本：
+提示词模板位于后端仓库的 `clb/prompts/`，随 Git 版本管理。首次整卡生成的两段提示词分别直接引用以下两份模板文件，不在文档中另存副本：
 
 | 文件 | 用途 |
 |---|---|
@@ -51,7 +51,23 @@ domain/cards.py → adapters/llm.py（system + user messages）
 - 提示词约束不能代替服务端校验。模型返回后至少校验：JSON 结构（顶层恰为 `tldr`、`sections`、`domains`，不得含 `keywords`）；五个节的 key、heading 与顺序；`block.id` 唯一；`citations[].after` 在所属 `text` 中恰好出现一次；`evidence[].quote` 能在 `paper_text` 中逐字找到；`number` 候选的 `value`/`unit`；`domains` 是否来自配置白名单。任何一项不通过都不得写 `ok`。
 - 证据候选全部无法定位时，本次英文主卡片生成按失败处理，不得静默删证据、删句后写入成功。
 
-## 5 修改与留痕
+## 5 局部修复（独立调用）
+
+02 收到退回原因后，用 `repair_input_json` 提供完整 section、写作要求、目标 block 编号、原因及相关原文。整节只作上下文，模型只返回目标 block；无法安全修复时返回 JSON `null`，不能用它覆盖原段。
+
+**System**
+
+```text
+--8<-- "clb/prompts/card_repair.en.system.txt"
+```
+
+**User**
+
+```text
+--8<-- "clb/prompts/card_repair.en.user.txt"
+```
+
+## 6 修改与留痕
 
 - 修改提示词 = 修改 `clb/prompts/` 下的模板文件并提交评审，不是调接口或改数据库。已有卡片不会因改提示词自动重写；需要重写时按卡片重写流程生成新 `version`，旧卡按规则置 `superseded`。
 - 当前 `cards` 表只记录 `model`，没有提示词版本字段；提示词版本随 Git 提交和应用发布版本追溯。若要做到逐卡片可审计，可在数据设计中为 `cards` 增加 `prompt_version` 或 `prompt_hash`（只存版本标识，不存提示词全文），并同步升级迁移和接口模型。

@@ -6,7 +6,7 @@ hide:
 # 项目流转专题
 
 !!! note "正式规则与待评审提案"
-    本页静态 FSM 图与交互沙盘均按 `01cfc75` 合入后的 `01–04` 分层设计同步，节点说明和「待评审」标签明确区分**正式基线**与**待评审提案**。**沙盘演示与静图不等于正式规则**：存量零锚点拦截、`anchors.card_text` / `source_text` 快照、修复链计数持久化与人工接管、`ref_id=zh_card_id`、人工撤稿触发入口、`FR-106` 重跑起点，以及 `04` 拟增接口与默认参数等，在团队拍板前不覆盖 `docs/` 公共规范。
+    本页静态 FSM 图与交互沙盘均按当前 `01–04` 分层设计同步，节点说明和「待评审」标签明确区分**正式基线**与**待评审提案**。**沙盘演示与静图不等于正式规则**：`anchors.card_text` / `source_text` 快照、修复链计数持久化与人工接管、`ref_id=zh_card_id`、人工撤稿触发入口、`FR-106` 重跑起点，以及 `04` 拟增接口与默认参数等，在团队拍板前不覆盖 `docs/` 公共规范。
 
 [汇报与评审版 FSM](#fsm-overview) · [核心对象状态机](#state-machines) · [工程对照版 FSM（27 节点）](#fsm-engineering) · [交互式架构沙盘（辅助回放）](#workbench) · [分阶段说明](#overview)
 
@@ -131,9 +131,9 @@ python tools/topology.py --check clb-node-gate.json
 
 `POST /api/v1/reviews/{id}/decision` 仅允许对当前卡的 `pending` 工单原子提交一次。通过后追加人工校验并重新协调。驳回时追加人工 `fail` 并在同一事务调用幂等 `reviews.cancel_pending_for_card(card_id)` 取消该卡其余待办，提交后用这条人工记录的编号发起局部修复。自动 `fail`、02 替换旧卡及 01 换版/撤稿同样调用 `reviews.cancel_pending_for_card(card_id)`。
 
-**03 → 04 完整交接**：唯一协调入口 `services/verification/checks.py → reconcile_card(card_id)` 在全部锚点 `verified` 且无 `pending` 工单后，单向推进历史里程碑 `papers.stage='checked'`，调用 `services/indexing/indexing.py → is_indexable(card_id)`；通过后调用 `indexing.request_rebuild(reason='card_update', ref_id=card_id)` 交接 04。
+**03 → 04 完整交接**：唯一协调入口 `services/verification/checks.py → reconcile_card(card_id)` 在满足核验条件（至少一个锚点且全部 `verified`，或由迁移记录或名单确认的存量零锚点版本）且无 `pending` 工单后，单向推进历史里程碑 `papers.stage='checked'`，调用 `services/indexing/indexing.py → is_indexable(card_id)`；通过后调用 `indexing.request_rebuild(reason='card_update', ref_id=card_id)` 交接 04。
 
-**跨模块建议（待评审）**：02 拟在 `anchors` 增加不可变的 `card_text` 和 `source_text`，03 拟优先读取。存量零锚点英文卡建议不标 `checked`、不进入索引，沙盘按此演示。公共规范仍保留旧口径。修复链持久化、超限人工接管和 04 接收中文卡编号的约定仍需确认。
+**跨模块建议（待评审）**：02 拟在 `anchors` 增加不可变的 `card_text` 和 `source_text`，03 拟优先读取。修复链持久化、超限人工接管和 04 接收中文卡编号的约定仍需确认。
 
 ## 7 项目、索引、检索与问答
 
@@ -141,7 +141,9 @@ python tools/topology.py --check clb-node-gate.json
 
 `POST /api/v1/search` 在无查询文本时走独立筛选分支返回当前未撤稿文献列表（不调 embedding、不查索引）；有文本时按 `active` 构建模型检索或问答。双语去重保留同一语言内同一 `block_id` 拆出的全部 `seq` 分块，仅对同一 `paper_id + block_id` 的跨语言重复保留高分代表语言并标出 `available_langs`。问答（`mode='qa'`）按 `card_chunks.tokens` 执行 `qa_context_max_tokens` 上下文预算，答案只能引用本次有效命中。
 
-**04 优化提案（待评审）**：拟增阅读页聚合视图 `GET /api/v1/papers/{paper_id}/card`（保留单卡详情 `GET /api/v1/cards/{card_id}`）、原件 PDF Range 流 `GET /api/v1/files/{file_id}/content` 与历史问答回放 `GET /api/v1/chat-logs`；检索侧拟增加内部过采样召回 `min(top_k * 2, max_candidates)` 与空 `query` 分页参数 `cursor`/`limit`；另待确认是否拆分 `GET /api/v1/papers`、`filters.keywords` 与 `domains` 重叠、`top_k` 默认值（8 vs 20）、`session_id` 多轮上下文，以及直访已撤稿卡片旧链接行为（带 `retracted_at` 提示 vs `404`/`410`）。详见 `流程梳理/04-索引与使用-结构梳理.md` §8。
+阅读页用 `GET /api/v1/papers/{paper_id}/card` 读取当前版本；后台按卡片和校验记录编号追溯失败原因。
+
+**04 优化提案（待评审）**：拟增原件 PDF Range 流 `GET /api/v1/files/{file_id}/content` 与历史问答回放 `GET /api/v1/chat-logs`；检索侧拟增加内部过采样召回 `min(top_k * 2, max_candidates)` 与空 `query` 分页参数 `cursor`/`limit`；另待确认是否拆分 `GET /api/v1/papers`、`filters.keywords` 与 `domains` 重叠、`top_k` 默认值（8 vs 20）、`session_id` 多轮上下文，以及直访已撤稿卡片旧链接行为（带 `retracted_at` 提示 vs `404`/`410`）。详见 `流程梳理/04-索引与使用-结构梳理.md` §8。
 
 ## 8 后续方向
 

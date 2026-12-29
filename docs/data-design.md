@@ -330,7 +330,7 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `reason` | 判定理由｜写清差异，如「卡片写 2.5 nM，原文为 2.3 nM」 |
 | `at` | 校验时间｜写入时刻 |
 
-**规则**：只对英文主卡片已有的锚点逐条校验；中文译本共享锚点，不单独校验；新生成的零锚点卡在 02 拦截。存量零锚点卡原规则视为通过，改为不放行及新增锚点双侧快照的建议待评审。每次校验把完整陈述和原文快照写入 `checks`。worker 在开始新一轮时递增 `anchors.round_no`，写 checks 与状态时以 `anchor_id + round_no + 当前有效卡/状态` 条件更新；只有当前轮次、当前锚点仍有效时才接受结论并更新 `anchors.current_check_id`。`anchors.state` 只取 `current_check_id` 指向的已接受结论，不按 `at` 取最新；迟到旧轮次和旧 worker 的结果直接丢弃，历史不删。模型调用失败（超时、限流等）不写 `checks`，写 `failures(module='checks')` 重试该锚点。
+**规则**：只对英文主卡片已有的锚点逐条校验；中文译本共享锚点，不单独校验；新生成的零锚点卡在 02 拦截。仅迁移记录或名单明确标记的历史版本可免锚点检查，新版不继承。新增锚点双侧快照的建议待评审。每次校验把完整陈述和原文快照写入 `checks`。worker 在开始新一轮时递增 `anchors.round_no`，写 checks 与状态时以 `anchor_id + round_no + 当前有效卡/状态` 条件更新；只有当前轮次、当前锚点仍有效时才接受结论并更新 `anchors.current_check_id`。`anchors.state` 只取 `current_check_id` 指向的已接受结论，不按 `at` 取最新；迟到旧轮次和旧 worker 的结果直接丢弃，历史不删。模型调用失败（超时、限流等）不写 `checks`，写 `failures(module='checks')` 重试该锚点。
 
 **结论与后续**：
 

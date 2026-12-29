@@ -442,7 +442,7 @@ def build_overview_fsm() -> str:
     s.node(1476, 494, 360, 100, "原子切换 active（稳态）", ["事务内复查脏标记 · 唯一 active", "自动收敛旧 indexing 失败 · stage → indexed", "提交后异步成对 GC 旧 vec0/映射/分块"], kind="key_stable", badge="ACTIVE", code_id="activate_build()")
     s.edge([(1656, 450), (1656, 494)], DARK)
     s.pill(1656, 472, "全部完成", bg=LIME_TINT, border=DARK, size=9.8)
-    s.node(1476, 636, 360, 106, "筛选 / 检索 / 问答 / 阅读", ["空 query 独立列文献 · 多 seq 保留去重", "tokens 预算 · 引用强校验 · PDF 溯源", "拟增聚合/Range/回放等接口（待评审）"], kind="stable", badge="READ / QA", code_id="POST /api/v1/search")
+    s.node(1476, 636, 360, 106, "筛选 / 检索 / 问答 / 阅读", ["空 query 独立列文献 · 多 seq 保留去重", "tokens 预算 · 引用强校验 · PDF 溯源", "阅读聚合 · Range/回放待评审"], kind="stable", badge="READ / QA", code_id="POST /api/v1/search")
     s.edge([(1656, 594), (1656, 636)], DARK)
     s.pill(1656, 615, "唯一 active", bg=LIME_TINT, border=DARK, size=9.6)
 
@@ -522,7 +522,7 @@ def build_overview_fsm() -> str:
         lx = s.legend_item_swatch(lx, fy, kind, lbl)
     s.add(
         f'<text x="{1920-28}" y="{fy+4.5}" font-family="{FONT_SANS}" font-size="12" fill="{CHASSIS}" text-anchor="end">'
-        f'沙盘与静图不等于正式规则 · 基线 KDL_需求接口 @ 01cfc75</text>'
+        f'沙盘与静图不等于正式规则 · 以 KDL_需求接口 流程文档为准</text>'
     )
     return s.render()
 
@@ -606,7 +606,7 @@ def build_engineering_fsm() -> str:
         "build":     ("构建全量快照", "`chunk_card() + vector_store`", "ASYNC", "normal"),
         "activate":  ("原子切换索引", "`activate_build() + cleanup GC`", "KEY", "key_stable"),
         "search":    ("检索与问答", "`POST /api/v1/search`", "HTTP", "normal"),
-        "read":      ("阅读卡片与原件", "`GET /api/v1/cards/{card_id}`", "HTTP", "normal"),
+        "read":      ("阅读卡片与原件", "`GET /api/v1/papers/{paper_id}/card`", "HTTP", "normal"),
         "list":      ("条件筛选列表", "`search/paper_search.py`", "HTTP", "normal"),
         "failure":   ("失败队列", "`GET /api/v1/failures`", "HTTP", "alert"),
         "retry":     ("重试任务", "`POST /api/v1/failures/{id}/retry`", "HTTP", "normal"),
@@ -807,13 +807,13 @@ def build_state_machines() -> str:
     s.panel(44, 122, 900, 372, "01", "intake · 收件记录（查询推导态 state）", "不落库 · DERIVED", ORANGE)
     s.start_beacon(92, 232, "")
     s.edge([(103, 232), (144, 232)], DARK)
-    s.node(144, 192, 260, 80, "processing", ["同步 202 已入队 · 解析中", "或门禁过/改判后待重跑"], badge="ACTIVE", code_id="state")
+    s.node(144, 192, 260, 80, "processing", ["202 已受理 · 等待或处理中", "或门禁过/改判后待重跑"], badge="ACTIVE", code_id="state")
     s.edge([(404, 232), (558, 232)], DARK, width=2.2)
     s.pill(481, 214, "decision + paper_id", bg=LIME_TINT, border=DARK, size=9.2, mono=True)
     s.node(558, 190, 338, 84, "completed（稳态）", ["duplicate / create_version / create_paper", "且 paper_id 非空 · 已交接归档"], kind="stable", badge="DONE", code_id="state")
 
     s.node(144, 326, 330, 80, "needs_review", ["弱线索命中 · 不进入 failures", "人工改判后回落库 (FR-106 待评审)"], kind="human", badge="HUMAN", code_id="decision='needs_review'")
-    s.node(558, 326, 338, 80, "failed", ["门禁未过/读取或补全失败 · decision=NULL", "写 failures(intake) · 自动重试≤3次"], kind="alert", badge="RETRY", code_id="failures(intake)")
+    s.node(558, 326, 338, 80, "failed", ["门禁未过/读取或补全失败 · decision=NULL", "自动重试 2 次 · 共尝试 3 次"], kind="alert", badge="RETRY", code_id="failures(intake)")
     # Transitions (route processing->failed cleanly through the open channel below processing, never across completed!)
     s.edge([(224, 272), (224, 326)], ORANGE, dashed=True)
     s.pill(184, 299, "弱线索", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=9.5)
@@ -855,8 +855,8 @@ def build_state_machines() -> str:
     s.edge([(103, 628), (144, 628)], DARK)
     s.node(144, 588, 232, 80, "generating", ["英文 LLM 生成 / 局部修复", "或中文独立翻译中"], badge="RUNNING", code_id="status")
     s.edge([(376, 628), (528, 628)], DARK, width=2.2)
-    s.pill(452, 610, "校验+定位成功", bg=LIME_TINT, border=DARK, size=9.8)
-    s.node(528, 584, 368, 88, "ok（当前有效版）", ["部分唯一：(paper_id, lang) 至多 1 张", "同事务先置旧 ok → superseded"], kind="key", badge="KEY", code_id="status='ok'")
+    s.pill(452, 610, "结构与定位通过", bg=LIME_TINT, border=DARK, size=9.8)
+    s.node(528, 584, 368, 88, "ok（成卡成功）", ["部分唯一：(paper_id, lang) 至多 1 张", "同事务先置旧 ok → superseded"], kind="key", badge="KEY", code_id="status='ok'")
 
     s.node(144, 718, 300, 82, "failed", ["结构非法 / 必需证据缺失 / 零锚点", "写 failures(cards) · 不交 03"], kind="alert", badge="FAIL", code_id="status='failed'")
     s.node(528, 718, 368, 82, "superseded（已替代）", ["换版 / 全族撤稿 / 局部修复替旧版", "英文替代时旧中文译本连带 superseded"], kind="dashed", badge="RETIRED", code_id="status='superseded'")

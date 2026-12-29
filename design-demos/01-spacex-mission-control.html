@@ -684,7 +684,7 @@ const nodes={
  'Translate tldr, headings, text and after from the English card. Keep section keys, block IDs, numbers, units, ordered refs, source_extraction_id and source_hash.',
  'No PDF read, new anchors, checks or domains. Retry only this translation. On Chinese commit call indexing.request_rebuild(reason=\'card_update\', ref_id=zh_card_id). Retry a lost notification separately. English verification is required for both languages. The ref_id contract is pending review.'],
  reconcile:['Reconcile card','GitPullRequestArrow','Eligibility gate','services/verification/checks.py → reconcile_card(card_id)',
- 'After English commit, checks, human decisions, retry or workers/scheduler.py sweeps, inspect the current English card, anchors and open reviews. Dispatch extracted anchors or wait for review. When all anchors are verified and no reviews are pending, advance papers.stage=checked, call services/indexing/indexing.py → is_indexable(card_id), and on pass call indexing.request_rebuild(reason=\'card_update\', ref_id=card_id). Holding legacy cards without anchors is proposed, pending review.',
+ 'After English commit, checks, human decisions, retry or workers/scheduler.py sweeps, inspect the current English card, anchors and open reviews. Dispatch extracted anchors or wait for review. When all anchors are verified and no reviews are pending, advance papers.stage=checked, call services/indexing/indexing.py → is_indexable(card_id), and on pass call indexing.request_rebuild(reason=\'card_update\', ref_id=card_id). Only explicitly registered legacy versions may bypass missing anchors.',
  'Repeat safely. papers.stage is a historical maximum. services/indexing/indexing.py → is_indexable(card_id) checks current objects before handoff.'],
  check:['Check anchor','ScanSearch','LLM verdict','services/verification/checks.py → check_next_anchor(card_id)',
  'Match refs to the complete sentence containing after. Locate PDF text by source_page and source_quote with optional source_rect (preferring proposed anchors.card_text/source_text snapshots, pending review). integrations/llm_client.py calls DeepSeek. Commit checks and the anchor pointer together, then reconcile.',
@@ -704,9 +704,9 @@ const nodes={
  search:['Search & QA','Search','mode = qa','api/routes/search.py',
  'With no query, services/search/paper_search.py → search_papers() lists current non-retracted papers using filters alone. Otherwise services/search/retrieval.py → search_chunks() and integrations/embedding_client.py use the active model, recheck is_indexable without changing scores, keep all seq chunks within a language, and collapse cross-language duplicates per paper_id + block_id (with available_langs). mode=qa calls services/search/qa.py → answer_question() with qa_context_max_tokens budget via card_chunks.tokens and logs chat_log. Pending review: internal oversampling min(top_k*2, max_candidates), empty-query cursor/limit pagination, GET /api/v1/chat-logs replay, GET /api/v1/papers split, keywords/domains overlap, top_k default and session_id multi-turn context.',
  'Only valid hits can supply citations. No hits skips the model and still writes a QA snapshot.','POST /api/v1/search'],
- read:['Read card','BookOpen','PDF citation','api/routes/cards.py → get_card()',
- 'Formal single-card detail: GET /api/v1/cards/{card_id} (api/routes/cards.py → get_card()) returns one card with anchors. Proposed (pending review): GET /api/v1/papers/{paper_id}/card (services/search/reading.py → get_reading_card()) for the reading-page aggregate view and GET /api/v1/files/{file_id}/content (HTTP Range PDF stream). Resolve citations[].refs to English anchors; highlight only when source_rect exists.',
- 'Chinese requires its English source. Lists and search exclude old versions and retracted families; direct access to retracted old links (retracted_at notice vs 404/410) is pending review. No check, retrieval or QA writes.','GET /api/v1/cards/{card_id}'],
+ read:['Read card','BookOpen','PDF citation','services/search/reading.py → get_reading_card()',
+ 'GET /api/v1/papers/{paper_id}/card returns the current card, paper, languages and anchors. Proposed (pending review): GET /api/v1/files/{file_id}/content (HTTP Range PDF stream). Resolve citations[].refs to English anchors; highlight only when source_rect exists.',
+ 'Chinese requires its English source. Lists and search exclude old versions and retracted families; direct access to retracted old links (retracted_at notice vs 404/410) is pending review. No check, retrieval or QA writes.','GET /api/v1/papers/{paper_id}/card'],
  failure:['Failure queue','TriangleAlert','failures','services/shared/failures.py → record_failure()',
  'GET /api/v1/failures lists failures. Retry by intake ID, paper ID for extractions, card ID for cards, anchor ID for checks or build ID for indexing.',
  'One unresolved row per module + ref_id. Exclude needs_review, review decisions and synchronous QA.'],
@@ -919,10 +919,15 @@ function trace(scenario){
  let en,zh,anchors;
  const checkView=c=>({check_id:c.id,...pick(c,'source verdict card_text source_text reason at')});
  const currentReads='cards papers extractions files anchors reviews';
+ // These scenarios create new cards; no migrated card versions are registered.
+ const legacyZeroAnchorVersions=new Set();
+ function verificationReady(cardId,items){
+  return items.length ? items.every(a=>a.state==='verified') : legacyZeroAnchorVersions.has(cardId);
+ }
  function reconcile(initial=false){
   const open=rows('reviews').filter(r=>r.card_id===en.card_id&&r.status==='pending');
   const remaining=anchors.filter(a=>a.state==='extracted');
-  const ready=anchors.length>0&&anchors.every(a=>a.state==='verified')&&!open.length;
+  const ready=verificationReady(en.card_id,anchors)&&!open.length;
   if(ready)advance('checked');
   const summary=ready?'Every anchor is verified and no review is pending. Advance checked, call is_indexable(card_id), and request_rebuild(reason=\'card_update\', ref_id=card_id).':
    remaining.length?'Dispatch the next of '+remaining.length+' unchecked anchors. '+(initial?'Translation can run independently.':'Keep uncertain anchors paused.'):
@@ -1053,8 +1058,7 @@ function trace(scenario){
   const main=card.lang==='en'?card:db.cards[card.source_card_id];
   const current=rows('extractions').filter(x=>x.paper_id===paper&&x.status==='ok'&&x.text_file_id).sort((a,b)=>b.at.localeCompare(a.at))[0];
   return card.paper_id===paper&&!p.retracted_at&&main?.lang==='en'&&[main,card].every(c=>c.status==='ok'&&c.paper_id===paper&&c.source_extraction_id===current.id&&c.source_hash===db.files[current.text_file_id].sha256)
-   &&rows('anchors').some(a=>a.card_id===main.card_id)
-   &&rows('anchors').every(a=>a.card_id!==main.card_id||a.state==='verified')
+   &&verificationReady(main.card_id,rows('anchors').filter(a=>a.card_id===main.card_id))
    &&!rows('reviews').some(r=>r.card_id===main.card_id&&r.status==='pending');
  }
  function build(reason){
@@ -1120,7 +1124,7 @@ function trace(scenario){
  }else if(review){
   step('read','Resolve citation','Read the current English card. Follow b3 through citations[].refs to page 1 of the archived PDF.',
    'With source_rect=NULL, open the source page without highlighting.','cards papers anchors files',
-   {Response:{...pick(en,'card_id paper_id lang version status tldr body_json'),anchors:anchors.map(location)}},{result:'200 OK',pathId:en.card_id,focus:{files:pdf,cards:en.card_id,anchors:anchors[1].anchor_id}});
+   {Response:{paper:pick(p,'paper_id title kind stage domains keywords authors year journal doi retracted_at'),available_langs:['en','zh'],...pick(en,'card_id lang version tldr body_json'),anchors:anchors.map(location)}},{result:'200 OK',pathId:paper,focus:{files:pdf,cards:en.card_id,anchors:anchors[1].anchor_id}});
  }
  return frames;
 }
@@ -1142,14 +1146,14 @@ const cnNodes={
  generate:['生成英文主卡','五节正文','integrations/llm_client.py → generate_card() 读取当前提取正文、提示词模板及配置领域（文献元数据由系统填入，不入提示词）。services/cards/card_schema.py → validate_card_output() 校验五节顺序、段落编号、引用位置、证据、数字和领域。','调用模型前先提交 generating。除争议修复外，复用当前有效卡片。source_hash 取正文文件的哈希。'],
  bind:['定位引用锚点','body_json · v2','按版式定位证据原文。services/cards/cards.py → persist_card() 保存 schema=2 正文、refs 和英文锚点，回写领域并推进至 carded。零锚点、关键段缺证据或必需引文无法消歧时不写 ok。拟新增 anchors.card_text / anchors.source_text 不可变快照（待评审）。','同一事务内先将旧英文卡和旧译本置为 superseded 并调用幂等 reviews.cancel_pending_for_card(card_id)，再发布新卡。提交后调用 reconcile_card(card_id)，并行调度翻译。'],
  translate:['生成中文译本','英文 → 中文','只翻译英文卡的摘要、标题、正文和 after。保留节顺序、段落编号、数字、单位、refs、source_extraction_id 和 source_hash。','不读 PDF，不新增锚点、校验或领域。翻译失败只重试译本，保存后调用 indexing.request_rebuild(reason=\'card_update\', ref_id=中文卡编号)，通知失败只补发。英文未通过，中文不入索引。ref_id 约定待评审。'],
- reconcile:['协调校验','检查索引资格','英文卡提交、校验结束、人工裁决、失败重试或 workers/scheduler.py 补扫后，检查当前英文卡、锚点和待处理工单，决定继续校验、等待复核或交接索引。','全部 verified 且无 pending 工单才推进 checked，调用 services/indexing/indexing.py → is_indexable(card_id)，通过后调用 indexing.request_rebuild(reason=\'card_update\', ref_id=card_id)。沙盘按待评审建议拦截存量零锚点卡（待评审）。papers.stage 只记录历史最高里程碑。'],
+ reconcile:['协调校验','检查索引资格','英文卡提交、校验结束、人工裁决、失败重试或 workers/scheduler.py 补扫后，检查当前英文卡、锚点和待处理工单，决定继续校验、等待复核或交接索引。','全部 verified 且无 pending 工单才推进 checked，调用 services/indexing/indexing.py → is_indexable(card_id)，通过后调用 indexing.request_rebuild(reason=\'card_update\', ref_id=card_id)。只有明确登记的历史版本可免锚点检查。papers.stage 只记录历史最高里程碑。'],
  check:['校验锚点','模型判定','根据 refs 找到包含 after 的英文完整句，用 source_page 和 source_quote 定位原文，有坐标时辅助定位（拟优先读取 anchors.card_text / source_text 快照，待评审）。经 integrations/llm_client.py 调用 DeepSeek，在同一事务写入 checks 并更新锚点指针。','写入前核对当前英文卡、anchor_id、round_no 和状态。只认 current_check_id。fail 时标记 disputed 并调用幂等 reviews.cancel_pending_for_card(card_id)，提交后用失败记录调用 cards.repair_card(card_id, check_id)。uncertain 时同一事务写入 checks(uncertain)、anchors.state=uncertain 并经 services/verification/reviews.py 创建 pending 工单。'],
  queue:['查看复核队列','按卡片分组','按卡片分页返回工单、不可变 checks[]、完整段落 card_block_text 和 anchor（block_id、source_file_id、source_page、source_rect、source_quote）。可打开来源 PDF 核对（拟对齐 GET /api/v1/files/{file_id}/content，待评审），无坐标时按文件、页码与引文定位。','查询不改变工单状态或复核人。存在 pending 工单时不能建立索引。'],
  decision:['提交复核决定','原子更新','services/verification/reviews.py 保存 reviewer、decision 和可选 comment。复核者可查来源 PDF，裁决追加人工校验，原快照不变。approved 后提交事务并重新协调，rejected 则标记争议、同一事务经 reviews.cancel_pending_for_card(card_id) 取消同卡其他待处理工单，提交后把新增人工 fail 的编号交给 cards.repair_card(card_id, check_id)。','只允许当前有效英文卡上匹配 review_id 且仍为 pending 的工单提交一次。并发落败或重复提交返回 409 REVIEW_NOT_PENDING，不进入失败队列。'],
  build:['构建全量快照','分块与向量','indexing.request_rebuild(reason, ref_id) 写入持久化待重建脏标记。workers/indexing_worker.py 短窗口防抖、单飞执行（至多一个 building），调用 is_indexable(card_id) 筛选全库，经 services/indexing/chunking.py → chunk_card() 分块、integrations/embedding_client.py 向量化并写入 storage/vector_store.py 的 card_embeddings（vec0）。','检查当前版本、撤稿、卡片状态、提取与正文哈希、锚点及待处理工单。中文译本还需关联当前英文卡。禁止复用 active 分块。批次边界发现新触发时早停并置 superseded（不记失败）。'],
  activate:['切换索引','原子切换','切换事务内复查持久化脏标记：若有新触发则置本构建 superseded、保留待重建标记与原 active、不推进 stage；否则旧 active 置 superseded、激活新构建、推进纳入文献为 indexed，并自动收敛此前未解决的 failures(module=indexing)。提交后异步调 services/indexing/indexing.py → cleanup_obsolete_builds() 成对清理 card_embeddings（vec0，无外键级联）、card_vectors 与 card_chunks。','最多一个 active。失败或超时保留旧索引，新构建置为 failed，重试整个构建。'],
  search:['检索与问答','mode = qa','无 query 时 services/search/paper_search.py → search_papers() 仅按条件返回当前未撤稿文献。否则 services/search/retrieval.py → search_chunks() 与 integrations/embedding_client.py 使用 active 模型，复查资格不改分数，保留同语言内全部 seq 分块，按 paper_id + block_id 合并双语重复并标注 available_langs。mode=qa 经 services/search/qa.py → answer_question() 按 card_chunks.tokens 执行 qa_context_max_tokens 预算并写入 chat_log。','待评审：内部过采样 min(top_k*2, max_candidates)、空 query 分页、GET /api/v1/chat-logs 回放、是否拆 GET /api/v1/papers、keywords/domains 重叠、top_k 默认值及 session_id 多轮上下文。引用限本次有效结果；无命中跳过模型仍写记录。'],
- read:['阅读卡片','定位 PDF 原文','正式单卡详情：GET /api/v1/cards/{card_id}（api/routes/cards.py → get_card()）返回单卡与锚点。拟增（待评审）：GET /api/v1/papers/{paper_id}/card（services/search/reading.py → get_reading_card()，阅读页聚合视图）与 GET /api/v1/files/{file_id}/content（HTTP Range PDF 流）。经 citations[].refs 定位英文锚点，仅在有 source_rect 时高亮。','中文译本依赖有效英文卡。列表与检索排除旧版和撤稿文献；直访撤稿旧链接行为（retracted_at 提示 vs 404/410）待评审。不新增校验或问答记录。'],
+ read:['阅读卡片','定位 PDF 原文','GET /api/v1/papers/{paper_id}/card 返回当前卡片、文献、可用语言与锚点。拟增（待评审）：GET /api/v1/files/{file_id}/content（HTTP Range PDF 流）。经 citations[].refs 定位英文锚点，仅在有 source_rect 时高亮。','中文译本依赖有效英文卡。列表与检索排除旧版和撤稿文献；直访撤稿旧链接行为（retracted_at 提示 vs 404/410）待评审。不新增校验或问答记录。'],
  failure:['失败队列','failures','GET /api/v1/failures 查询失败记录。收件、提取、成卡、校验和索引分别按收件、文献、卡片、锚点和构建编号重试。','同一 module + ref_id 最多一条未解决记录。needs_review、人工裁决和同步问答不进入失败队列。'],
  retry:['重试任务','retry','从最早未完成步骤恢复，开始重试时增加 attempts，成功后写入 resolved_at。收件失败后依次等待 30 秒、2 分钟，累计三次尝试后需手动重试。','手动重试未解决项返回 202，已解决返回 409 FAILURE_ALREADY_RESOLVED，记录不存在返回 404 FAILURE_NOT_FOUND。'],
  retract:['文献族撤稿','人工标记','paper_service.apply_paper_lifecycle_change() 在同一事务中标记全族撤稿、停用双语卡、停止校验并调用 reviews.cancel_pending_for_card(card_id) 取消未结工单。提交后通知 04，不删除 active 分块或向量。人工撤稿触发入口（HTTP 接口或运维命令）待评审。','查询立即排除该族。保留文献、历史最高阶段、校验和问答记录，切换索引后再异步清理旧投影。']
@@ -1234,8 +1238,8 @@ const extraUnits={
  'After fail or rejected, cards.repair_card(card_id, check_id) reads the whole section but edits only the target block. Rebuild every anchor and recheck the whole new card. Two repairs per chain. If V3 fails, hand off to a person, never auto-create V4.',
  '自动 fail 或人工 rejected 后，拟调用 cards.repair_card(card_id, check_id)。读整节，只改目标段，纯定位错误仅修引文。新卡重建全部锚点，交 03 整卡复校。同链最多两轮，V3 仍失败转人工，不自动生成 V4。'],
  eligible:['Index eligibility','索引资格','services/indexing/indexing.py → is_indexable(card_id)','',
- 'Check the current English card, extraction, text hash, verified anchors, open reviews and family status. Check each candidate again at retrieval. Excluding legacy zero-anchor cards is pending review.',
- '核对当前英文卡、提取及正文哈希、全锚点验证、未结工单与撤稿状态。检索后逐个复查候选。沙盘拦截存量零锚点卡（待评审）。'],
+ 'Check the current English card, extraction, text hash, verified anchors, open reviews and family status. Check each candidate again at retrieval. Only registered legacy versions may lack anchors.',
+ '核对当前英文卡、提取及正文哈希、全锚点验证、未结工单与撤稿状态。检索后逐个复查候选。零锚点仅兼容登记过的历史版本。'],
  sweep:['Reconcile sweep','定时补扫','workers/scheduler.py','',
  'Reconcile current cards and pending work. Skip unresolved failures and never use the historical stage to schedule work.',
  '扫描当前卡片和锚点，调用 reconcile_card(card_id)。跳过已有未解决失败项，不按历史里程碑补扫。'],
@@ -1974,7 +1978,7 @@ function renderPayload(){
   return `<span class="${key?'jsonkey':m[0]==='"'?(tone(m.slice(1,-1))||(/^"[a-f0-9]{64}"$/.test(m)?'digest string':'string')):'literal'}">${escapeText(m)}</span>`;
  });
  const endpoint=routeFor(frame);
- $('payload').title=endpoint?endpoint.replace(/\{(?:id|card_id)\}/,frame.pathId||'{id}'):stepName(frame);
+ $('payload').title=endpoint?endpoint.replace(/\{(?:id|card_id|paper_id)\}/,frame.pathId||'{id}'):stepName(frame);
  $('payload').scrollTop=0;
 }
 $('tabs').onclick=e=>{if(e.target.matches('button')){tab=e.target.dataset.key;renderPayload()}};
@@ -2217,7 +2221,7 @@ $('help').onclick=()=>present(tr('Guide and source','操作指南'),`<h3>${tr('P
  <h3>${tr('Node colors and edits','节点配色与修改')}</h3><p>${tr('In light mode, matte charcoal with a fluorescent-lime bar marks key nodes, fluorescent lime marks the current step or touched tables, and vivid orange marks blocked gates or pending alerts. Choose Edit topology to change outgoing links and preview the result. Share individual node JSON files with an agent. Load edited files under Design review before proposing changes.','浅色模式下，深炭灰配荧光黄绿条标出关键节点，荧光黄绿标出当前步骤或涉及的表，亮橙色标出阻塞门禁与异常警示。点击节点进入“编辑拓扑”，可调整出向连线并预览。导出单个节点 JSON 交给 Agent，修改后在“方案评审”里载入，核对差异再发起提案。')}</p>
  <h3>${tr('Inspect a node','查看节点')}</h3><p>${tr('Click a node for its responsibilities and concurrency rules. Dashed lines show conditional work. Translation runs independently of verification.','点击节点查看职责、输入输出和并发保护规则。虚线表示条件分支，中文翻译与校验各自独立执行。')}</p>
  <h3>${tr('Database changes','数据库变化')}</h3><p>${tr('This step shows key fields from the first changed row of each table. Expand a table for all rows and fields, or show all 15 tables. READ means no write. ∅ means an absent row and NULL an empty field.','“本步”优先展示每张表首条变更记录的关键字段。展开可查看所有行和字段，切换到“全部”可查看 15 张表。READ 表示只读，∅ 表示行不存在，NULL 表示字段为空。')}</p>
- <h3>${tr('Payloads','数据快照')}</h3><p>${tr('Expand JSON to view requests, responses or stored snapshots. Multipart file values show filenames. Stored timestamps use UTC.','展开 JSON 查看请求、响应或存储快照。上传请求中的文件内容以文件名代替，时间戳使用 UTC。')}</p><h3>${tr('Formal rules vs. pending proposals','正式规则与待评审提案')}</h3><p>${tr('Sandbox demonstrations do not equal formal rules. Items tagged pending review (holding legacy zero-anchor cards, anchors.card_text/source_text snapshots, repair-chain persistence and handoff, ref_id=zh_card_id, manual retraction trigger, FR-106 resume point, and proposed 04 endpoints, oversampling and defaults) do not override docs/ formal specs until team sign-off.','沙盘演示不等于正式规则。标注「待评审」的内容（存量零锚点拦截、anchors.card_text / source_text 快照、修复链计数持久化与人工接管、ref_id=zh_card_id、人工撤稿入口、FR-106 重跑起点，以及 04 拟增接口、过采样与默认参数等）在团队拍板前不覆盖 docs/ 正式规范。')}</p><h3>${tr('Example paper','示例文献')}</h3>${paperInfo()}`);
+ <h3>${tr('Payloads','数据快照')}</h3><p>${tr('Expand JSON to view requests, responses or stored snapshots. Multipart file values show filenames. Stored timestamps use UTC.','展开 JSON 查看请求、响应或存储快照。上传请求中的文件内容以文件名代替，时间戳使用 UTC。')}</p><h3>${tr('Formal rules vs. pending proposals','正式规则与待评审提案')}</h3><p>${tr('Sandbox demonstrations do not equal formal rules. Items tagged pending review (anchors.card_text/source_text snapshots, repair-chain persistence and handoff, ref_id=zh_card_id, manual retraction trigger, FR-106 resume point, and proposed 04 endpoints, oversampling and defaults) do not override docs/ formal specs until team sign-off.','沙盘演示不等于正式规则。标注「待评审」的内容（anchors.card_text / source_text 快照、修复链计数持久化与人工接管、ref_id=zh_card_id、人工撤稿入口、FR-106 重跑起点，以及 04 拟增接口、过采样与默认参数等）在团队拍板前不覆盖 docs/ 正式规范。')}</p><h3>${tr('Example paper','示例文献')}</h3>${paperInfo()}`);
 document.querySelectorAll('.expand').forEach(button=>button.onclick=()=>{
  stop();
  expandedPanel=button.closest('.panel');

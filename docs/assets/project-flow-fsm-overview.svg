@@ -197,7 +197,7 @@
 <text x="1489" y="681.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">筛选 / 检索 / 问答 / 阅读</text>
 <text x="1489" y="698.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">空 query 独立列文献 · 多 seq 保留去重</text>
 <text x="1489" y="714.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">tokens 预算 · 引用强校验 · PDF 溯源</text>
-<text x="1489" y="730.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">拟增聚合/Range/回放等接口（待评审）</text>
+<text x="1489" y="730.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">阅读聚合 · Range/回放待评审</text>
 <path d="M1656.0 594.0L1656.0 636.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M444.0 523.0L488.0 523.0Q496.0 523.0 496.0 515.0L496.0 277.0Q496.0 269.0 504.0 269.0L548.0 269.0" fill="none" stroke="#212320" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M908.0 424.0L947.0 424.0Q955.0 424.0 955.0 416.0L955.0 270.0Q955.0 262.0 963.0 262.0L1002.0 262.0" fill="none" stroke="#212320" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
@@ -312,7 +312,7 @@
 <rect x="1018.5" y="1098.5" width="20" height="15" rx="3" fill="#FF5C00"/>
 <text x="1028.5" y="1109.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9" font-weight="700" fill="#FFFFFF" text-anchor="middle">?</text>
 <text x="1046.5" y="1110.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.5" fill="#C2C9BB">待评审提案</text>
-<text x="1892" y="1110.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" fill="#C2C9BB" text-anchor="end">沙盘与静图不等于正式规则 · 基线 KDL_需求接口 @ 01cfc75</text>
+<text x="1892" y="1110.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" fill="#C2C9BB" text-anchor="end">沙盘与静图不等于正式规则 · 以 KDL_需求接口 流程文档为准</text>
 <rect x="229.0" y="313.5" width="70.0" height="19.0" rx="3.5" fill="#E6EAE1" stroke="#212320" stroke-width="1.15"/>
 <text x="264.0" y="326.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10" font-weight="700" fill="#212320" text-anchor="middle">异步预解析</text>
 <rect x="190.0" y="443.5" width="148.0" height="19.0" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>

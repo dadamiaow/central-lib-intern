@@ -214,7 +214,7 @@
 <rect x="1913.6" y="851" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
 <text x="1934.3" y="863" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
 <text x="1649" y="891.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">阅读卡片与原件</text>
-<text x="1649" y="908.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">GET /api/v1/cards/{card_id}</text>
+<text x="1649" y="908.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">GET /api/v1/papers/{paper_id}/card</text>
 <rect x="1636" y="1002" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <text x="1649" y="1022" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">list</text>
 <rect x="1913.6" y="1011" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
