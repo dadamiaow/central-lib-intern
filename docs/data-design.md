@@ -150,7 +150,7 @@ erDiagram
 | `domains` | 研究领域 JSON 数组｜英文主卡片生成时按配置的 `domains` 命中写入，中文不重新生成 |
 | `stage` | 历史最高里程碑：identified / archived / extracted / carded / checked / indexed｜只前进不后退；不代表当前卡状态，也不再设 `reviewed` 阶段 |
 | `parent_id` | 同作品根行｜新版本指向首次入库行；根行为 NULL |
-| `retracted_at` | 撤稿时间｜人工设置；对该文献族所有版本生效，全部版本从展示和检索中排除，卡片置 `superseded` 并删除分块和向量，保留行与时间作为记录 |
+| `retracted_at` | 撤稿时间｜人工设置；对该文献族所有版本生效，全部版本从展示和检索中排除，卡片置 `superseded`，查询立即过滤；新索引成功切换后再清理旧构建的分块和向量，保留行与时间作为记录 |
 | `added_at` | 首次入库时间｜写入时刻 |
 | `updated_at` | 最后变更时间｜字段变更时刷新 |
 
@@ -330,14 +330,14 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `reason` | 判定理由｜写清差异，如「卡片写 2.5 nM，原文为 2.3 nM」 |
 | `at` | 校验时间｜写入时刻 |
 
-**规则**：只对英文主卡片已有的锚点逐条校验；中文译本共享锚点，不单独校验；无锚点视为通过。每次校验把完整陈述和原文快照写入 `checks`。worker 在开始新一轮时递增 `anchors.round_no`，写 checks 与状态时以 `anchor_id + round_no + 当前有效卡/状态` 条件更新；只有当前轮次、当前锚点仍有效时才接受结论并更新 `anchors.current_check_id`。`anchors.state` 只取 `current_check_id` 指向的已接受结论，不按 `at` 取最新；迟到旧轮次和旧 worker 的结果直接丢弃，历史不删。模型调用失败（超时、限流等）不写 `checks`，写 `failures(module='checks')` 重试该锚点。
+**规则**：只对英文主卡片已有的锚点逐条校验；中文译本共享锚点，不单独校验；新生成的零锚点卡在 02 拦截。存量零锚点卡原规则视为通过，改为不放行及新增锚点双侧快照的建议待评审。每次校验把完整陈述和原文快照写入 `checks`。worker 在开始新一轮时递增 `anchors.round_no`，写 checks 与状态时以 `anchor_id + round_no + 当前有效卡/状态` 条件更新；只有当前轮次、当前锚点仍有效时才接受结论并更新 `anchors.current_check_id`。`anchors.state` 只取 `current_check_id` 指向的已接受结论，不按 `at` 取最新；迟到旧轮次和旧 worker 的结果直接丢弃，历史不删。模型调用失败（超时、限流等）不写 `checks`，写 `failures(module='checks')` 重试该锚点。
 
 **结论与后续**：
 
 | verdict | `anchors.state` | 后续 |
 |---|---|---|
 | `pass` | `verified` | 该锚点完成 |
-| `fail` | `disputed` | 回 `cards.py` 重写英文主卡片；新卡 `ok` 后重新校验 |
+| `fail` | `disputed` | 回 02 局部修复，保存新版后整卡复校 |
 | `uncertain` | `uncertain` | 每个存疑锚点开一张 `reviews` 工单，暂停该锚点自动校验 |
 
 ---
@@ -358,7 +358,7 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `closed_at` | 结单时间｜状态变为 approved / rejected / cancelled 时写入 |
 | `comment` | 结论说明｜人工填写 |
 
-**规则**：`checks.verdict='uncertain'` 时，为每个存疑锚点建一张 `pending` 工单，`check_id` 指向本次校验，`card_id` 指向英文主卡片，`anchor_id` 指向锚点；同一锚点同时最多一张未结工单。复核者在提交决策时传入所选的 `reviewer`，工单从 `pending` 直接变为 `approved` 或 `rejected`，同时写入 `reviewer`、`closed_at`、`comment`；无登录用户，`reviewer` 原样记录、不校验身份。决策以 `review_id + status='pending'` 为条件原子提交，并发时只有一个成功，完成后的 `reviewer`、结论和 `comment` 不能修改。通过则补写 `source='human'`、`verdict='pass'`、`review_id=<工单>` 的 `checks` 并置 `anchors.state='verified'`，事务提交后调用 `checks.py → reconcile_card(card_id)` 重新判断是否全部验证并交索引；驳回则补写 `source='human'`、`verdict='fail'`、`review_id=<工单>` 的 `checks` 并置 `anchors.state='disputed'`，同一事务把该旧卡其他未结工单置 `cancelled`，随后重写。旧卡被重写替代、换版或撤稿时，其所有 `pending` 工单置 `cancelled`。已取消或已替代旧卡的工单不能再提交决策。未结单的卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
+**规则**：`checks.verdict='uncertain'` 时，为每个存疑锚点建一张 `pending` 工单，`check_id` 指向本次校验，`card_id` 指向英文主卡片，`anchor_id` 指向锚点；同一锚点同时最多一张未结工单。复核者在提交决策时传入所选的 `reviewer`，工单从 `pending` 直接变为 `approved` 或 `rejected`，同时写入 `reviewer`、`closed_at`、`comment`；无登录用户，`reviewer` 原样记录、不校验身份。决策以 `review_id + status='pending'` 为条件原子提交，并发时只有一个成功，完成后的 `reviewer`、结论和 `comment` 不能修改。通过则补写 `source='human'`、`verdict='pass'`、`review_id=<工单>` 的 `checks` 并置 `anchors.state='verified'`，事务提交后调用 `checks.py → reconcile_card(card_id)` 重新判断是否全部验证并交索引；驳回则补写 `source='human'`、`verdict='fail'`、`review_id=<工单>` 的 `checks` 并置 `anchors.state='disputed'`，同一事务把该旧卡其他未结工单置 `cancelled`，提交后用新增人工失败记录触发局部修复。旧卡被重写替代、换版或撤稿时，其所有 `pending` 工单置 `cancelled`。已取消或已替代旧卡的工单不能再提交决策。未结单的卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
 
 ---
 

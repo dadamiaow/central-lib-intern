@@ -39,7 +39,7 @@ CLB 是一个以**可核验的知识卡片**为中心的中央文献库。它把
 1. 接收 PDF，经过元数据门禁和判重得到一篇文献。
 2. 提取全文，生成固定五节的英文主卡片；在有可用提取文本时生成中文译本。
 3. 为重要数字和引用性结论建立锚点，能跳到 PDF 对应页。
-4. 用 LLM 自动校验锚点；存疑项交人工复核；失败或驳回时重写英文主卡片。
+4. 用 LLM 自动校验锚点；存疑项交人工复核；失败或驳回时局部修复并整卡复校。
 5. 维护一份可重建的当前向量索引，提供带出处的检索和问答。
 6. 每篇文献对外只展示当前版本的一张卡片，中英文在同一张卡内切换。
 
@@ -99,7 +99,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 | `archived` | 至少一个 PDF 原件已落盘 |
 | `extracted` | 存在成功的提取结果和正文文件 |
 | `carded` | 当前版本的英文主卡片 `ok` |
-| `checked` | 英文主卡片全部锚点 `verified`；无锚点视为通过 |
+| `checked` | 英文主卡片全部锚点 `verified`；存量零锚点沿用通过口径，拦截建议待评审 |
 | `indexed` | 至少一张有效语言卡片写入 active 索引构建 |
 
 ### 3.3 判重与版本
@@ -120,7 +120,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 英文主卡片进入索引必须同时满足：
 
 1. `cards.status='ok'`；
-2. 该卡片不存在 `anchors.state <> 'verified'` 的锚点（无锚点视为通过）；
+2. 该卡片不存在 `anchors.state <> 'verified'` 的锚点（存量零锚点沿用通过口径，拦截建议待评审）；
 3. 该卡片不存在 `status='pending'` 的复核工单；
 4. `cards.source_extraction_id` 等于该篇当前提取（最新 `ok` 且正文非空），且 `cards.source_hash` 等于该提取 `text_file_id` 对应 `files.sha256`；不能用 PDF 的哈希代替正文哈希；
 5. 是当前版本的卡片；
@@ -200,7 +200,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-205 撤稿
 
-- **规则**：由人工标记 `retracted_at`，对该文献族所有版本生效：所有版本从知识库展示、检索和索引中移除，卡片置 `superseded` 并删除分块和向量；`papers` 行和 `retracted_at` 保留作为记录，不物理删除。查询侧按 `retracted_at IS NULL` 过滤。撤稿不自动检测。
+- **规则**：由人工标记 `retracted_at`，对该文献族所有版本生效：所有版本从知识库展示、检索和索引中移除，卡片置 `superseded`，查询立即过滤；新索引成功切换后再清理旧构建的分块和向量；`papers` 行和 `retracted_at` 保留作为记录，不物理删除。查询侧按 `retracted_at IS NULL` 过滤。撤稿不自动检测。
 
 ### 4.3 卡片与锚点
 
@@ -211,7 +211,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-302 卡片版本、过期与关键词
 
-- **规则**：同一 `paper_id` + `lang` 重写时 `version` 递增；新卡完成校验后，在同一事务中先把旧 `ok` 卡置 `superseded`，再把新卡写 `ok`，保证同一 `paper_id + lang` 始终最多一张 `ok` 卡。英文主卡片重写或过期时，旧中文译本置 `superseded`，待新英文主卡片 `ok` 后重新翻译；`source_extraction_id` 不再是当前提取、`source_hash` 不等于当前提取正文哈希即卡片过期，不可索引；中文译本沿用英文卡的正文哈希，不用译文内容计算。
+- **规则**：同一 `paper_id` + `lang` 重写时 `version` 递增；新卡完成结构校验和证据定位后（内容核验在提交后进行），在同一事务中先把旧 `ok` 卡置 `superseded`，再把新卡写 `ok`，保证同一 `paper_id + lang` 始终最多一张 `ok` 卡。英文主卡片重写或过期时，旧中文译本置 `superseded`，待新英文主卡片 `ok` 后重新翻译；`source_extraction_id` 不再是当前提取、`source_hash` 不等于当前提取正文哈希即卡片过期，不可索引；中文译本沿用英文卡的正文哈希，不用译文内容计算。
 - **关键词与领域**：`papers.keywords` 始终来自最新成功提取的作者关键词，中文翻译不改写；`papers.domains` 由英文主卡片生成时按配置命中写入，中文不重新生成；两字段分别存储、分别去重、分别返回。
 
 #### FR-303 引用锚点
@@ -223,21 +223,21 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-401 自动校验
 
-- **规则**：对英文主卡片的每个锚点，取 `after` 所在 block 中包含该 `after` 的完整句子写入 `checks.card_text`，不能只截取句尾短语；用 `anchors.source_page` + `anchors.source_quote` 定位原文片段写入 `checks.source_text`（有 `source_rect` 时辅助定位），不能用可空坐标作为唯一依据。两者保存后调用 LLM 判定并记录 `verdict`、`reason`、`source`、`at`。中文译本共享锚点，不单独校验；无锚点的卡片跳过自动校验，视为通过。
+- **规则**：对英文主卡片的每个锚点，取 `after` 所在 block 中包含该 `after` 的完整句子写入 `checks.card_text`，不能只截取句尾短语；用 `anchors.source_page` + `anchors.source_quote` 定位原文片段写入 `checks.source_text`（有 `source_rect` 时辅助定位），不能用可空坐标作为唯一依据。两者保存后调用 LLM 判定并记录 `verdict`、`reason`、`source`、`at`。中文译本共享锚点，不单独校验；02 拦截新生成的零锚点卡。存量零锚点卡原规则为跳过校验并通过，改为不放行的建议[待评审](project-flow.md#verification)。
 - **失败与轮次**：模型调用超时、限流或返回格式不合法时不写 `checks`，写 `failures(module='checks')` 重试该锚点。锚点以 `round_no` 标识当前校验轮次，只有当前卡、当前锚点、本轮次仍有效才能写 checks 并更新 `anchors.current_check_id`/`state`；`state` 只取 `current_check_id` 指向的已接受结论，不能按 `at` 猜最新，迟到旧轮次不得覆盖新结论。
 
 #### FR-402 校验结论处理
 
 - `pass` → 锚点 `verified`，继续校验其他锚点。
-- `fail` → 锚点 `disputed`，触发 `cards.py` 重写英文主卡片；新卡 `ok` 后重新建锚点并校验。
+- `fail` → 锚点 `disputed`，交 02 读整节、只修目标段，重建全部锚点后整卡复校。同一修复链最多两轮，仍失败转人工。
 - `uncertain` → 锚点 `uncertain`，为每个存疑锚点开一张 `reviews` 工单，暂停该锚点的自动校验。
 - 当前有效英文卡全部锚点 `verified` 且无未结工单后推进 `papers.stage='checked'` 并调用索引资格；不再设 `reviewed` 阶段。自动校验结束、人工裁决、失败重试和补扫都必须调用幂等的 `reconcile_card(card_id)`，由它判断当前卡、锚点和未结工单并继续流转；最后一笔人工通过不得停在只改 `anchors.state` 的步骤。
 
 #### FR-403 人工复核工单
 
-- **规则**：每个 `uncertain` 锚点开一张 `reviews` 工单（`status='pending'`、`card_id` 指向英文主卡片、`anchor_id` 指向锚点、`check_id` 指向校验记录）；同一锚点同时最多一张未结工单。复核者直接查看工单与 `checks` 快照，在提交决策时传入所选的 `reviewer`；系统不设登录用户，`reviewer` 原样记录、不校验身份。提交成功时 `status` 直接变为 `approved` 或 `rejected`，同时写入 `reviewer`、`closed_at`、`comment`。只依据 `checks` 的文本快照裁决。服务端以 `review_id + status='pending'` 为条件原子更新，并发提交只有一个成功，完成后 `reviewer`、结论和 `comment` 不能修改；不进入 `failures`。
-- **裁决**：通过：补写 `source='human'`、`verdict='pass'`、`review_id=<工单>` 的 `checks`，锚点置 `verified`，事务提交后调用 `reconcile_card()`；驳回：补写 `source='human'`、`verdict='fail'`、`review_id=<工单>` 的 `checks`，锚点置 `disputed`，同一事务把该旧卡其他未结工单置 `cancelled` 并触发重写。
-- **边界**：卡片被重写替代、换版或撤稿时，其所有 `pending` 工单置 `cancelled`，已取消或旧卡工单不能再提交决策。`fail` 不经过人工工单，直接重写；中文译本不单独开复核工单。工单 `pending` 期间卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
+- **规则**：每个 `uncertain` 锚点开一张 `reviews` 工单（`status='pending'`、`card_id` 指向英文主卡片、`anchor_id` 指向锚点、`check_id` 指向校验记录）；同一锚点同时最多一张未结工单。复核者直接查看工单与 `checks` 快照，在提交决策时传入所选的 `reviewer`；系统不设登录用户，`reviewer` 原样记录、不校验身份。提交成功时 `status` 直接变为 `approved` 或 `rejected`，同时写入 `reviewer`、`closed_at`、`comment`。工单返回 `anchor` 定位及 `card_block_text` 完整段落，复核者可打开来源 PDF 核对，原 `checks` 快照保持不变。服务端以 `review_id + status='pending'` 为条件原子更新，并发提交只有一个成功，完成后 `reviewer`、结论和 `comment` 不能修改；不进入 `failures`。
+- **裁决**：通过：补写 `source='human'`、`verdict='pass'`、`review_id=<工单>` 的 `checks`，锚点置 `verified`，事务提交后调用 `reconcile_card()`；驳回：补写 `source='human'`、`verdict='fail'`、`review_id=<工单>` 的 `checks`，锚点置 `disputed`，同一事务把该旧卡其他未结工单置 `cancelled`，提交后用新增人工失败记录触发局部修复。
+- **边界**：卡片被重写替代、换版或撤稿时，其所有 `pending` 工单置 `cancelled`，已取消或旧卡工单不能再提交决策。自动 `fail` 直接交 02 局部修复；中文译本不单独开复核工单。工单 `pending` 期间卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
 
 ### 4.5 项目、索引与问答
 

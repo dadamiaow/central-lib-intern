@@ -3,6 +3,12 @@ site_description: CLB 产品、数据、卡片与工程文档
 docs_dir: docs
 site_dir: site
 use_directory_urls: false
+hooks:
+  - tools/mission_control_docs.py
+watch:
+  - design-demos/01-spacex-mission-control.html
+extra_css:
+  - assets/project-flow.css
 
 nav:
   - 首页: index.md
@@ -15,6 +21,7 @@ nav:
 
 theme:
   name: material
+  font: false
   language: zh
   features:
     - navigation.sections
