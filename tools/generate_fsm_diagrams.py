@@ -938,21 +938,342 @@ def build_state_machines() -> str:
     return s.render()
 
 
+def build_data_lineage() -> tuple[str, int, int]:
+    """Generate the Workflow x Data Storage CRUD Dependency Matrix + 15-Table ER Lineage Strip."""
+    raw = topology.SOURCE.read_bytes().decode("utf-8")
+    groups, topo_nodes, _ = topology.read_graph(raw)
+    data_ids = [k for k, v in groups.items() if v == "dataGrid"]
+    data_link_count = sum(len(topo_nodes[k]["links"]) for k in data_ids)
+
+    W, H = 2080, 1520
+    s = SVG(
+        W,
+        H,
+        "CLB 工作流 × 数据存储 CRUD 依赖矩阵与 15 表外键血缘",
+        "零交叉呈现 01–04 工作流对 SQLite 主库、sqlite-vec 向量库、文件存储与阅读缓存的读写与写权边界、A5/A6 跨库约束及 15 表外键血缘。",
+    )
+    s.frame(
+        "CLB 工作流 × 数据存储 CRUD 依赖矩阵与外键血缘",
+        "单写权归属 · 跨库写入边界（A5）· 共享向量守卫（A6）· 15 张表静态外键血缘（英文单索引增量基线）",
+        "CLB // FSM-04 DATA LINEAGE",
+        "数据依赖与写权视图",
+    )
+
+    # =========================================================================
+    # UPPER PANEL: Workflow x Data Storage CRUD Matrix (x=42..2038, y=118..1058)
+    # =========================================================================
+    px, py, pw, ph = 42, 118, 1996, 940
+    s.panel(px, py, pw, ph, "MTX", "工作流 × 数据存储 CRUD 依赖矩阵（零交叉）", "15 TABLES + 2 STORES · SINGLE WRITER", LIME)
+
+    label_x = 54
+    label_w = 400
+    grid_x = label_x + label_w  # 454
+    col_w = 131  # 12 * 131 = 1572 -> ends at 2026
+
+    # Stage group header band (y=168..196)
+    stage_groups = [
+        (0, 3, "01", "收件与入库", DARK),
+        (3, 3, "02", "提炼与成卡（仅英文）", DARK),
+        (6, 2, "03", "校验与复核", DARK),
+        (8, 4, "04", "按卡增量索引 · 跨语言问答与按需阅读", DARK),
+    ]
+    s.add(f'<rect x="{label_x}" y="168" width="{label_w-6}" height="94" rx="4" fill="{CANVAS}" stroke="{OLIVE}" stroke-width="1"/>')
+    s.add(f'<text x="{label_x+14}" y="198" font-family="{FONT_SANS}" font-size="13" font-weight="700" fill="{DARK}">数据表 / 存储介质</text>')
+    s.add(f'<text x="{label_x+14}" y="220" font-family="{FONT_MONO}" font-size="10.2" fill="{OLIVE}">主键 / 作用定位</text>')
+    s.add(f'<text x="{label_x+label_w-16}" y="248" font-family="{FONT_SANS}" font-size="11" font-weight="700" fill="{ORANGE}" text-anchor="end">唯一/权威写入方 ▸</text>')
+
+    for start_c, span, snum, sname, _ in stage_groups:
+        gx = grid_x + start_c * col_w + 2
+        gw = span * col_w - 4
+        s.add(f'<rect x="{gx}" y="168" width="{gw}" height="26" rx="3" fill="{DARK}"/>')
+        s.add(f'<rect x="{gx+6}" y="172" width="24" height="18" rx="2.5" fill="{LIME}"/>')
+        s.add(f'<text x="{gx+18}" y="184.5" font-family="{FONT_MONO}" font-size="10.5" font-weight="700" fill="{DARK}" text-anchor="middle">{snum}</text>')
+        s.add(f'<text x="{gx+38}" y="185.5" font-family="{FONT_SANS}" font-size="12" font-weight="700" fill="{WHITE}">{esc(sname)}</text>')
+
+    # 12 Workflow columns (y=198..262)
+    cols = [
+        ("上传受理", "POST /intakes", "HTTP", False),
+        ("预解析/门禁/判重", "intake_worker", "ASYNC", False),
+        ("归档/换版/撤稿", "paper_service", "ATOMIC", False),
+        ("MinerU 提取", "extractions", "ASYNC", False),
+        ("英文成卡/锚点", "ensure_en_card", "ASYNC", False),
+        ("单段局部修复", "repair_card()", "≤2 ROUNDS", False),
+        ("协调与自动校验", "reconcile/check", "ASYNC", False),
+        ("人工复核裁决", "POST /reviews", "HTTP", False),
+        ("按卡准备与发布", "publish_card_index", "A5 跨库发布", True),
+        ("失效与延迟 GC", "collect_garbage", "A6 共享守卫", True),
+        ("筛选/检索/问答", "POST /search", "HTTP", False),
+        ("按需双语阅读", "GET /papers/card", "HTTP", False),
+    ]
+    for ci, (cname, csub, ctag, highlight) in enumerate(cols):
+        cx = grid_x + ci * col_w + 2
+        cw = col_w - 4
+        bg = ORANGE_TINT if highlight else CARD_BG
+        bd = ORANGE if highlight else OLIVE
+        s.add(f'<rect x="{cx}" y="198" width="{cw}" height="64" rx="3.5" fill="{bg}" stroke="{bd}" stroke-width="{1.5 if highlight else 1.0}"/>')
+        bfill = ORANGE if (highlight or ctag == "HTTP") else (DARK if ctag in ("ATOMIC", "≤2 ROUNDS") else OLIVE)
+        bink = LIME if bfill == DARK else WHITE
+        bw = min(cw - 10, text_width(ctag, 9.2, mono=(not highlight)) + 14)
+        bx = cx + (cw - bw) / 2
+        s.add(f'<rect x="{bx:.1f}" y="203" width="{bw:.1f}" height="16" rx="2.5" fill="{bfill}"/>')
+        s.add(f'<text x="{cx+cw/2:.1f}" y="214.2" font-family="{FONT_SANS if highlight else FONT_MONO}" font-size="9.2" font-weight="700" fill="{bink}" text-anchor="middle">{esc(ctag)}</text>')
+        s.add(f'<text x="{cx+cw/2:.1f}" y="236" font-family="{FONT_SANS}" font-size="11.5" font-weight="700" fill="{DARK}" text-anchor="middle">{esc(cname)}</text>')
+        s.add(f'<text x="{cx+cw/2:.1f}" y="253" font-family="{FONT_MONO}" font-size="9.0" fill="{OLIVE}" text-anchor="middle">{esc(csub)}</text>')
+
+    # 17 Storage rows grouped into 3 physical storage zones
+    # Each row: (id_or_label, is_table, key_hint, writer_badge, {col_idx: (op, micro_note)})
+    zones = [
+        (
+            "ZONE A · SQLite 主库（14 张业务与索引映射表 · PRAGMA foreign_keys=ON, RESTRICT）",
+            DARK,
+            [
+                ("projects", True, "PK project_id", "项目管理", {0: ("R", "验有效"), 10: ("R", "过滤")}),
+                ("project_papers", True, "PK (project_id, paper_id)", "01 写", {2: ("C/U", "挂族根"), 10: ("R", "解当前版")}),
+                ("intake", True, "PK id · 收件流水", "01 写", {0: ("C", "受理"), 1: ("U", "门禁/判重"), 2: ("U", "回填ID")}),
+                ("papers", True, "PK paper_id · stage 单调", "01 主写", {1: ("R", "判重"), 2: ("C/U", "建/撤稿"), 3: ("S", "kw/ext"), 4: ("S", "dom/card"), 5: ("R", "验有效"), 6: ("S", "checked"), 7: ("R", "验有效"), 8: ("S", "indexed"), 9: ("R", "查失效"), 10: ("R", "实时滤"), 11: ("R", "实时滤")}),
+                ("files", True, "PK file_id · 路径登记", "01/02 写", {1: ("R", "查哈希"), 2: ("C", "原件pdf"), 3: ("C", "派生文件"), 4: ("R", "读正文"), 5: ("R", "读版面"), 6: ("R", "取原文"), 7: ("R", "查PDF"), 8: ("R", "验hash"), 10: ("R", "验hash"), 11: ("R", "跳PDF")}),
+                ("extractions", True, "PK id · 提取尝试", "02 写", {3: ("C/U", "ok/fail"), 4: ("R", "最新ok"), 5: ("R", "验提取"), 6: ("R", "验提取"), 8: ("R", "验提取"), 10: ("R", "验资格"), 11: ("R", "验有效")}),
+                ("cards", True, "PK card_id · 仅英文卡", "02 写", {2: ("U", "停旧卡"), 4: ("C/U", "en ok"), 5: ("C/U", "替旧版"), 6: ("R", "读正文"), 7: ("R", "读段落"), 8: ("R", "切分/验"), 9: ("R", "查旧卡"), 10: ("R", "验ok"), 11: ("R", "读英文")}),
+                ("anchors", True, "PK anchor_id · 原文定位", "02建/03改", {4: ("C", "建锚点"), 5: ("C", "全重建"), 6: ("U", "改state"), 7: ("U", "人工态"), 8: ("R", "≥1全过"), 10: ("R", "回出处"), 11: ("R", "共定位")}),
+                ("checks", True, "PK id · 只追加快照", "03 写", {5: ("R", "读fail"), 6: ("C", "llm记录"), 7: ("C", "人工记录")}),
+                ("reviews", True, "PK review_id · 复核工单", "03 写", {2: ("U", "消待办"), 5: ("U", "消待办"), 6: ("C/U", "建/消单"), 7: ("U", "原子裁决"), 8: ("R", "无pending"), 10: ("R", "验资格"), 11: ("R", "验有效")}),
+                ("card_chunks", True, "PK chunk_id · (card,seq)", "04 写", {8: ("C", "单事务发"), 9: ("GC", "先删映射"), 10: ("R", "展候选"), 11: ("R", "验已发")}),
+                ("card_vectors", True, "PK vector_id · 五项指纹", "04 写", {8: ("C/R", "复用/补"), 9: ("GC", "无引再删"), 10: ("R", "验空间")}),
+                ("chat_log", True, "PK id · 不可变问答快照", "04 只增", {10: ("C", "写快照")}),
+                ("failures", True, "PK id · 逻辑 module+ref", "01–04", {1: ("C/U", "intake"), 2: ("C/U", "intake"), 3: ("C/U", "extract"), 4: ("C/U", "cards"), 5: ("C/U", "cards"), 6: ("C/U", "checks"), 8: ("C/U", "update"), 9: ("C/U", "inv/gc")}),
+            ],
+        ),
+        (
+            "ZONE B · 独立向量库 vector_root/vectors.sqlite（第 15 张表 · sqlite-vec 虚拟表，跨库逻辑引用无外键）",
+            ORANGE,
+            [
+                ("card_embeddings", True, "vec0 rowid · 复用本体", "04 写", {8: ("C/R", "先写本体"), 9: ("GC", "主库后删"), 10: ("R", "近邻召回")}),
+            ],
+        ),
+        (
+            "ZONE C · 文件系统与按需视图缓存（非数据库表 · 原件/派生文件与可丢弃中文视图）",
+            OLIVE,
+            [
+                ("文件存储", False, "incoming / raw / extracted", "01/02 写", {0: ("C", "暂存"), 1: ("R", "轻读"), 2: ("C/GC", "归档清暂"), 3: ("C/GC", "写派生"), 4: ("R", "读md"), 5: ("R", "读版面"), 6: ("R", "读版面"), 7: ("R", "看PDF"), 11: ("R", "Range流")}),
+                ("reading_cache", False, "key=(card_id, zh) 可丢弃", "04 缓存", {9: ("GC", "清旧版"), 11: ("C/R", "按需译")}),
+            ],
+        ),
+    ]
+
+    matrix_tables = [r[0] for _, _, rows in zones for r in rows if r[1]]
+    if set(matrix_tables) != set(data_ids):
+        raise ValueError(f"Data lineage table mismatch! missing={set(data_ids)-set(matrix_tables)}, extra={set(matrix_tables)-set(data_ids)}")
+
+    # Subtle column vertical guides for A5 & A6 highlight columns
+    for ci in (8, 9):
+        cx = grid_x + ci * col_w + 2
+        s.add(f'<rect x="{cx}" y="266" width="{col_w-4}" height="690" fill="{ORANGE}" opacity="0.045"/>')
+
+    def draw_op_chip(cx: float, cy: float, op: str, note: str) -> None:
+        if op == "C":
+            bg, fg, bd = LIME, DARK, DARK
+        elif op in ("U", "C/U"):
+            bg, fg, bd = DARK, (LIME if op == "C/U" else WHITE), DARK
+        elif op == "S":
+            bg, fg, bd = LIME_TINT, DARK, DARK
+        elif op == "C/R":
+            bg, fg, bd = LIME_TINT, DARK, OLIVE
+        elif op in ("GC", "C/GC"):
+            bg, fg, bd = ORANGE, WHITE, DARK
+        else:  # R
+            bg, fg, bd = CANVAS, OLIVE, OLIVE
+        cw = col_w - 14
+        ch = 26
+        x0 = cx - cw / 2
+        y0 = cy - ch / 2
+        s.add(f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{cw:.1f}" height="{ch}" rx="3.5" fill="{bg}" stroke="{bd}" stroke-width="1.1"/>')
+        if op == "C/U":
+            s.add(f'<rect x="{x0:.1f}" y="{y0+3:.1f}" width="3.5" height="{ch-6}" rx="1" fill="{LIME}"/>')
+        # Split op badge on left + micro note on right
+        op_w = max(28, text_width(op, 9.6, mono=True) + 8)
+        s.add(f'<text x="{x0 + 6 + op_w/2:.1f}" y="{cy+3.5:.1f}" font-family="{FONT_MONO}" font-size="9.8" font-weight="700" fill="{fg}" text-anchor="middle">{esc(op)}</text>')
+        if note:
+            nc = CHASSIS if bg == DARK else (WHITE if bg == ORANGE else (DARK if bg in (LIME, LIME_TINT) else OLIVE))
+            s.add(f'<text x="{x0 + 10 + op_w:.1f}" y="{cy+3.4:.1f}" font-family="{FONT_SANS}" font-size="9.4" fill="{nc}">{esc(note)}</text>')
+
+    ry = 268
+    row_h = 35
+    zone_h = 24
+    for ztitle, zcol, rows in zones:
+        s.add(f'<rect x="{label_x}" y="{ry}" width="{2026-label_x}" height="{zone_h}" rx="3" fill="{zcol}"/>')
+        s.add(f'<text x="{label_x+12}" y="{ry+16}" font-family="{FONT_SANS}" font-size="11.2" font-weight="700" fill="{WHITE}">{esc(ztitle)}</text>')
+        ry += zone_h + 3
+        for idx, (rname, is_tbl, khint, writer, ops) in enumerate(rows):
+            row_bg = WHITE if idx % 2 == 0 else CARD_BG
+            s.add(f'<rect x="{label_x}" y="{ry}" width="{2026-label_x}" height="{row_h}" rx="2.5" fill="{row_bg}" stroke="{CHASSIS}" stroke-width="0.9"/>')
+            # Row label
+            fam = FONT_MONO if is_tbl else FONT_SANS
+            s.add(f'<text x="{label_x+10}" y="{ry+15.5}" font-family="{fam}" font-size="11.8" font-weight="700" fill="{DARK}">{esc(rname)}</text>')
+            s.add(f'<text x="{label_x+10}" y="{ry+29.5}" font-family="{FONT_MONO}" font-size="9.0" fill="{OLIVE}">{esc(khint)}</text>')
+            # Single-writer badge
+            ww = max(56, text_width(writer, 9.4) + 14)
+            wx = label_x + label_w - 10 - ww
+            wfill = DARK if ("04" in writer or "01 主" in writer) else (ORANGE if "03" in writer else OLIVE)
+            wink = LIME if wfill == DARK else WHITE
+            s.add(f'<rect x="{wx:.1f}" y="{ry+8}" width="{ww:.1f}" height="19" rx="3" fill="{wfill}"/>')
+            s.add(f'<text x="{wx+ww/2:.1f}" y="{ry+21}" font-family="{FONT_SANS}" font-size="9.4" font-weight="700" fill="{wink}" text-anchor="middle">{esc(writer)}</text>')
+            # Vertical column dividers & CRUD chips
+            for ci in range(len(cols)):
+                cx_left = grid_x + ci * col_w
+                s.add(f'<line x1="{cx_left}" y1="{ry}" x2="{cx_left}" y2="{ry+row_h}" stroke="{CHASSIS}" stroke-width="0.8"/>')
+                if ci in ops:
+                    op, note = ops[ci]
+                    draw_op_chip(cx_left + col_w / 2, ry + row_h / 2, op, note)
+            ry += row_h + 1
+        ry += 4
+
+    # A5 & A6 Cross-store Invariant Callout Strip (y=966..1046)
+    s.add(f'<rect x="54" y="966" width="974" height="78" rx="5" fill="{ORANGE_TINT}" stroke="{ORANGE}" stroke-width="1.5"/>')
+    s.add(f'<rect x="66" y="977" width="118" height="20" rx="3" fill="{ORANGE}"/>')
+    s.add(f'<text x="125" y="990.5" font-family="{FONT_SANS}" font-size="10.5" font-weight="700" fill="{WHITE}" text-anchor="middle">A5 跨库发布边界</text>')
+    s.add(f'<text x="194" y="991" font-family="{FONT_SANS}" font-size="12" font-weight="700" fill="{DARK}">先准备向量本体与元数据，复查资格后单主库事务一次提交整卡 card_chunks</text>')
+    s.add(f'<text x="66" y="1014" font-family="{FONT_SANS}" font-size="11.2" fill="{OLIVE}">主库与 vectors.sqlite 不假设跨库同时成功：仅写 6/10 块时不写 card_chunks、不暴露半张卡；未映射向量不可命中。</text>')
+    s.add(f'<text x="66" y="1032" font-family="{FONT_SANS}" font-size="11.2" fill="{OLIVE}">按 card_id 互斥领取且复查租约与版本，v1 迟于 v2 完成直接丢弃；五项指纹一致复用原 vector_id，仅改出处算 0 个新向量。</text>')
+
+    s.add(f'<rect x="1052" y="966" width="974" height="78" rx="5" fill="{LIME_TINT}" stroke="{DARK}" stroke-width="1.5"/>')
+    s.add(f'<rect x="1064" y="977" width="118" height="20" rx="3" fill="{DARK}"/>')
+    s.add(f'<text x="1123" y="990.5" font-family="{FONT_SANS}" font-size="10.5" font-weight="700" fill="{LIME}" text-anchor="middle">A6 共享向量守卫</text>')
+    s.add(f'<text x="1192" y="991" font-family="{FONT_SANS}" font-size="12" font-weight="700" fill="{DARK}">查询即时排除失效卡；延迟 GC 先删映射，确认无保留引用与在途租约再删向量</text>')
+    s.add(f'<text x="1064" y="1014" font-family="{FONT_SANS}" font-size="11.2" fill="{OLIVE}">新旧卡共享的 card_vectors / card_embeddings 绝不随旧卡误删；先删过期 card_chunks，再在主库删无引用 card_vectors，提交后再删 vec0 本体。</text>')
+    s.add(f'<text x="1064" y="1032" font-family="{FONT_SANS}" font-size="11.2" fill="{OLIVE}">chat_log 与索引表零外键耦合，GC 不影响历史问答与出处回看；reading_cache 随旧版清理，换版/撤稿丢弃迟到译文。</text>')
+
+    # =========================================================================
+    # LOWER PANEL: 15-Table Core Foreign Key & Cross-Store Lineage (y=1076..1424)
+    # =========================================================================
+    ex, ey, ew, eh = 42, 1076, 1996, 354
+    s.panel(ex, ey, ew, eh, "ER", "15 张表核心外键血缘与跨库引用条（无 index_builds）", f"VERIFIED {len(data_ids)} TABLES · {data_link_count} LINKS", DARK)
+
+    # Track 1 (Top row, y=1142..1230): Core authoritative business lineage
+    # projects | project_papers | intake | papers (self) | files | extractions | cards | anchors | checks | reviews
+    def er_box(x: float, y: float, w: float, h: float, name: str, pk: str, kind: str = "normal", badge: str = "") -> None:
+        s.node(x, y, w, h, name, [f"`{pk}`"], kind=kind, badge=badge, title_size=12.6, sub_size=9.4)
+
+    # Upper track: y=1150, h=60 (extra breathing room below panel header y=1120)
+    t1 = {
+        "projects":       (64,   1150, 152, 60, "PK project_id", "normal", "08"),
+        "project_papers": (254,  1150, 174, 60, "PK (proj, paper)", "normal", "01"),
+        "intake":         (466,  1150, 150, 60, "PK id", "normal", "01"),
+        "papers":         (658,  1150, 166, 60, "PK paper_id", "key", "KEY"),
+        "files":          (868,  1150, 148, 60, "PK file_id", "normal", "01/02"),
+        "extractions":    (1058, 1150, 162, 60, "PK id", "normal", "02"),
+        "cards":          (1264, 1150, 162, 60, "PK card_id (en)", "key", "KEY"),
+        "anchors":        (1468, 1150, 160, 60, "PK anchor_id", "normal", "02/03"),
+        "checks":         (1670, 1150, 150, 60, "PK id", "normal", "03"),
+        "reviews":        (1862, 1150, 152, 60, "PK review_id", "human", "03"),
+    }
+    for name, (x, y, w, h, pk, kind, b) in t1.items():
+        er_box(x, y, w, h, name, pk, kind, b)
+
+    # Track 1 horizontal FK edges (child -> target, matching topology.py)
+    s.edge([(254, 1180), (216, 1180)], DARK, width=1.6, r=3)  # project_papers -> projects
+    s.edge([(428, 1170), (446, 1170), (446, 1136), (710, 1136), (710, 1150)], DARK, width=1.5, r=4)  # project_papers -> papers (root)
+    s.pill(580, 1136, "project_papers.paper_id (族根)", bg=CARD_BG, border=DARK, size=8.5, mono=True)
+    s.edge([(466, 1192), (446, 1192), (446, 1226), (140, 1226), (140, 1210)], DARK, width=1.4, r=4)  # intake -> projects
+    s.pill(296, 1226, "intake.project_id", bg=CARD_BG, border=OLIVE, size=8.5, mono=True)
+    s.edge([(616, 1180), (658, 1180)], DARK, width=1.6, r=3)  # intake -> papers
+    # papers self parent_id loop
+    s.edge([(754, 1150), (754, 1134), (804, 1134), (804, 1150)], ORANGE, width=1.5, r=3)
+    s.pill(780, 1134, "parent_id", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=8.3, mono=True)
+    # files -> papers
+    s.edge([(868, 1180), (824, 1180)], DARK, width=1.6, r=3)
+    # extractions -> files & papers
+    s.edge([(1058, 1168), (1016, 1168)], DARK, width=1.5, r=3)  # extractions -> files
+    s.edge([(1016, 1192), (1058, 1192)], DARK, width=1.4, r=3)  # files -> extractions
+    s.edge([(1139, 1150), (1139, 1134), (736, 1134), (736, 1150)], DARK, width=1.4, r=4)  # extractions -> papers
+    # cards -> extractions & papers
+    s.edge([(1264, 1180), (1220, 1180)], DARK, width=1.7, r=3)  # cards -> extractions
+    s.edge([(1345, 1210), (1345, 1236), (741, 1236), (741, 1210)], DARK, width=1.4, r=4)  # cards -> papers
+    s.pill(1044, 1236, "cards.paper_id", bg=CARD_BG, border=DARK, size=8.5, mono=True)
+    # anchors -> cards, files, checks
+    s.edge([(1468, 1180), (1426, 1180)], DARK, width=1.7, r=3)  # anchors -> cards
+    s.edge([(1548, 1150), (1548, 1134), (942, 1134), (942, 1150)], DARK, width=1.4, r=4)  # anchors -> files
+    s.pill(1248, 1134, "anchors.source_file_id", bg=CARD_BG, border=DARK, size=8.5, mono=True)
+    s.edge([(1628, 1170), (1670, 1170)], DARK, width=1.5, r=3)  # anchors -> checks (current_check_id)
+    # checks -> anchors, reviews
+    s.edge([(1670, 1192), (1628, 1192)], DARK, width=1.5, r=3)  # checks -> anchors
+    s.edge([(1820, 1170), (1862, 1170)], DARK, width=1.5, r=3)  # checks -> reviews
+    # reviews -> checks, anchors, cards
+    s.edge([(1862, 1192), (1820, 1192)], DARK, width=1.5, r=3)  # reviews -> checks
+    s.edge([(1938, 1210), (1938, 1236), (1548, 1236), (1548, 1210)], ORANGE, width=1.4, r=4)  # reviews -> anchors
+    s.pill(1744, 1236, "reviews.anchor_id · card_id", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=8.5, mono=True)
+
+    # Track 2 (Bottom row, y=1268..1414): Incremental Vector Projection Box + Decoupled Snapshots & Failures
+    s.add(f'<rect x="64" y="1268" width="1106" height="146" rx="5" fill="{LIME_TINT}" fill-opacity="0.55" stroke="{DARK}" stroke-width="1.6"/>')
+    s.add(f'<rect x="76" y="1278" width="218" height="20" rx="3" fill="{DARK}"/>')
+    s.add(f'<text x="185" y="1291.5" font-family="{FONT_SANS}" font-size="10.5" font-weight="700" fill="{LIME}" text-anchor="middle">按卡增量索引与共享向量血缘（04）</text>')
+    s.add(f'<text x="306" y="1292" font-family="{FONT_SANS}" font-size="11" fill="{OLIVE}">已取消 index_builds：card_chunks 多对一复用 card_vectors，跨库逻辑引用 vec0 本体</text>')
+
+    er_box(84,  1316, 224, 76, "card_chunks", "PK chunk_id · (card_id, seq)", "normal", "04 映射")
+    er_box(436, 1316, 274, 76, "card_vectors", "PK vector_id · 五项唯一指纹", "key", "SHARED")
+    er_box(876, 1316, 272, 76, "card_embeddings", "vec0 rowid · vectors.sqlite", "key_stable", "VEC0")
+    # card_chunks -> cards (up to cards at x=1320)
+    s.edge([(196, 1316), (196, 1254), (1320, 1254), (1320, 1210)], DARK, width=1.6, r=4)
+    s.pill(654, 1254, "card_chunks.card_id → cards (单事务整卡发布)", bg=LIME, border=DARK, size=8.8, mono=True)
+    # card_chunks -> card_vectors (vector_id, N:1)
+    s.edge([(308, 1354), (436, 1354)], DARK, width=2.0, r=3)
+    s.pill(372, 1334, "vector_id (N:1)", bg=LIME_TINT, border=DARK, size=8.6, mono=True)
+    # card_vectors -> card_embeddings (vec_ref, 1:1 cross-store logical)
+    s.edge([(710, 1354), (876, 1354)], ORANGE, dashed=True, width=2.0, r=3)
+    s.pill(793, 1334, "vec_ref (跨库1:1)", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=8.6, mono=True)
+
+    # Right boxes: Decoupled chat_log & logical failures
+    s.add(f'<rect x="1194" y="1268" width="388" height="146" rx="5" fill="{CARD_BG}" stroke="{OLIVE}" stroke-width="1.4" stroke-dasharray="6 4"/>')
+    s.add(f'<text x="1208" y="1290" font-family="{FONT_SANS}" font-size="11.2" font-weight="700" fill="{DARK}">独立不可变快照（零索引外键）</text>')
+    er_box(1210, 1304, 356, 74, "chat_log", "PK id · answer_lang · retrieval JSON", "stable", "NO FK")
+    s.add(f'<text x="1210" y="1398" font-family="{FONT_SANS}" font-size="10.2" fill="{OLIVE}">卡片替代或向量 GC 均不影响历史问答与出处回看</text>')
+
+    s.add(f'<rect x="1604" y="1268" width="410" height="146" rx="5" fill="{ORANGE_TINT}" stroke="{ORANGE}" stroke-width="1.4" stroke-dasharray="6 4"/>')
+    s.add(f'<text x="1618" y="1290" font-family="{FONT_SANS}" font-size="11.2" font-weight="700" fill="{ORANGE}">逻辑引用队列（不建数据库外键）</text>')
+    er_box(1620, 1304, 378, 74, "failures", "PK id · (module, ref_id) 未解决唯一", "alert", "LOGICAL")
+    s.add(f'<text x="1620" y="1398" font-family="{FONT_MONO}" font-size="9.8" fill="{DARK}">ref_id ⇢ intake / papers / cards(含indexing) / anchors</text>')
+
+    # Footer legend
+    fy = 1452 + 34
+    lx = 32
+    legend_chips = [
+        (LIME, DARK, DARK, "C", "新建 / 整卡发布"),
+        (DARK, WHITE, CHASSIS, "U", "状态更新 / 停用 / 取消"),
+        (DARK, LIME, LIME, "C/U", "新建或更新"),
+        (LIME_TINT, DARK, DARK, "S", "单向推进 stage / 回写派生"),
+        (CANVAS, OLIVE, OLIVE, "R", "只读查询 / 资格复查"),
+        (ORANGE, WHITE, ORANGE, "GC", "清理暂存 / 延迟回收"),
+    ]
+    for bg, fg, bd, code, lbl in legend_chips:
+        cw = max(30, text_width(code, 9.8, mono=True) + 12)
+        s.add(f'<rect x="{lx}" y="{fy-10}" width="{cw:.1f}" height="20" rx="3" fill="{bg}" stroke="{bd}" stroke-width="1.2"/>')
+        s.add(f'<text x="{lx+cw/2:.1f}" y="{fy+3.5}" font-family="{FONT_MONO}" font-size="9.8" font-weight="700" fill="{fg}" text-anchor="middle">{esc(code)}</text>')
+        s.add(f'<text x="{lx+cw+8:.1f}" y="{fy+4.5}" font-family="{FONT_SANS}" font-size="12" fill="{CHASSIS}">{esc(lbl)}</text>')
+        lx += cw + 8 + text_width(lbl, 12) + 22
+    s.add(
+        f'<text x="{W-28}" y="{fy+4.5}" font-family="{FONT_MONO}" font-size="11.2" font-weight="700" fill="{LIME}" text-anchor="end">'
+        f'VERIFIED {len(data_ids)} DATA TABLES ({data_link_count} LINKS) + 2 STORAGE LAYERS · KDL_需求接口 @ 8082335</text>'
+    )
+    return s.render(), len(data_ids), data_link_count
+
+
 def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     out_overview = ASSETS / "project-flow-fsm-overview.svg"
     out_eng = ASSETS / "project-flow-fsm-engineering.svg"
     out_sm = ASSETS / "project-flow-state-machines.svg"
+    out_lineage = ASSETS / "project-flow-data-lineage.svg"
 
     overview_svg = build_overview_fsm()
     eng_svg, n_nodes, n_links = build_engineering_fsm()
     sm_svg = build_state_machines()
+    lineage_svg, n_tables, n_dlinks = build_data_lineage()
 
     # Enforce strict XML well-formedness before writing any SVG
     for name, payload in [
         (out_overview.name, overview_svg),
         (out_eng.name, eng_svg),
         (out_sm.name, sm_svg),
+        (out_lineage.name, lineage_svg),
     ]:
         try:
             ET.fromstring(payload)
@@ -962,10 +1283,12 @@ def main() -> None:
     out_overview.write_text(overview_svg, encoding="utf-8")
     out_eng.write_text(eng_svg, encoding="utf-8")
     out_sm.write_text(sm_svg, encoding="utf-8")
+    out_lineage.write_text(lineage_svg, encoding="utf-8")
 
     print(f"Generated {out_overview.name} ({out_overview.stat().st_size} bytes) [XML OK]")
     print(f"Generated {out_eng.name} ({out_eng.stat().st_size} bytes) [XML OK, VERIFIED {n_nodes} nodes, {n_links} links]")
     print(f"Generated {out_sm.name} ({out_sm.stat().st_size} bytes) [XML OK]")
+    print(f"Generated {out_lineage.name} ({out_lineage.stat().st_size} bytes) [XML OK, VERIFIED {n_tables} tables, {n_dlinks} data links]")
 
 
 if __name__ == "__main__":

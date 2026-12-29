@@ -1,0 +1,869 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2080" height="1520" viewBox="0 0 2080 1520" role="img" aria-labelledby="t d">
+<title id="t">CLB 工作流 × 数据存储 CRUD 依赖矩阵与 15 表外键血缘</title>
+<desc id="d">零交叉呈现 01–04 工作流对 SQLite 主库、sqlite-vec 向量库、文件存储与阅读缓存的读写与写权边界、A5/A6 跨库约束及 15 表外键血缘。</desc>
+<defs><pattern id="dotgrid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1.05" fill="#62685C" opacity="0.28"/></pattern><marker id="arr-dark" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M1 1.4L9 5L1 8.6L2.8 5Z" fill="#212320"/></marker><marker id="arr-orange" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M1 1.4L9 5L1 8.6L2.8 5Z" fill="#FF5C00"/></marker><marker id="arr-olive" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M1 1.4L9 5L1 8.6L2.8 5Z" fill="#62685C"/></marker><marker id="arr-lime" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M1 1.4L9 5L1 8.6L2.8 5Z" fill="#212320"/></marker><filter id="softshadow" x="-5%" y="-5%" width="110%" height="115%"><feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="#212320" flood-opacity="0.14"/></filter></defs>
+<rect x="0" y="0" width="2080" height="1520" fill="#C2C9BB"/>
+<rect x="0.75" y="0.75" width="2078.5" height="1518.5" fill="none" stroke="#212320" stroke-width="1.5"/>
+<rect x="0" y="0" width="2080" height="88" fill="#212320"/>
+<rect x="0" y="85" width="2080" height="3" fill="#D1F514"/>
+<circle cx="12" cy="98" r="3.5" fill="#62685C" stroke="#212320" stroke-width="1"/>
+<circle cx="2068" cy="98" r="3.5" fill="#62685C" stroke="#212320" stroke-width="1"/>
+<circle cx="12" cy="1442" r="3.5" fill="#62685C" stroke="#212320" stroke-width="1"/>
+<circle cx="2068" cy="1442" r="3.5" fill="#62685C" stroke="#212320" stroke-width="1"/>
+<rect x="28" y="21" width="8" height="46" rx="2" fill="#D1F514"/>
+<text x="48" y="47" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="27" font-weight="700" fill="#FFFFFF" letter-spacing="0.4">CLB 工作流 × 数据存储 CRUD 依赖矩阵与外键血缘</text>
+<rect x="728" y="26" width="143" height="26" rx="4" fill="#FF5C00"/>
+<text x="799.8" y="43.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle" letter-spacing="0.5">数据依赖与写权视图</text>
+<text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="13.5" fill="#C2C9BB">单写权归属 · 跨库写入边界（A5）· 共享向量守卫（A6）· 15 张表静态外键血缘（英文单索引增量基线）</text>
+<rect x="1760" y="22" width="292" height="44" rx="5" fill="#171916" stroke="#62685C" stroke-width="1.2"/>
+<circle cx="1778" cy="44" r="5" fill="#D1F514"/>
+<circle cx="1794" cy="44" r="5" fill="#FF5C00"/>
+<text x="1810" y="48.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="13" font-weight="700" fill="#D1F514" letter-spacing="0.6">CLB // FSM-04 DATA LINEAGE</text>
+<rect x="24" y="104" width="2032" height="1334" rx="6" fill="#E6EAE1" stroke="#62685C" stroke-width="1.4"/>
+<rect x="24" y="104" width="2032" height="1334" rx="6" fill="url(#dotgrid)"/>
+<rect x="0" y="1452" width="2080" height="68" fill="#212320"/>
+<rect x="0" y="1452" width="2080" height="2" fill="#62685C"/>
+<rect x="42" y="118" width="1996" height="940" rx="6" fill="#F4F6F1" stroke="#212320" stroke-width="1.8" filter="url(#softshadow)"/>
+<path d="M42 124Q42 118 48 118H2032Q2038 118 2038 124V162H42Z" fill="#212320"/>
+<rect x="54" y="128" width="43" height="24" rx="3" fill="#D1F514"/>
+<text x="75.7" y="144.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="13" font-weight="700" fill="#212320" text-anchor="middle">MTX</text>
+<text x="105.3" y="145.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="16" font-weight="700" fill="#FFFFFF">工作流 × 数据存储 CRUD 依赖矩阵（零交叉）</text>
+<rect x="1749.1" y="130" width="276.9" height="20" rx="3" fill="#D1F514"/>
+<text x="1887.5" y="143.8" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.5" font-weight="700" fill="#212320" text-anchor="middle">15 TABLES + 2 STORES · SINGLE WRITER</text>
+<rect x="54" y="168" width="394" height="94" rx="4" fill="#E6EAE1" stroke="#62685C" stroke-width="1"/>
+<text x="68" y="198" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="13" font-weight="700" fill="#212320">数据表 / 存储介质</text>
+<text x="68" y="220" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.2" fill="#62685C">主键 / 作用定位</text>
+<text x="438" y="248" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11" font-weight="700" fill="#FF5C00" text-anchor="end">唯一/权威写入方 ▸</text>
+<rect x="456" y="168" width="389" height="26" rx="3" fill="#212320"/>
+<rect x="462" y="172" width="24" height="18" rx="2.5" fill="#D1F514"/>
+<text x="474" y="184.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.5" font-weight="700" fill="#212320" text-anchor="middle">01</text>
+<text x="494" y="185.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">收件与入库</text>
+<rect x="849" y="168" width="389" height="26" rx="3" fill="#212320"/>
+<rect x="855" y="172" width="24" height="18" rx="2.5" fill="#D1F514"/>
+<text x="867" y="184.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.5" font-weight="700" fill="#212320" text-anchor="middle">02</text>
+<text x="887" y="185.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">提炼与成卡（仅英文）</text>
+<rect x="1242" y="168" width="258" height="26" rx="3" fill="#212320"/>
+<rect x="1248" y="172" width="24" height="18" rx="2.5" fill="#D1F514"/>
+<text x="1260" y="184.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.5" font-weight="700" fill="#212320" text-anchor="middle">03</text>
+<text x="1280" y="185.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">校验与复核</text>
+<rect x="1504" y="168" width="520" height="26" rx="3" fill="#212320"/>
+<rect x="1510" y="172" width="24" height="18" rx="2.5" fill="#D1F514"/>
+<text x="1522" y="184.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.5" font-weight="700" fill="#212320" text-anchor="middle">04</text>
+<text x="1542" y="185.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">按卡增量索引 · 跨语言问答与按需阅读</text>
+<rect x="456" y="198" width="127" height="64" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.0"/>
+<rect x="500.5" y="203" width="37.9" height="16" rx="2.5" fill="#FF5C00"/>
+<text x="519.5" y="214.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
+<text x="519.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">上传受理</text>
+<text x="519.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">POST /intakes</text>
+<rect x="587" y="198" width="127" height="64" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.0"/>
+<rect x="628.5" y="203" width="43.9" height="16" rx="2.5" fill="#62685C"/>
+<text x="650.5" y="214.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">ASYNC</text>
+<text x="650.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">预解析/门禁/判重</text>
+<text x="650.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">intake_worker</text>
+<rect x="718" y="198" width="127" height="64" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.0"/>
+<rect x="756.6" y="203" width="49.9" height="16" rx="2.5" fill="#212320"/>
+<text x="781.5" y="214.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.2" font-weight="700" fill="#D1F514" text-anchor="middle">ATOMIC</text>
+<text x="781.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">归档/换版/撤稿</text>
+<text x="781.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">paper_service</text>
+<rect x="849" y="198" width="127" height="64" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.0"/>
+<rect x="890.5" y="203" width="43.9" height="16" rx="2.5" fill="#62685C"/>
+<text x="912.5" y="214.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">ASYNC</text>
+<text x="912.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">MinerU 提取</text>
+<text x="912.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">extractions</text>
+<rect x="980" y="198" width="127" height="64" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.0"/>
+<rect x="1021.5" y="203" width="43.9" height="16" rx="2.5" fill="#62685C"/>
+<text x="1043.5" y="214.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">ASYNC</text>
+<text x="1043.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">英文成卡/锚点</text>
+<text x="1043.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">ensure_en_card</text>
+<rect x="1111" y="198" width="127" height="64" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.0"/>
+<rect x="1138.8" y="203" width="71.4" height="16" rx="2.5" fill="#212320"/>
+<text x="1174.5" y="214.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.2" font-weight="700" fill="#D1F514" text-anchor="middle">≤2 ROUNDS</text>
+<text x="1174.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">单段局部修复</text>
+<text x="1174.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">repair_card()</text>
+<rect x="1242" y="198" width="127" height="64" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.0"/>
+<rect x="1283.5" y="203" width="43.9" height="16" rx="2.5" fill="#62685C"/>
+<text x="1305.5" y="214.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">ASYNC</text>
+<text x="1305.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">协调与自动校验</text>
+<text x="1305.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">reconcile/check</text>
+<rect x="1373" y="198" width="127" height="64" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.0"/>
+<rect x="1417.5" y="203" width="37.9" height="16" rx="2.5" fill="#FF5C00"/>
+<text x="1436.5" y="214.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
+<text x="1436.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">人工复核裁决</text>
+<text x="1436.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">POST /reviews</text>
+<rect x="1504" y="198" width="127" height="64" rx="3.5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.5"/>
+<rect x="1533.8" y="203" width="67.4" height="16" rx="2.5" fill="#FF5C00"/>
+<text x="1567.5" y="214.2" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">A5 跨库发布</text>
+<text x="1567.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">按卡准备与发布</text>
+<text x="1567.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">publish_card_index</text>
+<rect x="1635" y="198" width="127" height="64" rx="3.5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.5"/>
+<rect x="1664.8" y="203" width="67.4" height="16" rx="2.5" fill="#FF5C00"/>
+<text x="1698.5" y="214.2" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">A6 共享守卫</text>
+<text x="1698.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">失效与延迟 GC</text>
+<text x="1698.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">collect_garbage</text>
+<rect x="1766" y="198" width="127" height="64" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.0"/>
+<rect x="1810.5" y="203" width="37.9" height="16" rx="2.5" fill="#FF5C00"/>
+<text x="1829.5" y="214.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
+<text x="1829.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">筛选/检索/问答</text>
+<text x="1829.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">POST /search</text>
+<rect x="1897" y="198" width="127" height="64" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.0"/>
+<rect x="1941.5" y="203" width="37.9" height="16" rx="2.5" fill="#FF5C00"/>
+<text x="1960.5" y="214.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
+<text x="1960.5" y="236" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320" text-anchor="middle">按需双语阅读</text>
+<text x="1960.5" y="253" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C" text-anchor="middle">GET /papers/card</text>
+<rect x="1504" y="266" width="127" height="690" fill="#FF5C00" opacity="0.045"/>
+<rect x="1635" y="266" width="127" height="690" fill="#FF5C00" opacity="0.045"/>
+<rect x="54" y="268" width="1972" height="24" rx="3" fill="#212320"/>
+<text x="66" y="284" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" font-weight="700" fill="#FFFFFF">ZONE A · SQLite 主库（14 张业务与索引映射表 · PRAGMA foreign_keys=ON, RESTRICT）</text>
+<rect x="54" y="295" width="1972" height="35" rx="2.5" fill="#FFFFFF" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="310.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">projects</text>
+<text x="64" y="324.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK project_id</text>
+<rect x="388.0" y="303" width="56.0" height="19" rx="3" fill="#62685C"/>
+<text x="416.0" y="316" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">项目管理</text>
+<line x1="454" y1="295" x2="454" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="461.0" y="299.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="481.0" y="316.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="499.0" y="315.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验有效</text>
+<line x1="585" y1="295" x2="585" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="295" x2="716" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="847" y1="295" x2="847" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="295" x2="978" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1109" y1="295" x2="1109" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1240" y1="295" x2="1240" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1371" y1="295" x2="1371" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1502" y1="295" x2="1502" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1633" y1="295" x2="1633" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1764" y1="295" x2="1764" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="299.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="316.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="315.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">过滤</text>
+<line x1="1895" y1="295" x2="1895" y2="330" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="54" y="331" width="1972" height="35" rx="2.5" fill="#F4F6F1" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="346.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">project_papers</text>
+<text x="64" y="360.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK (project_id, paper_id)</text>
+<rect x="388.0" y="339" width="56.0" height="19" rx="3" fill="#62685C"/>
+<text x="416.0" y="352" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">01 写</text>
+<line x1="454" y1="331" x2="454" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="331" x2="585" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="331" x2="716" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="723.0" y="335.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="723.0" y="338.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="743.0" y="352.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="761.0" y="351.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">挂族根</text>
+<line x1="847" y1="331" x2="847" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="331" x2="978" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1109" y1="331" x2="1109" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1240" y1="331" x2="1240" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1371" y1="331" x2="1371" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1502" y1="331" x2="1502" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1633" y1="331" x2="1633" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1764" y1="331" x2="1764" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="335.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="352.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="351.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">解当前版</text>
+<line x1="1895" y1="331" x2="1895" y2="366" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="54" y="367" width="1972" height="35" rx="2.5" fill="#FFFFFF" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="382.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">intake</text>
+<text x="64" y="396.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK id · 收件流水</text>
+<rect x="388.0" y="375" width="56.0" height="19" rx="3" fill="#62685C"/>
+<text x="416.0" y="388" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">01 写</text>
+<line x1="454" y1="367" x2="454" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="461.0" y="371.5" width="117.0" height="26" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.1"/>
+<text x="481.0" y="388.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="499.0" y="387.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">受理</text>
+<line x1="585" y1="367" x2="585" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="592.0" y="371.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<text x="612.0" y="388.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">U</text>
+<text x="630.0" y="387.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">门禁/判重</text>
+<line x1="716" y1="367" x2="716" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="723.0" y="371.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<text x="743.0" y="388.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">U</text>
+<text x="761.0" y="387.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">回填ID</text>
+<line x1="847" y1="367" x2="847" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="367" x2="978" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1109" y1="367" x2="1109" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1240" y1="367" x2="1240" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1371" y1="367" x2="1371" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1502" y1="367" x2="1502" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1633" y1="367" x2="1633" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1764" y1="367" x2="1764" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1895" y1="367" x2="1895" y2="402" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="54" y="403" width="1972" height="35" rx="2.5" fill="#F4F6F1" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="418.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">papers</text>
+<text x="64" y="432.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK paper_id · stage 单调</text>
+<rect x="388.0" y="411" width="56.0" height="19" rx="3" fill="#212320"/>
+<text x="416.0" y="424" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#D1F514" text-anchor="middle">01 主写</text>
+<line x1="454" y1="403" x2="454" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="403" x2="585" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="592.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="612.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="630.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">判重</text>
+<line x1="716" y1="403" x2="716" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="723.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="723.0" y="410.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="743.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="761.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">建/撤稿</text>
+<line x1="847" y1="403" x2="847" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="854.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.1"/>
+<text x="874.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">S</text>
+<text x="892.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">kw/ext</text>
+<line x1="978" y1="403" x2="978" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="985.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.1"/>
+<text x="1005.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">S</text>
+<text x="1023.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">dom/card</text>
+<line x1="1109" y1="403" x2="1109" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1116.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1136.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1154.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验有效</text>
+<line x1="1240" y1="403" x2="1240" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1247.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.1"/>
+<text x="1267.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">S</text>
+<text x="1285.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">checked</text>
+<line x1="1371" y1="403" x2="1371" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1378.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1398.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1416.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验有效</text>
+<line x1="1502" y1="403" x2="1502" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1509.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.1"/>
+<text x="1529.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">S</text>
+<text x="1547.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">indexed</text>
+<line x1="1633" y1="403" x2="1633" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1640.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1660.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1678.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">查失效</text>
+<line x1="1764" y1="403" x2="1764" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">实时滤</text>
+<line x1="1895" y1="403" x2="1895" y2="438" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1902.0" y="407.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1922.0" y="424.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1940.0" y="423.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">实时滤</text>
+<rect x="54" y="439" width="1972" height="35" rx="2.5" fill="#FFFFFF" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="454.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">files</text>
+<text x="64" y="468.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK file_id · 路径登记</text>
+<rect x="388.0" y="447" width="56.0" height="19" rx="3" fill="#62685C"/>
+<text x="416.0" y="460" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">01/02 写</text>
+<line x1="454" y1="439" x2="454" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="439" x2="585" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="592.0" y="443.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="612.0" y="460.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="630.0" y="459.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">查哈希</text>
+<line x1="716" y1="439" x2="716" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="723.0" y="443.5" width="117.0" height="26" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.1"/>
+<text x="743.0" y="460.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="761.0" y="459.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">原件pdf</text>
+<line x1="847" y1="439" x2="847" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="854.0" y="443.5" width="117.0" height="26" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.1"/>
+<text x="874.0" y="460.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="892.0" y="459.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">派生文件</text>
+<line x1="978" y1="439" x2="978" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="985.0" y="443.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1005.0" y="460.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1023.0" y="459.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">读正文</text>
+<line x1="1109" y1="439" x2="1109" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1116.0" y="443.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1136.0" y="460.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1154.0" y="459.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">读版面</text>
+<line x1="1240" y1="439" x2="1240" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1247.0" y="443.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1267.0" y="460.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1285.0" y="459.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">取原文</text>
+<line x1="1371" y1="439" x2="1371" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1378.0" y="443.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1398.0" y="460.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1416.0" y="459.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">查PDF</text>
+<line x1="1502" y1="439" x2="1502" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1509.0" y="443.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1529.0" y="460.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1547.0" y="459.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验hash</text>
+<line x1="1633" y1="439" x2="1633" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1764" y1="439" x2="1764" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="443.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="460.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="459.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验hash</text>
+<line x1="1895" y1="439" x2="1895" y2="474" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1902.0" y="443.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1922.0" y="460.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1940.0" y="459.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">跳PDF</text>
+<rect x="54" y="475" width="1972" height="35" rx="2.5" fill="#F4F6F1" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="490.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">extractions</text>
+<text x="64" y="504.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK id · 提取尝试</text>
+<rect x="388.0" y="483" width="56.0" height="19" rx="3" fill="#62685C"/>
+<text x="416.0" y="496" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">02 写</text>
+<line x1="454" y1="475" x2="454" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="475" x2="585" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="475" x2="716" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="847" y1="475" x2="847" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="854.0" y="479.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="854.0" y="482.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="874.0" y="496.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="892.0" y="495.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">ok/fail</text>
+<line x1="978" y1="475" x2="978" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="985.0" y="479.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1005.0" y="496.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1023.0" y="495.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">最新ok</text>
+<line x1="1109" y1="475" x2="1109" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1116.0" y="479.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1136.0" y="496.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1154.0" y="495.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验提取</text>
+<line x1="1240" y1="475" x2="1240" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1247.0" y="479.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1267.0" y="496.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1285.0" y="495.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验提取</text>
+<line x1="1371" y1="475" x2="1371" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1502" y1="475" x2="1502" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1509.0" y="479.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1529.0" y="496.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1547.0" y="495.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验提取</text>
+<line x1="1633" y1="475" x2="1633" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1764" y1="475" x2="1764" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="479.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="496.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="495.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验资格</text>
+<line x1="1895" y1="475" x2="1895" y2="510" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1902.0" y="479.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1922.0" y="496.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1940.0" y="495.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验有效</text>
+<rect x="54" y="511" width="1972" height="35" rx="2.5" fill="#FFFFFF" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="526.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">cards</text>
+<text x="64" y="540.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK card_id · 仅英文卡</text>
+<rect x="388.0" y="519" width="56.0" height="19" rx="3" fill="#62685C"/>
+<text x="416.0" y="532" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">02 写</text>
+<line x1="454" y1="511" x2="454" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="511" x2="585" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="511" x2="716" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="723.0" y="515.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<text x="743.0" y="532.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">U</text>
+<text x="761.0" y="531.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">停旧卡</text>
+<line x1="847" y1="511" x2="847" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="511" x2="978" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="985.0" y="515.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="985.0" y="518.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="1005.0" y="532.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="1023.0" y="531.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">en ok</text>
+<line x1="1109" y1="511" x2="1109" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1116.0" y="515.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="1116.0" y="518.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="1136.0" y="532.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="1154.0" y="531.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">替旧版</text>
+<line x1="1240" y1="511" x2="1240" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1247.0" y="515.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1267.0" y="532.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1285.0" y="531.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">读正文</text>
+<line x1="1371" y1="511" x2="1371" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1378.0" y="515.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1398.0" y="532.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1416.0" y="531.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">读段落</text>
+<line x1="1502" y1="511" x2="1502" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1509.0" y="515.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1529.0" y="532.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1547.0" y="531.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">切分/验</text>
+<line x1="1633" y1="511" x2="1633" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1640.0" y="515.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1660.0" y="532.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1678.0" y="531.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">查旧卡</text>
+<line x1="1764" y1="511" x2="1764" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="515.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="532.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="531.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验ok</text>
+<line x1="1895" y1="511" x2="1895" y2="546" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1902.0" y="515.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1922.0" y="532.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1940.0" y="531.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">读英文</text>
+<rect x="54" y="547" width="1972" height="35" rx="2.5" fill="#F4F6F1" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="562.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">anchors</text>
+<text x="64" y="576.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK anchor_id · 原文定位</text>
+<rect x="385.3" y="555" width="58.7" height="19" rx="3" fill="#FF5C00"/>
+<text x="414.6" y="568" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">02建/03改</text>
+<line x1="454" y1="547" x2="454" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="547" x2="585" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="547" x2="716" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="847" y1="547" x2="847" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="547" x2="978" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="985.0" y="551.5" width="117.0" height="26" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.1"/>
+<text x="1005.0" y="568.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="1023.0" y="567.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">建锚点</text>
+<line x1="1109" y1="547" x2="1109" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1116.0" y="551.5" width="117.0" height="26" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.1"/>
+<text x="1136.0" y="568.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="1154.0" y="567.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">全重建</text>
+<line x1="1240" y1="547" x2="1240" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1247.0" y="551.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<text x="1267.0" y="568.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">U</text>
+<text x="1285.0" y="567.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">改state</text>
+<line x1="1371" y1="547" x2="1371" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1378.0" y="551.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<text x="1398.0" y="568.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">U</text>
+<text x="1416.0" y="567.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">人工态</text>
+<line x1="1502" y1="547" x2="1502" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1509.0" y="551.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1529.0" y="568.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1547.0" y="567.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">≥1全过</text>
+<line x1="1633" y1="547" x2="1633" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1764" y1="547" x2="1764" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="551.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="568.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="567.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">回出处</text>
+<line x1="1895" y1="547" x2="1895" y2="582" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1902.0" y="551.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1922.0" y="568.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1940.0" y="567.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">共定位</text>
+<rect x="54" y="583" width="1972" height="35" rx="2.5" fill="#FFFFFF" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="598.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">checks</text>
+<text x="64" y="612.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK id · 只追加快照</text>
+<rect x="388.0" y="591" width="56.0" height="19" rx="3" fill="#FF5C00"/>
+<text x="416.0" y="604" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">03 写</text>
+<line x1="454" y1="583" x2="454" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="583" x2="585" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="583" x2="716" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="847" y1="583" x2="847" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="583" x2="978" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1109" y1="583" x2="1109" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1116.0" y="587.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1136.0" y="604.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1154.0" y="603.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">读fail</text>
+<line x1="1240" y1="583" x2="1240" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1247.0" y="587.5" width="117.0" height="26" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.1"/>
+<text x="1267.0" y="604.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="1285.0" y="603.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">llm记录</text>
+<line x1="1371" y1="583" x2="1371" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1378.0" y="587.5" width="117.0" height="26" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.1"/>
+<text x="1398.0" y="604.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="1416.0" y="603.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">人工记录</text>
+<line x1="1502" y1="583" x2="1502" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1633" y1="583" x2="1633" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1764" y1="583" x2="1764" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1895" y1="583" x2="1895" y2="618" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="54" y="619" width="1972" height="35" rx="2.5" fill="#F4F6F1" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="634.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">reviews</text>
+<text x="64" y="648.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK review_id · 复核工单</text>
+<rect x="388.0" y="627" width="56.0" height="19" rx="3" fill="#FF5C00"/>
+<text x="416.0" y="640" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">03 写</text>
+<line x1="454" y1="619" x2="454" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="619" x2="585" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="619" x2="716" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="723.0" y="623.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<text x="743.0" y="640.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">U</text>
+<text x="761.0" y="639.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">消待办</text>
+<line x1="847" y1="619" x2="847" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="619" x2="978" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1109" y1="619" x2="1109" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1116.0" y="623.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<text x="1136.0" y="640.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">U</text>
+<text x="1154.0" y="639.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">消待办</text>
+<line x1="1240" y1="619" x2="1240" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1247.0" y="623.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="1247.0" y="626.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="1267.0" y="640.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="1285.0" y="639.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">建/消单</text>
+<line x1="1371" y1="619" x2="1371" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1378.0" y="623.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<text x="1398.0" y="640.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">U</text>
+<text x="1416.0" y="639.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">原子裁决</text>
+<line x1="1502" y1="619" x2="1502" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1509.0" y="623.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1529.0" y="640.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1547.0" y="639.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">无pending</text>
+<line x1="1633" y1="619" x2="1633" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1764" y1="619" x2="1764" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="623.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="640.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="639.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验资格</text>
+<line x1="1895" y1="619" x2="1895" y2="654" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1902.0" y="623.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1922.0" y="640.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1940.0" y="639.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验有效</text>
+<rect x="54" y="655" width="1972" height="35" rx="2.5" fill="#FFFFFF" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="670.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">card_chunks</text>
+<text x="64" y="684.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK chunk_id · (card,seq)</text>
+<rect x="388.0" y="663" width="56.0" height="19" rx="3" fill="#212320"/>
+<text x="416.0" y="676" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#D1F514" text-anchor="middle">04 写</text>
+<line x1="454" y1="655" x2="454" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="655" x2="585" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="655" x2="716" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="847" y1="655" x2="847" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="655" x2="978" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1109" y1="655" x2="1109" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1240" y1="655" x2="1240" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1371" y1="655" x2="1371" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1502" y1="655" x2="1502" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1509.0" y="659.5" width="117.0" height="26" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.1"/>
+<text x="1529.0" y="676.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="1547.0" y="675.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">单事务发</text>
+<line x1="1633" y1="655" x2="1633" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1640.0" y="659.5" width="117.0" height="26" rx="3.5" fill="#FF5C00" stroke="#212320" stroke-width="1.1"/>
+<text x="1660.0" y="676.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">GC</text>
+<text x="1678.0" y="675.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#FFFFFF">先删映射</text>
+<line x1="1764" y1="655" x2="1764" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="659.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="676.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="675.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">展候选</text>
+<line x1="1895" y1="655" x2="1895" y2="690" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1902.0" y="659.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1922.0" y="676.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1940.0" y="675.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验已发</text>
+<rect x="54" y="691" width="1972" height="35" rx="2.5" fill="#F4F6F1" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="706.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">card_vectors</text>
+<text x="64" y="720.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK vector_id · 五项指纹</text>
+<rect x="388.0" y="699" width="56.0" height="19" rx="3" fill="#212320"/>
+<text x="416.0" y="712" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#D1F514" text-anchor="middle">04 写</text>
+<line x1="454" y1="691" x2="454" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="691" x2="585" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="691" x2="716" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="847" y1="691" x2="847" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="691" x2="978" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1109" y1="691" x2="1109" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1240" y1="691" x2="1240" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1371" y1="691" x2="1371" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1502" y1="691" x2="1502" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1509.0" y="695.5" width="117.0" height="26" rx="3.5" fill="#F1F8CC" stroke="#62685C" stroke-width="1.1"/>
+<text x="1529.0" y="712.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C/R</text>
+<text x="1547.0" y="711.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">复用/补</text>
+<line x1="1633" y1="691" x2="1633" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1640.0" y="695.5" width="117.0" height="26" rx="3.5" fill="#FF5C00" stroke="#212320" stroke-width="1.1"/>
+<text x="1660.0" y="712.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">GC</text>
+<text x="1678.0" y="711.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#FFFFFF">无引再删</text>
+<line x1="1764" y1="691" x2="1764" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="695.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="712.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="711.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">验空间</text>
+<line x1="1895" y1="691" x2="1895" y2="726" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="54" y="727" width="1972" height="35" rx="2.5" fill="#FFFFFF" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="742.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">chat_log</text>
+<text x="64" y="756.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK id · 不可变问答快照</text>
+<rect x="388.0" y="735" width="56.0" height="19" rx="3" fill="#212320"/>
+<text x="416.0" y="748" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#D1F514" text-anchor="middle">04 只增</text>
+<line x1="454" y1="727" x2="454" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="727" x2="585" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="727" x2="716" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="847" y1="727" x2="847" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="727" x2="978" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1109" y1="727" x2="1109" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1240" y1="727" x2="1240" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1371" y1="727" x2="1371" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1502" y1="727" x2="1502" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1633" y1="727" x2="1633" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1764" y1="727" x2="1764" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="731.5" width="117.0" height="26" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.1"/>
+<text x="1791.0" y="748.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="1809.0" y="747.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">写快照</text>
+<line x1="1895" y1="727" x2="1895" y2="762" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="54" y="763" width="1972" height="35" rx="2.5" fill="#F4F6F1" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="778.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">failures</text>
+<text x="64" y="792.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">PK id · 逻辑 module+ref</text>
+<rect x="388.0" y="771" width="56.0" height="19" rx="3" fill="#212320"/>
+<text x="416.0" y="784" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#D1F514" text-anchor="middle">01–04</text>
+<line x1="454" y1="763" x2="454" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="763" x2="585" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="592.0" y="767.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="592.0" y="770.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="612.0" y="784.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="630.0" y="783.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">intake</text>
+<line x1="716" y1="763" x2="716" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="723.0" y="767.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="723.0" y="770.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="743.0" y="784.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="761.0" y="783.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">intake</text>
+<line x1="847" y1="763" x2="847" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="854.0" y="767.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="854.0" y="770.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="874.0" y="784.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="892.0" y="783.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">extract</text>
+<line x1="978" y1="763" x2="978" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="985.0" y="767.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="985.0" y="770.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="1005.0" y="784.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="1023.0" y="783.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">cards</text>
+<line x1="1109" y1="763" x2="1109" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1116.0" y="767.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="1116.0" y="770.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="1136.0" y="784.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="1154.0" y="783.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">cards</text>
+<line x1="1240" y1="763" x2="1240" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1247.0" y="767.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="1247.0" y="770.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="1267.0" y="784.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="1285.0" y="783.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">checks</text>
+<line x1="1371" y1="763" x2="1371" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1502" y1="763" x2="1502" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1509.0" y="767.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="1509.0" y="770.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="1529.0" y="784.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="1547.0" y="783.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">update</text>
+<line x1="1633" y1="763" x2="1633" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1640.0" y="767.5" width="117.0" height="26" rx="3.5" fill="#212320" stroke="#212320" stroke-width="1.1"/>
+<rect x="1640.0" y="770.5" width="3.5" height="20" rx="1" fill="#D1F514"/>
+<text x="1660.0" y="784.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="1678.0" y="783.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#C2C9BB">inv/gc</text>
+<line x1="1764" y1="763" x2="1764" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1895" y1="763" x2="1895" y2="798" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="54" y="803" width="1972" height="24" rx="3" fill="#FF5C00"/>
+<text x="66" y="819" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" font-weight="700" fill="#FFFFFF">ZONE B · 独立向量库 vector_root/vectors.sqlite（第 15 张表 · sqlite-vec 虚拟表，跨库逻辑引用无外键）</text>
+<rect x="54" y="830" width="1972" height="35" rx="2.5" fill="#FFFFFF" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="845.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.8" font-weight="700" fill="#212320">card_embeddings</text>
+<text x="64" y="859.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">vec0 rowid · 复用本体</text>
+<rect x="388.0" y="838" width="56.0" height="19" rx="3" fill="#212320"/>
+<text x="416.0" y="851" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#D1F514" text-anchor="middle">04 写</text>
+<line x1="454" y1="830" x2="454" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="830" x2="585" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="830" x2="716" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="847" y1="830" x2="847" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="830" x2="978" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1109" y1="830" x2="1109" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1240" y1="830" x2="1240" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1371" y1="830" x2="1371" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1502" y1="830" x2="1502" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1509.0" y="834.5" width="117.0" height="26" rx="3.5" fill="#F1F8CC" stroke="#62685C" stroke-width="1.1"/>
+<text x="1529.0" y="851.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C/R</text>
+<text x="1547.0" y="850.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">先写本体</text>
+<line x1="1633" y1="830" x2="1633" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1640.0" y="834.5" width="117.0" height="26" rx="3.5" fill="#FF5C00" stroke="#212320" stroke-width="1.1"/>
+<text x="1660.0" y="851.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">GC</text>
+<text x="1678.0" y="850.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#FFFFFF">主库后删</text>
+<line x1="1764" y1="830" x2="1764" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1771.0" y="834.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1791.0" y="851.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1809.0" y="850.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">近邻召回</text>
+<line x1="1895" y1="830" x2="1895" y2="865" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="54" y="870" width="1972" height="24" rx="3" fill="#62685C"/>
+<text x="66" y="886" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" font-weight="700" fill="#FFFFFF">ZONE C · 文件系统与按需视图缓存（非数据库表 · 原件/派生文件与可丢弃中文视图）</text>
+<rect x="54" y="897" width="1972" height="35" rx="2.5" fill="#FFFFFF" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="912.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.8" font-weight="700" fill="#212320">文件存储</text>
+<text x="64" y="926.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">incoming / raw / extracted</text>
+<rect x="388.0" y="905" width="56.0" height="19" rx="3" fill="#62685C"/>
+<text x="416.0" y="918" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">01/02 写</text>
+<line x1="454" y1="897" x2="454" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="461.0" y="901.5" width="117.0" height="26" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.1"/>
+<text x="481.0" y="918.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="499.0" y="917.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">暂存</text>
+<line x1="585" y1="897" x2="585" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="592.0" y="901.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="612.0" y="918.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="630.0" y="917.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">轻读</text>
+<line x1="716" y1="897" x2="716" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="723.0" y="901.5" width="117.0" height="26" rx="3.5" fill="#FF5C00" stroke="#212320" stroke-width="1.1"/>
+<text x="745.5" y="918.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">C/GC</text>
+<text x="766.0" y="917.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#FFFFFF">归档清暂</text>
+<line x1="847" y1="897" x2="847" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="854.0" y="901.5" width="117.0" height="26" rx="3.5" fill="#FF5C00" stroke="#212320" stroke-width="1.1"/>
+<text x="876.5" y="918.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">C/GC</text>
+<text x="897.0" y="917.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#FFFFFF">写派生</text>
+<line x1="978" y1="897" x2="978" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="985.0" y="901.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1005.0" y="918.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1023.0" y="917.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">读md</text>
+<line x1="1109" y1="897" x2="1109" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1116.0" y="901.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1136.0" y="918.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1154.0" y="917.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">读版面</text>
+<line x1="1240" y1="897" x2="1240" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1247.0" y="901.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1267.0" y="918.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1285.0" y="917.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">读版面</text>
+<line x1="1371" y1="897" x2="1371" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1378.0" y="901.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1398.0" y="918.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1416.0" y="917.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">看PDF</text>
+<line x1="1502" y1="897" x2="1502" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1633" y1="897" x2="1633" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1764" y1="897" x2="1764" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1895" y1="897" x2="1895" y2="932" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1902.0" y="901.5" width="117.0" height="26" rx="3.5" fill="#E6EAE1" stroke="#62685C" stroke-width="1.1"/>
+<text x="1922.0" y="918.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="1940.0" y="917.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#62685C">Range流</text>
+<rect x="54" y="933" width="1972" height="35" rx="2.5" fill="#F4F6F1" stroke="#C2C9BB" stroke-width="0.9"/>
+<text x="64" y="948.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.8" font-weight="700" fill="#212320">reading_cache</text>
+<text x="64" y="962.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" fill="#62685C">key=(card_id, zh) 可丢弃</text>
+<rect x="388.0" y="941" width="56.0" height="19" rx="3" fill="#212320"/>
+<text x="416.0" y="954" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" font-weight="700" fill="#D1F514" text-anchor="middle">04 缓存</text>
+<line x1="454" y1="933" x2="454" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="585" y1="933" x2="585" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="716" y1="933" x2="716" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="847" y1="933" x2="847" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="978" y1="933" x2="978" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1109" y1="933" x2="1109" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1240" y1="933" x2="1240" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1371" y1="933" x2="1371" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1502" y1="933" x2="1502" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1633" y1="933" x2="1633" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1640.0" y="937.5" width="117.0" height="26" rx="3.5" fill="#FF5C00" stroke="#212320" stroke-width="1.1"/>
+<text x="1660.0" y="954.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">GC</text>
+<text x="1678.0" y="953.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#FFFFFF">清旧版</text>
+<line x1="1764" y1="933" x2="1764" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<line x1="1895" y1="933" x2="1895" y2="968" stroke="#C2C9BB" stroke-width="0.8"/>
+<rect x="1902.0" y="937.5" width="117.0" height="26" rx="3.5" fill="#F1F8CC" stroke="#62685C" stroke-width="1.1"/>
+<text x="1922.0" y="954.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C/R</text>
+<text x="1940.0" y="953.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.4" fill="#212320">按需译</text>
+<rect x="54" y="966" width="974" height="78" rx="5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.5"/>
+<rect x="66" y="977" width="118" height="20" rx="3" fill="#FF5C00"/>
+<text x="125" y="990.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">A5 跨库发布边界</text>
+<text x="194" y="991" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" font-weight="700" fill="#212320">先准备向量本体与元数据，复查资格后单主库事务一次提交整卡 card_chunks</text>
+<text x="66" y="1014" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">主库与 vectors.sqlite 不假设跨库同时成功：仅写 6/10 块时不写 card_chunks、不暴露半张卡；未映射向量不可命中。</text>
+<text x="66" y="1032" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">按 card_id 互斥领取且复查租约与版本，v1 迟于 v2 完成直接丢弃；五项指纹一致复用原 vector_id，仅改出处算 0 个新向量。</text>
+<rect x="1052" y="966" width="974" height="78" rx="5" fill="#F1F8CC" stroke="#212320" stroke-width="1.5"/>
+<rect x="1064" y="977" width="118" height="20" rx="3" fill="#212320"/>
+<text x="1123" y="990.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.5" font-weight="700" fill="#D1F514" text-anchor="middle">A6 共享向量守卫</text>
+<text x="1192" y="991" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" font-weight="700" fill="#212320">查询即时排除失效卡；延迟 GC 先删映射，确认无保留引用与在途租约再删向量</text>
+<text x="1064" y="1014" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">新旧卡共享的 card_vectors / card_embeddings 绝不随旧卡误删；先删过期 card_chunks，再在主库删无引用 card_vectors，提交后再删 vec0 本体。</text>
+<text x="1064" y="1032" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">chat_log 与索引表零外键耦合，GC 不影响历史问答与出处回看；reading_cache 随旧版清理，换版/撤稿丢弃迟到译文。</text>
+<rect x="42" y="1076" width="1996" height="354" rx="6" fill="#F4F6F1" stroke="#212320" stroke-width="1.8" filter="url(#softshadow)"/>
+<path d="M42 1082Q42 1076 48 1076H2032Q2038 1076 2038 1082V1120H42Z" fill="#212320"/>
+<rect x="54" y="1086" width="34" height="24" rx="3" fill="#D1F514"/>
+<text x="71.1" y="1102.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="13" font-weight="700" fill="#212320" text-anchor="middle">ER</text>
+<text x="96.2" y="1103.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="16" font-weight="700" fill="#FFFFFF">15 张表核心外键血缘与跨库引用条（无 index_builds）</text>
+<rect x="1798.2" y="1088" width="227.8" height="20" rx="3" fill="#212320"/>
+<text x="1912.1" y="1101.8" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">VERIFIED 15 TABLES · 26 LINKS</text>
+<rect x="64" y="1150" width="152" height="60" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
+<rect x="179.6" y="1159" width="25.4" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="192.3" y="1171" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">08</text>
+<text x="77" y="1188.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">projects</text>
+<text x="77" y="1204.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK project_id</text>
+<rect x="254" y="1150" width="174" height="60" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
+<rect x="391.6" y="1159" width="25.4" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="404.3" y="1171" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">01</text>
+<text x="267" y="1188.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">project_papers</text>
+<text x="267" y="1204.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK (proj, paper)</text>
+<rect x="466" y="1150" width="150" height="60" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
+<rect x="579.6" y="1159" width="25.4" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="592.3" y="1171" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">01</text>
+<text x="479" y="1188.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">intake</text>
+<text x="479" y="1204.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK id</text>
+<rect x="658" y="1150" width="166" height="60" rx="5" fill="#212320" stroke="#212320" stroke-width="2.0"/>
+<rect x="658" y="1160" width="5" height="40" rx="1.5" fill="#D1F514"/>
+<rect x="778.4" y="1159" width="34.6" height="16.5" rx="2.5" fill="#D1F514"/>
+<text x="795.7" y="1171" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#212320" text-anchor="middle">KEY</text>
+<text x="673" y="1188.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#FFFFFF">papers</text>
+<text x="673" y="1204.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#D1F514">PK paper_id</text>
+<rect x="868" y="1150" width="148" height="60" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
+<rect x="964.7" y="1159" width="40.3" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="984.9" y="1171" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">01/02</text>
+<text x="881" y="1188.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">files</text>
+<text x="881" y="1204.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK file_id</text>
+<rect x="1058" y="1150" width="162" height="60" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
+<rect x="1183.6" y="1159" width="25.4" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="1196.3" y="1171" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">02</text>
+<text x="1071" y="1188.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">extractions</text>
+<text x="1071" y="1204.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK id</text>
+<rect x="1264" y="1150" width="162" height="60" rx="5" fill="#212320" stroke="#212320" stroke-width="2.0"/>
+<rect x="1264" y="1160" width="5" height="40" rx="1.5" fill="#D1F514"/>
+<rect x="1380.4" y="1159" width="34.6" height="16.5" rx="2.5" fill="#D1F514"/>
+<text x="1397.7" y="1171" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#212320" text-anchor="middle">KEY</text>
+<text x="1279" y="1188.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#FFFFFF">cards</text>
+<text x="1279" y="1204.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#D1F514">PK card_id (en)</text>
+<rect x="1468" y="1150" width="160" height="60" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
+<rect x="1576.7" y="1159" width="40.3" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="1596.9" y="1171" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">02/03</text>
+<text x="1481" y="1188.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">anchors</text>
+<text x="1481" y="1204.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK anchor_id</text>
+<rect x="1670" y="1150" width="150" height="60" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
+<rect x="1783.6" y="1159" width="25.4" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="1796.3" y="1171" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">03</text>
+<text x="1683" y="1188.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">checks</text>
+<text x="1683" y="1204.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK id</text>
+<rect x="1862" y="1150" width="152" height="60" rx="5" fill="#FFFFFF" stroke="#FF5C00" stroke-width="2.2"/>
+<path d="M1862 1155Q1862 1150 1867 1150H2009Q2014 1150 2014 1155V1156H1862Z" fill="#FF5C00"/>
+<rect x="1977.6" y="1160" width="25.4" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="1990.3" y="1172" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">03</text>
+<text x="1875" y="1190.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">reviews</text>
+<text x="1875" y="1205.7" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK review_id</text>
+<path d="M254.0 1180.0L216.0 1180.0" fill="none" stroke="#212320" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M428.0 1170.0L442.0 1170.0Q446.0 1170.0 446.0 1166.0L446.0 1140.0Q446.0 1136.0 450.0 1136.0L706.0 1136.0Q710.0 1136.0 710.0 1140.0L710.0 1150.0" fill="none" stroke="#212320" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M466.0 1192.0L450.0 1192.0Q446.0 1192.0 446.0 1196.0L446.0 1222.0Q446.0 1226.0 442.0 1226.0L144.0 1226.0Q140.0 1226.0 140.0 1222.0L140.0 1210.0" fill="none" stroke="#212320" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M616.0 1180.0L658.0 1180.0" fill="none" stroke="#212320" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M754.0 1150.0L754.0 1137.0Q754.0 1134.0 757.0 1134.0L801.0 1134.0Q804.0 1134.0 804.0 1137.0L804.0 1150.0" fill="none" stroke="#FF5C00" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-orange)"/>
+<path d="M868.0 1180.0L824.0 1180.0" fill="none" stroke="#212320" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1058.0 1168.0L1016.0 1168.0" fill="none" stroke="#212320" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1016.0 1192.0L1058.0 1192.0" fill="none" stroke="#212320" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1139.0 1150.0L1139.0 1138.0Q1139.0 1134.0 1135.0 1134.0L740.0 1134.0Q736.0 1134.0 736.0 1138.0L736.0 1150.0" fill="none" stroke="#212320" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1264.0 1180.0L1220.0 1180.0" fill="none" stroke="#212320" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1345.0 1210.0L1345.0 1232.0Q1345.0 1236.0 1341.0 1236.0L745.0 1236.0Q741.0 1236.0 741.0 1232.0L741.0 1210.0" fill="none" stroke="#212320" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1468.0 1180.0L1426.0 1180.0" fill="none" stroke="#212320" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1548.0 1150.0L1548.0 1138.0Q1548.0 1134.0 1544.0 1134.0L946.0 1134.0Q942.0 1134.0 942.0 1138.0L942.0 1150.0" fill="none" stroke="#212320" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1628.0 1170.0L1670.0 1170.0" fill="none" stroke="#212320" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1670.0 1192.0L1628.0 1192.0" fill="none" stroke="#212320" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1820.0 1170.0L1862.0 1170.0" fill="none" stroke="#212320" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1862.0 1192.0L1820.0 1192.0" fill="none" stroke="#212320" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M1938.0 1210.0L1938.0 1232.0Q1938.0 1236.0 1934.0 1236.0L1552.0 1236.0Q1548.0 1236.0 1548.0 1232.0L1548.0 1210.0" fill="none" stroke="#FF5C00" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-orange)"/>
+<rect x="64" y="1268" width="1106" height="146" rx="5" fill="#F1F8CC" fill-opacity="0.55" stroke="#212320" stroke-width="1.6"/>
+<rect x="76" y="1278" width="218" height="20" rx="3" fill="#212320"/>
+<text x="185" y="1291.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.5" font-weight="700" fill="#D1F514" text-anchor="middle">按卡增量索引与共享向量血缘（04）</text>
+<text x="306" y="1292" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11" fill="#62685C">已取消 index_builds：card_chunks 多对一复用 card_vectors，跨库逻辑引用 vec0 本体</text>
+<rect x="84" y="1316" width="224" height="76" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
+<rect x="247.7" y="1325" width="49.3" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="272.4" y="1337" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">04 映射</text>
+<text x="97" y="1362.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">card_chunks</text>
+<text x="97" y="1378.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK chunk_id · (card_id, seq)</text>
+<rect x="436" y="1316" width="274" height="76" rx="5" fill="#212320" stroke="#212320" stroke-width="2.0"/>
+<rect x="436" y="1326" width="5" height="56" rx="1.5" fill="#D1F514"/>
+<rect x="643.8" y="1325" width="55.2" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="671.4" y="1337" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">SHARED</text>
+<text x="451" y="1362.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#FFFFFF">card_vectors</text>
+<text x="451" y="1378.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#D1F514">PK vector_id · 五项唯一指纹</text>
+<rect x="876" y="1316" width="272" height="76" rx="5" fill="#212320" stroke="#212320" stroke-width="2.2"/>
+<rect x="880" y="1320" width="264" height="68" rx="3" fill="none" stroke="#D1F514" stroke-width="1.3"/>
+<rect x="876" y="1326" width="5" height="56" rx="1.5" fill="#D1F514"/>
+<circle cx="1130" cy="1335" r="5" fill="#D1F514"/>
+<rect x="1080.7" y="1325" width="40.3" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="1100.9" y="1337" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">VEC0</text>
+<text x="891" y="1362.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#FFFFFF">card_embeddings</text>
+<text x="891" y="1378.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#D1F514">vec0 rowid · vectors.sqlite</text>
+<path d="M196.0 1316.0L196.0 1258.0Q196.0 1254.0 200.0 1254.0L1316.0 1254.0Q1320.0 1254.0 1320.0 1250.0L1320.0 1210.0" fill="none" stroke="#212320" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M308.0 1354.0L436.0 1354.0" fill="none" stroke="#212320" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
+<path d="M710.0 1354.0L876.0 1354.0" fill="none" stroke="#FF5C00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
+<rect x="1194" y="1268" width="388" height="146" rx="5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1208" y="1290" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" font-weight="700" fill="#212320">独立不可变快照（零索引外键）</text>
+<rect x="1210" y="1304" width="356" height="74" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="2.2"/>
+<rect x="1214" y="1308" width="348" height="66" rx="3" fill="none" stroke="#212320" stroke-width="1.3"/>
+<circle cx="1550" cy="1322" r="5" fill="#D1F514" stroke="#212320" stroke-width="1.3"/>
+<rect x="1494.0" y="1313" width="45.0" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="1516.5" y="1325" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">NO FK</text>
+<text x="1223" y="1349.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">chat_log</text>
+<text x="1223" y="1365.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK id · answer_lang · retrieval JSON</text>
+<text x="1210" y="1398" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.2" fill="#62685C">卡片替代或向量 GC 均不影响历史问答与出处回看</text>
+<rect x="1604" y="1268" width="410" height="146" rx="5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1618" y="1290" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" font-weight="700" fill="#FF5C00">逻辑引用队列（不建数据库外键）</text>
+<rect x="1620" y="1304" width="378" height="74" rx="5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="2.2"/>
+<path d="M1620 1309Q1620 1304 1625 1304H1993Q1998 1304 1998 1309V1310H1620Z" fill="#FF5C00"/>
+<rect x="1925.0" y="1314" width="62.0" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="1956.0" y="1326" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">LOGICAL</text>
+<text x="1633" y="1351.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.6" font-weight="700" fill="#212320">failures</text>
+<text x="1633" y="1366.7" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" fill="#62685C">PK id · (module, ref_id) 未解决唯一</text>
+<text x="1620" y="1398" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" fill="#212320">ref_id ⇢ intake / papers / cards(含indexing) / anchors</text>
+<rect x="32" y="1476" width="30.0" height="20" rx="3" fill="#D1F514" stroke="#212320" stroke-width="1.2"/>
+<text x="47.0" y="1489.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">C</text>
+<text x="70.0" y="1490.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" fill="#C2C9BB">新建 / 整卡发布</text>
+<rect x="179.84000000000003" y="1476" width="30.0" height="20" rx="3" fill="#212320" stroke="#C2C9BB" stroke-width="1.2"/>
+<text x="194.8" y="1489.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">U</text>
+<text x="217.8" y="1490.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" fill="#C2C9BB">状态更新 / 停用 / 取消</text>
+<rect x="365.6" y="1476" width="31.1" height="20" rx="3" fill="#212320" stroke="#D1F514" stroke-width="1.2"/>
+<text x="381.2" y="1489.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#D1F514" text-anchor="middle">C/U</text>
+<text x="404.7" y="1490.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" fill="#C2C9BB">新建或更新</text>
+<rect x="489.11" y="1476" width="30.0" height="20" rx="3" fill="#F1F8CC" stroke="#212320" stroke-width="1.2"/>
+<text x="504.1" y="1489.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">S</text>
+<text x="527.1" y="1490.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" fill="#C2C9BB">单向推进 stage / 回写派生</text>
+<rect x="701.03" y="1476" width="30.0" height="20" rx="3" fill="#E6EAE1" stroke="#62685C" stroke-width="1.2"/>
+<text x="716.0" y="1489.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#62685C" text-anchor="middle">R</text>
+<text x="739.0" y="1490.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" fill="#C2C9BB">只读查询 / 资格复查</text>
+<rect x="873.8299999999999" y="1476" width="30.0" height="20" rx="3" fill="#FF5C00" stroke="#FF5C00" stroke-width="1.2"/>
+<text x="888.8" y="1489.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">GC</text>
+<text x="911.8" y="1490.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" fill="#C2C9BB">清理暂存 / 延迟回收</text>
+<text x="2052" y="1490.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.2" font-weight="700" fill="#D1F514" text-anchor="end">VERIFIED 15 DATA TABLES (26 LINKS) + 2 STORAGE LAYERS · KDL_需求接口 @ 8082335</text>
+<rect x="490.3" y="1127.2" width="179.3" height="17.5" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
+<text x="580.0" y="1139.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.5" font-weight="700" fill="#212320" text-anchor="middle">project_papers.paper_id (族根)</text>
+<rect x="240.0" y="1217.2" width="111.9" height="17.5" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>
+<text x="296.0" y="1229.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.5" font-weight="700" fill="#212320" text-anchor="middle">intake.project_id</text>
+<rect x="746.7" y="1125.3" width="66.6" height="17.3" rx="3.5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.15"/>
+<text x="780.0" y="1136.9" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.3" font-weight="700" fill="#FF5C00" text-anchor="middle">parent_id</text>
+<rect x="996.3" y="1227.2" width="95.4" height="17.5" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
+<text x="1044.0" y="1239.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.5" font-weight="700" fill="#212320" text-anchor="middle">cards.paper_id</text>
+<rect x="1178.2" y="1125.2" width="139.6" height="17.5" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
+<text x="1248.0" y="1137.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.5" font-weight="700" fill="#212320" text-anchor="middle">anchors.source_file_id</text>
+<rect x="1658.8" y="1227.2" width="170.5" height="17.5" rx="3.5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.15"/>
+<text x="1744.0" y="1239.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.5" font-weight="700" fill="#FF5C00" text-anchor="middle">reviews.anchor_id · card_id</text>
+<rect x="525.5" y="1245.1" width="257.1" height="17.8" rx="3.5" fill="#D1F514" stroke="#212320" stroke-width="1.15"/>
+<text x="654.0" y="1257.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.8" font-weight="700" fill="#212320" text-anchor="middle">card_chunks.card_id → cards (单事务整卡发布)</text>
+<rect x="321.1" y="1325.2" width="101.9" height="17.6" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
+<text x="372.0" y="1337.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.6" font-weight="700" fill="#212320" text-anchor="middle">vector_id (N:1)</text>
+<rect x="738.7" y="1325.2" width="108.6" height="17.6" rx="3.5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.15"/>
+<text x="793.0" y="1337.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.6" font-weight="700" fill="#FF5C00" text-anchor="middle">vec_ref (跨库1:1)</text>
+</svg>

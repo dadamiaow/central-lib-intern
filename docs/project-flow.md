@@ -8,7 +8,7 @@ hide:
 !!! note "正式规则与待评审提案"
     静图和沙盘演示目标流程，数据为模拟值，不是后端实测。正式规则见[产品需求](product-requirements.md)和[数据设计](data-design.md)。标注「待评审」的实现细节不属于已确认的范围。
 
-[汇报与评审版 FSM](#fsm-overview) · [核心对象状态机](#state-machines) · [工程对照版 FSM（27 节点）](#fsm-engineering) · [交互式架构沙盘（辅助回放）](#workbench) · [分阶段说明](#overview)
+[汇报与评审版 FSM](#fsm-overview) · [核心对象状态机](#state-machines) · [工程对照版 FSM（27 节点）](#fsm-engineering) · [CRUD 依赖矩阵与血缘](#data-lineage) · [交互式架构沙盘（辅助回放）](#workbench) · [分阶段说明](#overview)
 
 ## 全链路业务拓扑 · FSM 视图（汇报与评审版） { #fsm-overview }
 
@@ -33,6 +33,18 @@ hide:
 [![CLB 全链路业务拓扑 · 工程对照版（27 节点 / 43 连线）](assets/project-flow-fsm-engineering.svg){ .clb-fsm-img }](assets/project-flow-fsm-engineering.svg)
 
 <p class="clb-fsm-links"><a href="assets/project-flow-fsm-engineering.svg" target="_blank" rel="noopener">打开原尺寸 SVG</a> · <a href="assets/project-flow-fsm-engineering.png" download>下载 2x 高清 PNG（4400×3080）</a> · 与 <code>tools/topology.py</code> 自动校验同步</p>
+
+## 工作流 × 数据存储 CRUD 依赖矩阵与外键血缘 { #data-lineage }
+
+相比侧重流程推进的 FSM 视图，本图以**零交叉矩阵**呈现 12 个工作流与 **15 张数据表 + 2 类非表存储**（文件存储、按需中文阅读缓存 `reading_cache`）的读写依赖与权威写权，并在底部收拢 **15 张表的静态外键与跨库引用血缘**（已取消 `index_builds`，与 `tools/topology.py` 自动校验对齐 15 表 / 26 条数据连线）：
+
+- **单写权归属**：每张表左侧标明唯一/权威写入阶段，避免跨模块越权写库；换版/撤稿由 `paper_service` 同事务协调停用旧卡与取消待办。
+- **A5 跨库发布边界**：按卡增量发布先向独立 `vectors.sqlite`（`card_embeddings`）写完向量本体，复查资格后再在主库单事务一次提交整卡 `card_chunks`，不暴露半张卡。
+- **A6 共享向量守卫与 GC**：查询侧即时排除失效卡；延迟清理先删过期 `card_chunks`，确认无其他映射或在途任务引用后再回收 `card_vectors` 与 `card_embeddings`，`chat_log` 与索引表零外键耦合。
+
+[![CLB 工作流 × 数据存储 CRUD 依赖矩阵与外键血缘](assets/project-flow-data-lineage.svg){ .clb-fsm-img }](assets/project-flow-data-lineage.svg)
+
+<p class="clb-fsm-links"><a href="assets/project-flow-data-lineage.svg" target="_blank" rel="noopener">打开原尺寸 SVG</a> · <a href="assets/project-flow-data-lineage.png" download>下载 2x 高清 PNG（4160×3040）</a> · 与 <code>tools/topology.py</code> 自动校验同步（15 表 / 26 条数据连线）</p>
 
 ## 交互式架构沙盘（辅助回放） { #workbench }
 
