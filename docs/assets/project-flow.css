@@ -1,17 +1,33 @@
-/* Give the workbench the full article width without changing other pages. */
-.md-main__inner:has(.clb-workbench) {
+/* Give the workbench and static FSM diagrams the full article width without changing other pages. */
+.md-main__inner:has(.clb-workbench),
+.md-main__inner:has(.clb-fsm-img) {
   max-width: 108rem;
 }
-.md-content:has(.clb-workbench) {
+.md-content:has(.clb-workbench),
+.md-content:has(.clb-fsm-img) {
   min-width: 0;
+}
+.md-typeset .clb-fsm-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1.5px solid #212320;
+  border-radius: 6px;
+  background: #C2C9BB;
+  box-shadow: 0 3px 12px rgba(33, 35, 32, 0.14);
+}
+.md-typeset .clb-fsm-links {
+  margin-top: 0.4rem;
+  font-size: 0.85em;
+  opacity: 0.88;
 }
 .md-typeset .clb-workbench {
   display: block;
   width: 100%;
   height: clamp(900px, 94vh, 1180px);
-  border: 1px solid var(--md-default-fg-color--lightest);
+  border: 1.5px solid #212320;
   border-radius: 6px;
-  background: #f5f3ee;
+  background: #C2C9BB;
   color-scheme: light dark;
 }
 @media (max-width: 76.25em) {
