@@ -900,7 +900,7 @@ def build_state_machines() -> str:
 
     # Derived per-card availability, not a separate lifecycle table.
     s.panel(44, 904, 1832, 248, "05", "英文索引 · 单卡可用性（按资格与完整性判断）", "PER CARD · SHARED VECTORS", LIME)
-    s.node(68, 982, 290, 128, "收到发布通知", ["03 · card_update", "至少一个锚点且全部核实", "或有登记的历史例外", "无未结工单，复查当前版本"], kind="dashed", badge="CHECK", title_size=13.5, sub_size=10.3)
+    s.node(68, 982, 290, 128, "收到发布通知", ["03 · card_update", "至少一个锚点且全部核实", "无未结工单", "复查当前版本与撤稿状态"], kind="dashed", badge="CHECK", title_size=13.5, sub_size=10.3)
     s.edge([(358, 1046), (464, 1046)], DARK, width=1.9)
     s.node(464, 994, 278, 104, "准备英文向量", ["同卡互斥 · 按段落切分", "复用相同输入与配置的向量", "准备中的内容不可检索"], badge="REUSE", title_size=14, sub_size=10.3)
     s.edge([(742, 1046), (864, 1046)], DARK, width=2.3)

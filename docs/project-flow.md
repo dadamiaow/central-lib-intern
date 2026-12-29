@@ -135,7 +135,7 @@ python tools/topology.py --check clb-node-gate.json
 
 `POST /api/v1/reviews/{id}/decision` 仅允许对当前卡的 `pending` 工单原子提交一次。通过后追加人工校验并重新协调。驳回时追加人工 `fail` 并在同一事务调用幂等 `reviews.cancel_pending_for_card(card_id)` 取消该卡其余待办，提交后用这条人工记录的编号发起局部修复。自动 `fail`、02 替换旧卡及 01 换版/撤稿同样调用 `reviews.cancel_pending_for_card(card_id)`。
 
-**03 → 04**：整卡至少有一个锚点且全部核实（仅已登记的历史零锚点例外可免），无未结工单，才推进至 `checked`。提交后复查索引资格，通过则通知 04 更新这张英文卡。
+**03 → 04**：整卡至少有一个锚点且全部核实，无未结工单，才推进至 `checked`。提交后复查索引资格，通过则通知 04 更新这张英文卡。
 
 **待评审**：成卡时保存不可变的双侧证据快照、修复链计数持久化及人工接管方式。
 

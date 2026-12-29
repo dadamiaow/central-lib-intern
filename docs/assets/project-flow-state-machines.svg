@@ -249,8 +249,8 @@
 <text x="81" y="1031.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="13.5" font-weight="700" fill="#212320">收到发布通知</text>
 <text x="81" y="1048.0" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.3" fill="#62685C">03 · card_update</text>
 <text x="81" y="1063.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.3" fill="#62685C">至少一个锚点且全部核实</text>
-<text x="81" y="1078.6" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.3" fill="#62685C">或有登记的历史例外</text>
-<text x="81" y="1093.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.3" fill="#62685C">无未结工单，复查当前版本</text>
+<text x="81" y="1078.6" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.3" fill="#62685C">无未结工单</text>
+<text x="81" y="1093.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.3" fill="#62685C">复查当前版本与撤稿状态</text>
 <path d="M358.0 1046.0L464.0 1046.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <rect x="464" y="994" width="278" height="104" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <rect x="682.7" y="1003" width="48.3" height="16.5" rx="2.5" fill="#62685C"/>

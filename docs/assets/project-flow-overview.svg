@@ -52,8 +52,8 @@
   <text x="842" y="458" class="note">驳回或自动失败时退回 02</text>
   <rect x="842" y="481" width="305" height="1" rx="6" fill="#cedad6"/>
   <text x="842" y="528" class="sub">核对索引资格</text>
-  <text x="842" y="562" class="note">全部核实且无待办才通知 04</text>
-  <text x="842" y="591" class="note">仅登记存量版可免锚点</text>
+  <text x="842" y="562" class="note">至少一个锚点，且全部核实</text>
+  <text x="842" y="591" class="note">无未结工单才通知 04</text>
   <path d="M1172 186h32m-8-8 8 8-8 8" fill="none" stroke="#365f67" stroke-width="2.5"/>
   <rect x="1212" y="151" width="347" height="485" rx="6" fill="#fffefa"/>
   <rect x="1212" y="151" width="347" height="70" rx="6" fill="#365f67"/>

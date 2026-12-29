@@ -100,7 +100,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 | `archived` | 至少一个 PDF 原件已落盘 |
 | `extracted` | 存在成功的提取结果和正文文件 |
 | `carded` | 当前版本的英文主卡片 `ok` |
-| `checked` | 当前有效英文主卡片的锚点均已核实（存量例外见 3.4），且无未结工单 |
+| `checked` | 当前有效英文主卡片至少有一个锚点，所有锚点均已核实，且无未结工单 |
 | `indexed` | 该文献首次有合格英文卡的全部分块和向量映射发布成功 |
 
 ### 3.3 判重与版本
@@ -121,7 +121,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 英文主卡片进入索引必须同时满足：
 
 1. `cards.status='ok'`；
-2. 至少一个锚点且全部为 `verified`，或是迁移记录或名单明确确认的历史零锚点版本（新版不继承）；
+2. 至少一个锚点且全部为 `verified`；
 3. 该卡片不存在 `status='pending'` 的复核工单；
 4. `cards.source_extraction_id` 等于该篇当前提取（最新 `ok` 且正文非空），且 `cards.source_hash` 等于该提取 `text_file_id` 对应 `files.sha256`；不能用 PDF 的哈希代替正文哈希；
 5. 是当前版本的卡片；
@@ -226,7 +226,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-401 自动校验
 
-- **规则**：对英文主卡片的每个锚点，取 `after` 所在 block 中包含该 `after` 的完整句子写入 `checks.card_text`，不能只截取句尾短语；用 `anchors.source_page` + `anchors.source_quote` 定位原文片段写入 `checks.source_text`（有 `source_rect` 时辅助定位），不能用可空坐标作为唯一依据。两者保存后调用 LLM 判定并记录 `verdict`、`reason`、`source`、`at`。中文视图共享锚点，不单独校验；02 拦截新生成的零锚点卡。仅迁移记录或名单确认的历史零锚点版本免锚点检查，新生成或修复的版本不继承。
+- **规则**：对英文主卡片的每个锚点，取 `after` 所在 block 中包含该 `after` 的完整句子写入 `checks.card_text`，不能只截取句尾短语；用 `anchors.source_page` + `anchors.source_quote` 定位原文片段写入 `checks.source_text`（有 `source_rect` 时辅助定位），不能用可空坐标作为唯一依据。两者保存后调用 LLM 判定并记录 `verdict`、`reason`、`source`、`at`。中文视图共享锚点，不单独校验。
 - **失败与轮次**：模型调用超时、限流或返回格式不合法时不写 `checks`，写 `failures(module='checks')` 重试该锚点。锚点以 `round_no` 标识当前校验轮次，只有当前卡、当前锚点、本轮次仍有效才能写 checks 并更新 `anchors.current_check_id`/`state`；`state` 只取 `current_check_id` 指向的已接受结论，不能按 `at` 猜最新，迟到旧轮次不得覆盖新结论。
 
 #### FR-402 校验结论处理
