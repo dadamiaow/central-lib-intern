@@ -131,7 +131,7 @@ python tools/topology.py --check clb-node-gate.json
 
 ## 6 校验与人工复核 { #verification }
 
-自动校验比较完整陈述与原文。存疑时，在同一事务内写入 `checks(verdict='uncertain')`、更新 `anchors.state='uncertain'` 并创建 `reviews(status='pending')` 工单。`GET /api/v1/reviews` 按卡片分组，每张工单返回不可变的 `checks[]`、完整段落 `card_block_text` 和 `anchor`。复核者可按 `block_id` 查看段落，打开来源 PDF 核对（拟对齐 04 的 `GET /api/v1/files/{file_id}/content`，**待评审**）。若 `source_rect` 为空，按 `source_file_id + source_page + source_quote` 定位。
+自动校验比较完整陈述与原文。存疑时，在同一事务内写入 `checks(verdict='uncertain')`、更新 `anchors.state='uncertain'` 并创建 `reviews(status='pending')` 工单。`GET /api/v1/reviews` 按卡片分组，每张工单返回不可变的 `checks[]`、完整段落 `card_block_text` 和 `anchor`。复核者可按 `block_id` 查看段落，通过 04 的 `GET /api/v1/files/{file_id}/content` 打开来源 PDF 核对。若 `source_rect` 为空，按 `source_file_id + source_page + source_quote` 定位。
 
 `POST /api/v1/reviews/{id}/decision` 仅允许对当前卡的 `pending` 工单原子提交一次。通过后追加人工校验并重新协调。驳回时追加人工 `fail` 并在同一事务调用幂等 `reviews.cancel_pending_for_card(card_id)` 取消该卡其余待办，提交后用这条人工记录的编号发起局部修复。自动 `fail`、02 替换旧卡及 01 换版/撤稿同样调用 `reviews.cancel_pending_for_card(card_id)`。
 
