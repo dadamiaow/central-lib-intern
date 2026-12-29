@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
   <title id="title">从 PDF 到带出处的回答</title>
-  <desc id="desc">实线表示阶段交接。翻译、校验和重建请求分别调度。</desc>
+  <desc id="desc">英文卡核验后按卡发布。中英文问题检索英文证据，切换中文时才翻译卡片。</desc>
   <style>text{font-family:"Microsoft YaHei","PingFang SC",sans-serif;fill:#1e393e;font-size:19px} .headline{font-size:36px;font-weight:700} .heading{font-size:24px;font-weight:600;fill:white}.sub{font-size:21px;font-weight:700}.note{fill:#486568}.index{font-family:Consolas,monospace;fill:#ffc6b1;font-size:22px}</style>
   <rect x="0" y="0" width="1600" height="900" rx="6" fill="#f5f3ee"/>
   <rect x="43" y="44" width="7" height="40" rx="6" fill="#e57656"/>
   <text x="70" y="76" class="headline">从 PDF 到带出处的回答</text>
-  <text x="70" y="113" class="note">实线表示阶段交接。翻译、校验和重建请求分别调度。</text>
+  <text x="70" y="113" class="note">英文卡核验后按卡发布。中英文问题检索英文证据，切换中文时才翻译卡片。</text>
   <text x="1333" y="74" class="sub">CLB   /   OVERVIEW</text>
   <rect x="42" y="151" width="347" height="485" rx="6" fill="#fffefa"/>
   <rect x="42" y="151" width="347" height="70" rx="6" fill="#365f67"/>
@@ -35,9 +35,9 @@
   <text x="452" y="429" class="note">关键段缺证据、引文歧义</text>
   <text x="452" y="458" class="note">或零锚点时禁止发布</text>
   <rect x="452" y="481" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="452" y="528" class="sub">提交后并行</text>
+  <text x="452" y="528" class="sub">成卡后交接</text>
   <text x="452" y="562" class="note">英文卡与锚点交 03</text>
-  <text x="452" y="591" class="note">中文独立翻译，保存后通知 04</text>
+  <text x="452" y="591" class="note">内容核验通过后才能发布</text>
   <path d="M782 186h32m-8-8 8 8-8 8" fill="none" stroke="#365f67" stroke-width="2.5"/>
   <rect x="822" y="151" width="347" height="485" rx="6" fill="#fffefa"/>
   <rect x="822" y="151" width="347" height="70" rx="6" fill="#365f67"/>
@@ -59,22 +59,22 @@
   <rect x="1212" y="151" width="347" height="70" rx="6" fill="#365f67"/>
   <text x="1232" y="195" class="index">04</text>
   <text x="1282" y="195" class="heading">索引与使用</text>
-  <text x="1232" y="262" class="sub">合并重建请求</text>
-  <text x="1232" y="296" class="note">全库复查资格，分块并嵌入</text>
-  <text x="1232" y="325" class="note">英文未通过时译本不入索引</text>
+  <text x="1232" y="262" class="sub">按英文卡增量更新</text>
+  <text x="1232" y="296" class="note">只处理本卡，按分块复用向量</text>
+  <text x="1232" y="325" class="note">缺失或变化的分块才计算</text>
   <rect x="1232" y="348" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="1232" y="395" class="sub">原子切换</text>
-  <text x="1232" y="429" class="note">成功才切换 active</text>
-  <text x="1232" y="458" class="note">失败保留原索引，切换后再清理</text>
+  <text x="1232" y="395" class="sub">整卡发布</text>
+  <text x="1232" y="429" class="note">全部就绪后一次发布</text>
+  <text x="1232" y="458" class="note">失败只重试目标卡</text>
   <rect x="1232" y="481" width="305" height="1" rx="6" fill="#cedad6"/>
   <text x="1232" y="528" class="sub">检索、阅读与问答</text>
-  <text x="1232" y="562" class="note">命中后复查当前资格</text>
-  <text x="1232" y="591" class="note">引用可回到来源 PDF</text>
+  <text x="1232" y="562" class="note">中英文提问，检索英文证据</text>
+  <text x="1232" y="591" class="note">按需翻译，共用原文引用</text>
   <rect x="42" y="669" width="1517" height="193" rx="6" fill="#e4ece9"/>
   <text x="66" y="712" class="sub">修复回路   03 → 02 → 03</text>
   <text x="396" y="712" class="note">读整节，只改目标段或修正引文。整卡重新校验，同一链自动修复两轮后仍失败转人工。</text>
   <text x="66" y="768" class="sub">换版与撤稿   01 → 04</text>
-  <text x="396" y="768" class="note">同事务停用失效双语卡、取消待办。查询立即过滤，提交后通知 04，保留当前构建直至切换。</text>
+  <text x="396" y="768" class="note">停用失效英文卡、取消待办，立即隐藏旧版与缓存译文。提交后通知 04，按保留规则回收。</text>
   <text x="66" y="824" class="sub">数据落点</text>
-  <text x="396" y="824" class="note">主库记录业务状态与索引映射，文件存储保存原件和派生文件，独立向量库按构建隔离。</text>
+  <text x="396" y="824" class="note">主库记录业务状态与索引映射，文件存储保存原件和派生文件，向量可跨版本复用。</text>
 </svg>

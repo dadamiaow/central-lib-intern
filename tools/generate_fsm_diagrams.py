@@ -380,7 +380,7 @@ def build_overview_fsm() -> str:
     s.panel(sx[0], py, sw, ph, "01", "收件与入库", "HTTP + WORKER", ORANGE)
     s.panel(sx[1], py, sw, ph, "02", "提炼与成卡", "MINERU + LLM", OLIVE)
     s.panel(sx[2], py, sw, ph, "03", "校验与复核", "VERIFY + HUMAN", ORANGE)
-    s.panel(sx[3], py, sw, ph, "04", "索引与使用", "ACTIVE SNAPSHOT", LIME)
+    s.panel(sx[3], py, sw, ph, "04", "索引与使用", "ENGLISH INDEX", LIME)
 
     # Stage 01 nodes (cx=264)
     s.start_beacon(212, 198, "PDF 投递", label_dx=-18, label_dy=4.5, anchor="end")
@@ -405,18 +405,18 @@ def build_overview_fsm() -> str:
 
     # Stage 02 nodes (cx=728)
     s.node(548, 224, 360, 90, "MinerU 全文提取", ["正文 · 版式 · 图表 + 原序作者关键词", "仅处理未撤稿完整归档当前版"], badge="WORKER", code_id="stage → extracted")
-    s.node(548, 376, 360, 108, "英文主卡与证据锚点", ["schema=2 固定五节 · 证据覆盖检查", "零锚点 / 关键段缺证据禁止写 ok", "stage → carded · 并行交 03 与翻译"], kind="key", badge="KEY", code_id="persist_card()")
+    s.node(548, 376, 360, 108, "英文主卡与证据锚点", ["schema=2 固定五节 · 证据覆盖检查", "零锚点 / 关键段缺证据禁止写 ok", "stage → carded · 提交后交 03 核验"], kind="key", badge="KEY", code_id="persist_card()")
     s.edge([(728, 314), (728, 376)], DARK)
     s.pill(728, 345, "text_file_id + layout", bg=CANVAS, border=DARK, size=10, mono=True)
-    s.node(548, 558, 360, 104, "中文译本翻译（独立支线）", ["仅读英文主卡，复用锚点与 source_hash", "失败只重试中文，不阻塞英文核验", "保存后独立通知 04 (zh_card_id 待评审)"], kind="dashed", badge="ASYNC", code_id="card_translation")
+    s.node(548, 558, 360, 104, "旧卡失效通知", ["卡片被替代或来源提取过期", "只停用失效版本，不重新计算向量", "旧版中文视图同时失效"], kind="dashed", badge="ASYNC", code_id="card_invalidated")
     s.edge([(728, 484), (728, 558)], OLIVE, dashed=True)
-    s.pill(728, 521, "en · ok 并行翻译", fg=OLIVE, bg=CARD_BG, border=OLIVE, size=10)
+    s.pill(728, 521, "若有旧卡失效", fg=OLIVE, bg=CARD_BG, border=OLIVE, size=10)
     # Pending review strip in Stage 02
     s.add(f'<rect x="533" y="688" width="390" height="58" rx="4" fill="{ORANGE_TINT}" stroke="{ORANGE}" stroke-width="1.2" stroke-dasharray="5 3"/>')
     s.add(f'<rect x="545" y="698" width="54" height="17" rx="2.5" fill="{ORANGE}"/>')
     s.add(f'<text x="572" y="710" font-family="{FONT_SANS}" font-size="10" font-weight="700" fill="{WHITE}" text-anchor="middle">待评审</text>')
     s.add(f'<text x="607" y="711" font-family="{FONT_MONO}" font-size="10.5" font-weight="700" fill="{DARK}">anchors.card_text / source_text</text>')
-    s.add(f'<text x="545" y="733" font-family="{FONT_SANS}" font-size="11" fill="{OLIVE}">不可变双侧快照列、修复链持久化计数及中文 ref_id 约定</text>')
+    s.add(f'<text x="545" y="733" font-family="{FONT_SANS}" font-size="11" fill="{OLIVE}">不可变双侧快照列、修复链持久化计数及人工接管</text>')
 
     # Stage 03 nodes (slightly narrower on right so approved return loop stays strictly inside panel x=1407)
     s.node(1002, 224, 344, 84, "校验协调 reconcile", ["唯一幂等入口 · 不以 stage 作条件", "驱动待校验锚点 / 复核 / 交接 04"], badge="IDEMPOTENT", code_id="checks.reconcile_card()")
@@ -435,16 +435,16 @@ def build_overview_fsm() -> str:
     s.node(1002, 658, 344, 82, "转人工接管（终态）", ["V3 仍失败保留 disputed · 禁入索引", "不自动生成 V4 · 接管方式待评审"], kind="alert", badge="TERM", code_id="02 → 03 handoff")
 
     # Stage 04 nodes (cx=1656)
-    s.node(1476, 224, 360, 86, "合并重建请求", ["持久化待重建脏标记 · 重启不丢失", "短窗口防抖 · 巡检差异补登"], badge="DIRTY FLAG", code_id="request_rebuild()")
-    s.node(1476, 354, 360, 96, "全量构建快照 building", ["单飞重建（至多 1 个）· 分块 + vec0", "批次边界发现新触发即早停", "置 superseded，不写 failures"], badge="SINGLE-FLIGHT", code_id="indexing_worker")
+    s.node(1476, 224, 360, 86, "登记单卡任务", ["区分更新和失效，同一卡片串行", "核对当前版本及资格，巡检补漏"], badge="PER CARD", code_id="request_update()")
+    s.node(1476, 354, 360, 96, "准备英文分块与向量", ["只切分本卡英文正文", "相同输入和模型配置复用向量", "只补缺失，出处指向当前版本"], badge="REUSE", code_id="indexing_worker")
     s.edge([(1656, 310), (1656, 354)], DARK)
-    s.pill(1656, 332, "单飞领取", bg=CANVAS, border=DARK, size=9.8)
-    s.node(1476, 494, 360, 100, "原子切换 active（稳态）", ["事务内复查脏标记 · 唯一 active", "自动收敛旧 indexing 失败 · stage → indexed", "提交后异步成对 GC 旧 vec0/映射/分块"], kind="key_stable", badge="ACTIVE", code_id="activate_build()")
+    s.pill(1656, 332, "仅更新合格卡", bg=CANVAS, border=DARK, size=9.8)
+    s.node(1476, 494, 360, 100, "整卡发布", ["复查资格和向量本体", "一次提交全部映射，推进至 indexed", "失败只重试本卡，失效立即过滤"], kind="key_stable", badge="PUBLISHED", code_id="publish_card_index()")
     s.edge([(1656, 450), (1656, 494)], DARK)
     s.pill(1656, 472, "全部完成", bg=LIME_TINT, border=DARK, size=9.8)
-    s.node(1476, 636, 360, 106, "筛选 / 检索 / 问答 / 阅读", ["空 query 独立列文献 · 多 seq 保留去重", "tokens 预算 · 引用强校验 · PDF 溯源", "阅读聚合 · Range/回放待评审"], kind="stable", badge="READ / QA", code_id="POST /api/v1/search")
+    s.node(1476, 636, 360, 106, "跨语言检索与阅读", ["中英文问题都检索英文证据", "默认中文回答，可切换英文", "中文阅读按需翻译并缓存，引用不变"], kind="stable", badge="READ / QA", code_id="POST /api/v1/search")
     s.edge([(1656, 594), (1656, 636)], DARK)
-    s.pill(1656, 615, "唯一 active", bg=LIME_TINT, border=DARK, size=9.6)
+    s.pill(1656, 615, "当前版可用", bg=LIME_TINT, border=DARK, size=9.6)
 
     # Cross-stage main handoff arrows (routed cleanly inside 34px gutters)
     # 01 -> 02
@@ -455,10 +455,10 @@ def build_overview_fsm() -> str:
     s.pill(955, 343, "en · ok 交 03", bg=LIME, border=DARK, size=9.6)
     # 03 -> 04
     s.edge([(1346, 256), (1476, 256)], DARK, width=2.2)
-    s.pill(1424, 240, "全 verified", bg=LIME, border=DARK, size=9.6)
-    # 02 Chinese -> 04 request via dedicated highway below stages (y=792) — zero crossings!
+    s.pill(1424, 240, "整卡通过", bg=LIME, border=DARK, size=9.6)
+    # 02 notifies 04 only when an old card becomes invalid.
     s.edge([(728, 662), (728, 678), (522, 678), (522, 792), (1424, 792), (1424, 286), (1476, 286)], OLIVE, dashed=True, width=1.8)
-    s.pill(1088, 792, "中文译本保存 → card_update (ref_id=zh_card_id，英文未过不入索引 · 待评审)", fg=DARK, bg=CARD_BG, border=OLIVE, size=10.2)
+    s.pill(1088, 792, "02 通知 04 停用旧卡映射 · 只传失效的 card_id，不启动翻译或向量计算", fg=DARK, bg=CARD_BG, border=OLIVE, size=10.2)
 
     # 3 cross-stage Bus panels (y=822..1038)
     by, bh, bw, bgap = 822, 214, 588, 29
@@ -494,14 +494,14 @@ def build_overview_fsm() -> str:
 
     # BUS-C: Version change & retraction (01 -> 04)
     s.panel(bx[2], by, bw, bh, "BUS-C", "换版与全族撤稿总线 (01 → 04)", "ATOMIC + GC", LIME)
-    steps_c = [("换版 / 撤稿", "全族撤稿无回退"), ("同事务停用", "旧双语卡+工单"), ("实时过滤", "列表/检索/阅读"), ("异步重建 GC", "切后删旧构建")]
+    steps_c = [("换版 / 撤稿", "全族撤稿无回退"), ("同事务停用", "旧英文卡+工单"), ("实时过滤", "列表/检索/阅读"), ("延迟回收", "无引用才回收")]
     for i, (t, sub) in enumerate(steps_c):
         nx = bx[2] + 18 + i * 141
         s.node(nx, by + 64, 124, 68, t, [sub], kind=("alert" if i == 0 else ("key_stable" if i == 3 else "normal")), title_size=12.4, sub_size=10.0)
         if i < 3:
             s.edge([(nx + 124, by + 98), (nx + 141, by + 98)], DARK, width=1.6, r=2)
     s.add(f'<rect x="{bx[2]+18}" y="{by+150}" width="{bw-36}" height="48" rx="4" fill="{CANVAS}" stroke="{OLIVE}" stroke-width="1"/>')
-    s.add(f'<text x="{bx[2]+30}" y="{by+171}" font-family="{FONT_SANS}" font-size="11.5" font-weight="700" fill="{DARK}">01 / 03 均不删除 active 分块或向量；切换新 active 后异步成对清理 vec0</text>')
+    s.add(f'<text x="{bx[2]+30}" y="{by+171}" font-family="{FONT_SANS}" font-size="11.5" font-weight="700" fill="{DARK}">换版只停旧版；撤稿覆盖全族。共享向量不能随旧映射删除。</text>')
     s.add(f'<text x="{bx[2]+30}" y="{by+189}" font-family="{FONT_SANS}" font-size="11" fill="{OLIVE}">协调入口：apply_paper_lifecycle_change()  ·  待评审：人工撤稿触发入口</text>')
     s.edge([(1656, 822), (1656, 768)], DARK, dashed=True, width=1.6)
 
@@ -554,7 +554,6 @@ def build_engineering_fsm() -> str:
         "extract":   (col_x[1], 198, nw, nh),
         "generate":  (col_x[1], 354, nw, nh),
         "bind":      (col_x[1], 510, nw, nh),
-        "translate": (col_x[1], 666, nw, nh),
         "rewrite":   (col_x[1], 832, nw, nh),
         "handoff":   (col_x[1], 990, nw, nh),
         # Col 3 (03)
@@ -570,7 +569,8 @@ def build_engineering_fsm() -> str:
         "activate":  (col_x[3], 518, nw, nh),
         "search":    (col_x[3], 678, nw, nh),
         "read":      (col_x[3], 842, nw, nh),
-        "list":      (col_x[3], 1002, nw, nh),
+        "translate": (col_x[3], 948, nw, nh),
+        "list":      (col_x[3], 1054, nw, nh),
         # Recovery row
         "failure":   (586, 1344, 380, 86),
         "retry":     (1196, 1344, 380, 86),
@@ -593,7 +593,7 @@ def build_engineering_fsm() -> str:
         "extract":   ("提取全文", "`MinerU · extract_paper()`", "ASYNC", "normal"),
         "generate":  ("生成英文主卡", "`DeepSeek · ensure_en_card()`", "KEY", "key"),
         "bind":      ("定位引用锚点", "`anchors.py · persist_card()`", "ASYNC", "normal"),
-        "translate": ("生成中文译本", "`card_translation.translate_card()`", "ASYNC", "dashed"),
+        "translate": ("按需翻译与缓存", "`get_reading_card() · lang=zh`", "HTTP", "dashed"),
         "rewrite":   ("局部修复目标段", "`cards.repair_card(card_id,check_id)`", "ASYNC", "alert"),
         "handoff":   ("转人工处理（终态）", "`≤ 2 repairs · 待评审`", "TERM", "alert"),
         "reconcile": ("协调校验", "`checks.reconcile_card(card_id)`", "IDEMPOTENT", "normal"),
@@ -602,9 +602,9 @@ def build_engineering_fsm() -> str:
         "decision":  ("提交复核决定", "`POST /api/v1/reviews/{id}/decision`", "HTTP", "human"),
         "eligible":  ("索引资格校验", "`indexing.is_indexable(card_id)`", "ASYNC", "normal"),
         "sweep":     ("定时补扫", "`workers/scheduler.py`", "ASYNC", "dashed"),
-        "request":   ("登记重建请求", "`indexing.request_rebuild()`", "DIRTY FLAG", "normal"),
-        "build":     ("构建全量快照", "`chunk_card() + vector_store`", "ASYNC", "normal"),
-        "activate":  ("原子切换索引", "`activate_build() + cleanup GC`", "KEY", "key_stable"),
+        "request":   ("登记更新或失效", "`indexing.request_update()`", "PER CARD", "normal"),
+        "build":     ("英文分块与向量复用", "`chunk_card() + vector_store`", "ASYNC", "normal"),
+        "activate":  ("按卡完整发布", "`publish_card_index()`", "KEY", "key_stable"),
         "search":    ("检索与问答", "`POST /api/v1/search`", "HTTP", "normal"),
         "read":      ("阅读卡片与原件", "`GET /api/v1/papers/{paper_id}/card`", "HTTP", "normal"),
         "list":      ("条件筛选列表", "`search/paper_search.py`", "HTTP", "normal"),
@@ -700,18 +700,17 @@ def build_engineering_fsm() -> str:
 
     # ---- 2. Col 1 -> Col 2 / Col 4 (2 edges) ----
     e("archive", "extract", [R("archive", 32), (506, 630), (506, 239), L("extract", 41)], "enqueue_full_extraction", (536, 214), width=2.0, pill_bg=LIME_TINT)
-    e("lifecycle", "request", [R("lifecycle", 41), (484, 939), (484, 1196), (1606, 1196), (1606, 264), L("request", 66)], "request_rebuild(reason, paper_id)", (1048, 1196), color=ORANGE, width=1.7)
+    e("lifecycle", "request", [R("lifecycle", 41), (484, 939), (484, 1196), (1606, 1196), (1606, 264), L("request", 66)], "request_update(reason, paper_id)", (1048, 1196), color=ORANGE, width=1.7)
 
-    # ---- 3. Col 2 internal (5 edges) ----
+    # ---- 3. Col 2 internal (4 edges) ----
     e("extract", "generate", [B("extract"), T("generate")], "text_file_id", (c2x, 317))
     e("generate", "bind", [B("generate"), T("bind")], "evidence", (c2x, 473))
-    e("bind", "translate", [B("bind"), T("translate")], "en · ok", (c2x, 629))
     e("rewrite", "bind", [L("rewrite", 28), (596, 860), (596, 560), L("bind", 50)], "persist_card", (596, 704), color=DARK, width=1.55, size=8.4)
     e("rewrite", "handoff", [B("rewrite"), T("handoff")], "2 repairs / no evidence", (c2x, 952), color=ORANGE)
 
     # ---- 4. Col 2 -> Col 3 / Col 4 (2 edges) ----
     e("bind", "reconcile", [R("bind", 34), (1002, 544), (1002, 239), L("reconcile", 41)], "reconcile_card", (1042, 294), width=2.0, pill_bg=LIME_TINT)
-    e("translate", "request", [R("translate", 60), (982, 726), (982, 1168), (1584, 1168), (1584, 248), L("request", 50)], "card_update · ref_id=zh_id (待评审)", (1256, 1168), color=OLIVE, width=1.65)
+    e("bind", "request", [R("bind", 60), (982, 570), (982, 1168), (1584, 1168), (1584, 248), L("request", 50)], "card_invalidated · old card_id", (1256, 1168), color=OLIVE, width=1.65)
 
     # ---- 5. Col 3 internal (7 edges) ----
     e("reconcile", "check", [B("reconcile", 110), T("check", 110)], "extracted", (col_x[2] + 110, 319))
@@ -729,12 +728,13 @@ def build_engineering_fsm() -> str:
     # ---- 7. Col 3 -> Col 4 (1 edge) ----
     e("eligible", "request", [R("eligible", 54), (1564, 896), (1564, 232), L("request", 34)], "is_indexable · card_update", (1558, 342), width=2.0, pill_bg=LIME_TINT)
 
-    # ---- 8. Col 4 internal (5 edges) ----
-    e("request", "build", [B("request"), T("build")], "request_rebuild", (c4x, 319))
-    e("build", "activate", [B("build"), T("activate")], "building", (c4x, 479))
-    e("activate", "search", [B("activate"), T("search")], "active", (c4x, 639), width=2.0, pill_bg=LIME_TINT)
+    # ---- 8. Col 4 internal (6 edges) ----
+    e("request", "build", [B("request"), T("build")], "request_update", (c4x, 319))
+    e("build", "activate", [B("build"), T("activate")], "ready", (c4x, 479))
+    e("activate", "search", [B("activate"), T("search")], "published", (c4x, 639), width=2.0, pill_bg=LIME_TINT)
     e("search", "read", [B("search"), T("read")], "citations.refs", (c4x, 801))
-    e("search", "list", [R("search", 56), (2028, 734), (2028, 1043), R("list", 41)], "filters", (2028, 922), color=OLIVE)
+    e("read", "translate", [B("read"), T("translate")], "lang=zh", (c4x, 936), color=OLIVE)
+    e("search", "list", [R("search", 56), (2028, 734), (2028, 1095), R("list", 41)], "filters", (2028, 922), color=OLIVE)
 
     # ---- 9. Col 4 -> Col 3 (1 edge) ----
     e("search", "eligible", [L("search", 26), (1596, 704), (1596, 874), R("eligible", 32)], "is_indexable", (1586, 756), color=OLIVE, width=1.55)
@@ -794,11 +794,11 @@ def build_state_machines() -> str:
         1920,
         1260,
         "CLB 核心对象状态机汇总（FSM）",
-        "展示 intake、papers、cards、anchors+reviews 与 index_builds 五大核心对象的状态迁移、守卫条件与终态边界。",
+        "展示 intake、papers、cards、anchors+reviews 与 英文索引 五大核心对象的状态迁移、守卫条件与终态边界。",
     )
     s.frame(
         "CLB 核心对象状态机汇总（FSM）",
-        "覆盖 intake · papers · cards · anchors + reviews · index_builds 五大核心实体迁移、并发守卫与终态约束",
+        "覆盖 intake · papers · cards · anchors + reviews · 英文索引 五大核心实体迁移、并发守卫与终态约束",
         "CLB // FSM-03 STATE MACHINES",
         "核心对象 FSM",
     )
@@ -847,19 +847,19 @@ def build_state_machines() -> str:
     s.node(1018, 372, 240, 74, "正常有效", ["`retracted_at IS NULL`", "当前版可提取/核验/检索"], kind="normal", title_size=13.5, sub_size=10.2)
     s.edge([(1258, 409), (1446, 409)], ORANGE, width=2.2)
     s.pill(1352, 391, "人工撤稿（全族生效）", fg=ORANGE, bg=WHITE, border=ORANGE, size=9.8)
-    s.node(1446, 372, 386, 74, "已撤稿（终态不回退）", ["retracted_at != NULL · 保留行与历史 stage", "同事务停双语卡+消单 · 查询立即过滤 · 通知 04"], kind="alert", badge="TERM", title_size=13.2, sub_size=10.0)
+    s.node(1446, 372, 386, 74, "已撤稿（终态不回退）", ["retracted_at != NULL · 保留行与历史 stage", "同事务停英文卡+消单 · 查询立即过滤 · 通知 04"], kind="alert", badge="TERM", title_size=13.2, sub_size=10.0)
 
     # Panel 03: cards (mid-left)
-    s.panel(44, 518, 900, 362, "03", "cards · 双语卡片版本（status）", "MAX 1 OK / LANG", LIME)
+    s.panel(44, 518, 900, 362, "03", "cards · 英文卡片版本（status）", "MAX 1 OK / PAPER", LIME)
     s.start_beacon(92, 628, "")
     s.edge([(103, 628), (144, 628)], DARK)
-    s.node(144, 588, 232, 80, "generating", ["英文 LLM 生成 / 局部修复", "或中文独立翻译中"], badge="RUNNING", code_id="status")
+    s.node(144, 588, 232, 80, "generating", ["英文 LLM 生成 / 局部修复", "保存前检查结构和引用"], badge="RUNNING", code_id="status")
     s.edge([(376, 628), (528, 628)], DARK, width=2.2)
     s.pill(452, 610, "结构与定位通过", bg=LIME_TINT, border=DARK, size=9.8)
-    s.node(528, 584, 368, 88, "ok（成卡成功）", ["部分唯一：(paper_id, lang) 至多 1 张", "同事务先置旧 ok → superseded"], kind="key", badge="KEY", code_id="status='ok'")
+    s.node(528, 584, 368, 88, "ok（成卡成功）", ["部分唯一：每篇文献 至多 1 张", "同事务先置旧 ok → superseded"], kind="key", badge="KEY", code_id="status='ok'")
 
     s.node(144, 718, 300, 82, "failed", ["结构非法 / 必需证据缺失 / 零锚点", "写 failures(cards) · 不交 03"], kind="alert", badge="FAIL", code_id="status='failed'")
-    s.node(528, 718, 368, 82, "superseded（已替代）", ["换版 / 全族撤稿 / 局部修复替旧版", "英文替代时旧中文译本连带 superseded"], kind="dashed", badge="RETIRED", code_id="status='superseded'")
+    s.node(528, 718, 368, 82, "superseded（已替代）", ["换版 / 全族撤稿 / 局部修复替旧版", "立即停用旧映射与旧版译文缓存"], kind="dashed", badge="RETIRED", code_id="status='superseded'")
     s.edge([(260, 668), (260, 718)], ORANGE, dashed=True)
     s.pill(200, 693, "校验/定位失败", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=9.4)
     s.edge([(712, 672), (712, 718)], ORANGE, dashed=True)
@@ -867,7 +867,7 @@ def build_state_machines() -> str:
 
     s.add(f'<rect x="64" y="816" width="860" height="48" rx="4" fill="{ORANGE_TINT}" stroke="{ORANGE}" stroke-width="1.2"/>')
     s.add(f'<text x="78" y="838" font-family="{FONT_SANS}" font-size="11.5" font-weight="700" fill="{DARK}">局部修复跨版本上限 2 轮：V1 判错 → 修成 V2 → 修成 V3 → 仍失败转人工，禁止自动生成 V4</text>')
-    s.add(f'<text x="78" y="855" font-family="{FONT_SANS}" font-size="10.8" fill="{OLIVE}">待评审：修复链计数持久化（链起点 / 已用轮次 / 触发 check_id）及中文卡独立通知约定</text>')
+    s.add(f'<text x="78" y="855" font-family="{FONT_SANS}" font-size="10.8" fill="{OLIVE}">待评审：修复链计数持久化（链起点 / 已用轮次 / 触发 check_id）及人工接管方式</text>')
 
     # Panel 04: anchors + reviews (mid-right)
     s.panel(976, 518, 900, 362, "04", "anchors & reviews · 校验与人工复核联动", "ATOMIC TX", ORANGE)
@@ -896,36 +896,26 @@ def build_state_machines() -> str:
     s.edge([(1210, 796), (1210, 817), (1770, 817), (1770, 796)], OLIVE, dashed=True, width=1.3, r=4)
 
     s.add(f'<rect x="996" y="828" width="860" height="36" rx="4" fill="{CANVAS}" stroke="{OLIVE}" stroke-width="1"/>')
-    s.add(f'<text x="1010" y="850" font-family="{FONT_SANS}" font-size="11.2" font-weight="700" fill="{DARK}">交接条件：全 verified 且无 pending → checked → is_indexable() → 04   |   超时不写 checks · round_no++ 丢弃迟到</text>')
+    s.add(f'<text x="1010" y="850" font-family="{FONT_SANS}" font-size="11.2" font-weight="700" fill="{DARK}">交接条件：整卡通过 且无 pending → checked → is_indexable() → 04   |   超时不写 checks · round_no++ 丢弃迟到</text>')
 
-    # Panel 05: index_builds (full width bottom)
-    s.panel(44, 904, 1832, 248, "05", "index_builds · 索引构建快照（status）", "UNIQUE ACTIVE · VEC0 GC", LIME)
-    # Trigger box
-    s.node(68, 982, 290, 128, "上游触发与防抖", ["card_update · version_change", "retraction · model_change", "initial · rebuild（持久化脏标记）", "短窗口防抖 · 巡检差异补登"], kind="dashed", badge="DIRTY FLAG", title_size=13.5, sub_size=10.3)
-    s.edge([(358, 1046), (400, 1046)], DARK, width=1.8)
-    s.start_beacon(412, 1046, "")
-    s.edge([(423, 1046), (464, 1046)], DARK, width=1.9)
-    # building
-    s.node(464, 994, 278, 104, "building", ["单飞执行（至多 1 个）", "全量筛选可索引中英文卡", "分块 + 嵌入写 card_embeddings"], badge="BUILDING", code_id="status='building'", title_size=14, sub_size=10.3)
-    # active
+    # Derived per-card availability, not a separate lifecycle table.
+    s.panel(44, 904, 1832, 248, "05", "英文索引 · 单卡可用性（按资格与完整性判断）", "PER CARD · SHARED VECTORS", LIME)
+    s.node(68, 982, 290, 128, "收到发布通知", ["03 · card_update", "至少一个锚点且全部核实", "或有登记的历史例外", "无未结工单，复查当前版本"], kind="dashed", badge="CHECK", title_size=13.5, sub_size=10.3)
+    s.edge([(358, 1046), (464, 1046)], DARK, width=1.9)
+    s.node(464, 994, 278, 104, "准备英文向量", ["同卡互斥 · 按段落切分", "复用相同输入与配置的向量", "准备中的内容不可检索"], badge="REUSE", title_size=14, sub_size=10.3)
     s.edge([(742, 1046), (864, 1046)], DARK, width=2.3)
-    s.pill(803, 1026, "无新触发", bg=LIME_TINT, border=DARK, size=9.8)
-    s.node(864, 992, 314, 108, "active（唯一在线快照）", ["切换事务复查脏标记", "推进纳入文献 stage → indexed", "自动收敛旧 failures(indexing)"], kind="key_stable", badge="ACTIVE", code_id="status='active'", title_size=13.8, sub_size=10.2)
-    # superseded
+    s.pill(803, 1026, "完整且有效", bg=LIME_TINT, border=DARK, size=9.8)
+    s.node(864, 992, 314, 108, "整卡已发布", ["事务内提交全部映射", "首次发布推进至 indexed", "中英文查询均命中英文段落"], kind="key_stable", badge="PUBLISHED", title_size=13.8, sub_size=10.2)
     s.edge([(1178, 1022), (1296, 1022)], DARK, width=2.0)
-    s.pill(1237, 1004, "被新切替", bg=CANVAS, border=DARK, size=9.6)
-    s.node(1296, 976, 250, 76, "superseded", ["旧构建退役 / 批次边界早停", "早停不写 failures"], kind="dashed", badge="RETIRED", title_size=13.2, sub_size=10.0)
-    # early stop from building -> superseded
+    s.pill(1237, 1004, "换版或撤稿", bg=CANVAS, border=DARK, size=9.6)
+    s.node(1296, 976, 250, 76, "立即隐藏", ["旧版与译文均不再展示", "历史问答快照保留"], kind="dashed", badge="RETIRED", title_size=13.2, sub_size=10.0)
     s.edge([(603, 994), (603, 964), (1421, 964), (1421, 976)], OLIVE, dashed=True, width=1.6, r=5)
-    s.pill(1012, 964, "批次边界 / 切换前发现更新触发 → 早停置 superseded（不记失败）", fg=DARK, bg=CARD_BG, border=OLIVE, size=9.6)
-    # failed
+    s.pill(1012, 964, "准备期间失效 → 丢弃迟到结果，不恢复旧版", fg=DARK, bg=CARD_BG, border=OLIVE, size=9.6)
     s.edge([(603, 1098), (603, 1122), (1296, 1122)], ORANGE, dashed=True, width=1.7, r=5)
-    s.pill(946, 1122, "构建失败 / 超时 → 保留旧 active · 写 failures(indexing, ref_id=build_id)", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=9.6)
-    s.node(1296, 1062, 250, 78, "failed", ["等待整包重试重建", "后续新 active 切后自动收敛"], kind="alert", badge="FAIL", title_size=13.2, sub_size=9.8)
-    # GC box
+    s.pill(946, 1122, "失败或超时 → failures · 只重试当前操作", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=9.6)
+    s.node(1296, 1062, 250, 78, "等待重试", ["保留已准备好的向量", "三次尝试后转人工"], kind="alert", badge="FAIL", title_size=13.2, sub_size=9.8)
     s.edge([(1546, 1014), (1592, 1014)], DARK, dashed=True, width=1.7)
-    s.edge([(1546, 1101), (1592, 1101)], DARK, dashed=True, width=1.7)
-    s.node(1592, 994, 260, 108, "异步成对清理 GC", ["`cleanup_obsolete_builds()`", "按 build_id 成对删除：", "card_embeddings (vec0)", "card_vectors + card_chunks"], kind="stable", badge="ASYNC GC", title_size=13.5, sub_size=10.0)
+    s.node(1592, 994, 260, 108, "延迟回收", ["到期清理旧映射与缓存", "确认无保留映射和在途引用", "先清元数据，再清向量本体"], kind="stable", badge="GC", title_size=13.5, sub_size=10.0)
 
     # Footer legend
     fy = 1192 + 34
@@ -937,7 +927,7 @@ def build_state_machines() -> str:
         ("gate", "门禁 / 人工 / 异常"),
         ("stable", "稳态 / 终态双框"),
         ("solid", "正向迁移"),
-        ("dash", "异步 / 早停 / 清理"),
+        ("dash", "异步 / 失效 / 清理"),
         ("orange_dash", "失败 / 驳回 / 撤稿"),
     ]:
         lx = s.legend_item_swatch(lx, fy, kind, lbl)

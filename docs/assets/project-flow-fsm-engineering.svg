@@ -123,12 +123,6 @@
 <text x="918.9" y="531" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">ASYNC</text>
 <text x="637" y="559.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">定位引用锚点</text>
 <text x="637" y="576.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">anchors.py · persist_card()</text>
-<rect x="624" y="666" width="330" height="82" rx="5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.8" stroke-dasharray="6 4"/>
-<text x="637" y="686" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">translate</text>
-<rect x="894.7" y="675" width="48.3" height="16.5" rx="2.5" fill="#62685C"/>
-<text x="918.9" y="687" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">ASYNC</text>
-<text x="637" y="715.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">生成中文译本</text>
-<text x="637" y="732.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">card_translation.translate_card()</text>
 <rect x="624" y="832" width="330" height="82" rx="5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="2.2"/>
 <path d="M624 837Q624 832 629 832H949Q954 832 954 837V838H624Z" fill="#FF5C00"/>
 <text x="637" y="852" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">rewrite</text>
@@ -184,15 +178,15 @@
 <text x="1143" y="1068.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">workers/scheduler.py</text>
 <rect x="1636" y="198" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <text x="1649" y="218" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">request</text>
-<rect x="1875.7" y="207" width="79.3" height="16.5" rx="2.5" fill="#62685C"/>
-<text x="1915.4" y="219" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">DIRTY FLAG</text>
-<text x="1649" y="247.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">登记重建请求</text>
-<text x="1649" y="264.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">indexing.request_rebuild()</text>
+<rect x="1889.5" y="207" width="65.5" height="16.5" rx="2.5" fill="#62685C"/>
+<text x="1922.2" y="219" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">PER CARD</text>
+<text x="1649" y="247.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">登记更新或失效</text>
+<text x="1649" y="264.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">indexing.request_update()</text>
 <rect x="1636" y="358" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <text x="1649" y="378" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">build</text>
 <rect x="1906.7" y="367" width="48.3" height="16.5" rx="2.5" fill="#62685C"/>
 <text x="1930.9" y="379" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">ASYNC</text>
-<text x="1649" y="407.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">构建全量快照</text>
+<text x="1649" y="407.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">英文分块与向量复用</text>
 <text x="1649" y="424.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">chunk_card() + vector_store</text>
 <rect x="1636" y="518" width="330" height="82" rx="5" fill="#212320" stroke="#212320" stroke-width="2.2"/>
 <rect x="1640" y="522" width="322" height="74" rx="3" fill="none" stroke="#D1F514" stroke-width="1.3"/>
@@ -201,8 +195,8 @@
 <text x="1649" y="538" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#D1F514">activate</text>
 <rect x="1904.4" y="527" width="34.6" height="16.5" rx="2.5" fill="#D1F514"/>
 <text x="1921.7" y="539" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#212320" text-anchor="middle">KEY</text>
-<text x="1651" y="567.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">原子切换索引</text>
-<text x="1651" y="584.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#D1F514">activate_build() + cleanup GC</text>
+<text x="1651" y="567.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">按卡完整发布</text>
+<text x="1651" y="584.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#D1F514">publish_card_index()</text>
 <rect x="1636" y="678" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <text x="1649" y="698" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">search</text>
 <rect x="1913.6" y="687" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
@@ -215,12 +209,18 @@
 <text x="1934.3" y="863" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
 <text x="1649" y="891.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">阅读卡片与原件</text>
 <text x="1649" y="908.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">GET /api/v1/papers/{paper_id}/card</text>
-<rect x="1636" y="1002" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
-<text x="1649" y="1022" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">list</text>
-<rect x="1913.6" y="1011" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
-<text x="1934.3" y="1023" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
-<text x="1649" y="1051.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">条件筛选列表</text>
-<text x="1649" y="1068.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">search/paper_search.py</text>
+<rect x="1636" y="948" width="330" height="82" rx="5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.8" stroke-dasharray="6 4"/>
+<text x="1649" y="968" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">translate</text>
+<rect x="1913.6" y="957" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
+<text x="1934.3" y="969" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
+<text x="1649" y="997.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">按需翻译与缓存</text>
+<text x="1649" y="1014.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">get_reading_card() · lang=zh</text>
+<rect x="1636" y="1054" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
+<text x="1649" y="1074" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">list</text>
+<rect x="1913.6" y="1063" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
+<text x="1934.3" y="1075" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
+<text x="1649" y="1103.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">条件筛选列表</text>
+<text x="1649" y="1120.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">search/paper_search.py</text>
 <rect x="586" y="1344" width="380" height="86" rx="5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="2.2"/>
 <path d="M586 1349Q586 1344 591 1344H961Q966 1344 966 1349V1350H586Z" fill="#FF5C00"/>
 <text x="599" y="1364" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">failure</text>
@@ -245,11 +245,10 @@
 <path d="M448.0 939.0L477.0 939.0Q484.0 939.0 484.0 946.0L484.0 1189.0Q484.0 1196.0 491.0 1196.0L1599.0 1196.0Q1606.0 1196.0 1606.0 1189.0L1606.0 271.0Q1606.0 264.0 1613.0 264.0L1636.0 264.0" fill="none" stroke="#FF5C00" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
 <path d="M789.0 280.0L789.0 354.0" fill="none" stroke="#212320" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M789.0 436.0L789.0 510.0" fill="none" stroke="#212320" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
-<path d="M789.0 592.0L789.0 666.0" fill="none" stroke="#62685C" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
 <path d="M624.0 860.0L603.0 860.0Q596.0 860.0 596.0 853.0L596.0 567.0Q596.0 560.0 603.0 560.0L624.0 560.0" fill="none" stroke="#212320" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-dark)"/>
 <path d="M789.0 914.0L789.0 990.0" fill="none" stroke="#FF5C00" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
 <path d="M954.0 544.0L995.0 544.0Q1002.0 544.0 1002.0 537.0L1002.0 246.0Q1002.0 239.0 1009.0 239.0L1130.0 239.0" fill="none" stroke="#212320" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
-<path d="M954.0 726.0L975.0 726.0Q982.0 726.0 982.0 733.0L982.0 1161.0Q982.0 1168.0 989.0 1168.0L1577.0 1168.0Q1584.0 1168.0 1584.0 1161.0L1584.0 255.0Q1584.0 248.0 1591.0 248.0L1636.0 248.0" fill="none" stroke="#62685C" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
+<path d="M954.0 570.0L975.0 570.0Q982.0 570.0 982.0 577.0L982.0 1161.0Q982.0 1168.0 989.0 1168.0L1577.0 1168.0Q1584.0 1168.0 1584.0 1161.0L1584.0 255.0Q1584.0 248.0 1591.0 248.0L1636.0 248.0" fill="none" stroke="#62685C" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
 <path d="M1240.0 280.0L1240.0 358.0" fill="none" stroke="#212320" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M1356.0 358.0L1356.0 280.0" fill="none" stroke="#212320" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-dark)"/>
 <path d="M1295.0 440.0L1295.0 518.0" fill="none" stroke="#FF5C00" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
@@ -264,7 +263,8 @@
 <path d="M1801.0 440.0L1801.0 518.0" fill="none" stroke="#212320" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M1801.0 600.0L1801.0 678.0" fill="none" stroke="#212320" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M1801.0 760.0L1801.0 842.0" fill="none" stroke="#212320" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
-<path d="M1966.0 734.0L2021.0 734.0Q2028.0 734.0 2028.0 741.0L2028.0 1036.0Q2028.0 1043.0 2021.0 1043.0L1966.0 1043.0" fill="none" stroke="#62685C" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
+<path d="M1801.0 924.0L1801.0 948.0" fill="none" stroke="#62685C" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
+<path d="M1966.0 734.0L2021.0 734.0Q2028.0 734.0 2028.0 741.0L2028.0 1088.0Q2028.0 1095.0 2021.0 1095.0L1966.0 1095.0" fill="none" stroke="#62685C" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
 <path d="M1636.0 704.0L1603.0 704.0Q1596.0 704.0 1596.0 711.0L1596.0 867.0Q1596.0 874.0 1589.0 874.0L1460.0 874.0" fill="none" stroke="#62685C" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
 <path d="M966.0 1387.0L1196.0 1387.0" fill="none" stroke="#FF5C00" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
 <path d="M448.0 518.0L461.0 518.0Q468.0 518.0 468.0 525.0L468.0 1281.0Q468.0 1288.0 475.0 1288.0L673.0 1288.0Q680.0 1288.0 680.0 1295.0L680.0 1344.0" fill="none" stroke="#FF5C00" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)" opacity="0.84"/>
@@ -311,22 +311,20 @@
 <text x="283.0" y="1015.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#FF5C00" text-anchor="middle">retraction</text>
 <rect x="459.7" y="205.0" width="152.5" height="18.0" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
 <text x="536.0" y="217.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">enqueue_full_extraction</text>
-<rect x="942.5" y="1187.0" width="211.0" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#FF5C00" stroke-width="1.15"/>
-<text x="1048.0" y="1199.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#FF5C00" text-anchor="middle">request_rebuild(reason, paper_id)</text>
+<rect x="945.4" y="1187.0" width="205.2" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#FF5C00" stroke-width="1.15"/>
+<text x="1048.0" y="1199.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#FF5C00" text-anchor="middle">request_update(reason, paper_id)</text>
 <rect x="744.9" y="308.0" width="88.2" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
 <text x="789.0" y="320.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">text_file_id</text>
 <rect x="756.6" y="464.0" width="64.8" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
 <text x="789.0" y="476.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">evidence</text>
-<rect x="757.8" y="620.0" width="62.5" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>
-<text x="789.0" y="632.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#62685C" text-anchor="middle">en · ok</text>
 <rect x="554.2" y="695.3" width="83.5" height="17.4" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
 <text x="596.0" y="706.9" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.4" font-weight="700" fill="#212320" text-anchor="middle">persist_card</text>
 <rect x="712.7" y="943.0" width="152.5" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#FF5C00" stroke-width="1.15"/>
 <text x="789.0" y="955.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#FF5C00" text-anchor="middle">2 repairs / no evidence</text>
 <rect x="992.0" y="285.0" width="99.9" height="18.0" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
 <text x="1042.0" y="297.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">reconcile_card</text>
-<rect x="1146.4" y="1159.0" width="219.2" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>
-<text x="1256.0" y="1171.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#62685C" text-anchor="middle">card_update · ref_id=zh_id (待评审)</text>
+<rect x="1157.5" y="1159.0" width="197.0" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>
+<text x="1256.0" y="1171.2" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#62685C" text-anchor="middle">card_invalidated · old card_id</text>
 <rect x="1204.7" y="310.0" width="70.7" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
 <text x="1240.0" y="322.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">extracted</text>
 <rect x="1335.3" y="310.0" width="41.4" height="18.0" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
@@ -347,14 +345,16 @@
 <text x="1040.0" y="807.0" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.5" font-weight="700" fill="#FF5C00" text-anchor="middle">rejected · repair</text>
 <rect x="1471.2" y="333.0" width="173.6" height="18.0" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
 <text x="1558.0" y="345.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">is_indexable · card_update</text>
-<rect x="1748.1" y="310.0" width="105.7" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
-<text x="1801.0" y="322.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">request_rebuild</text>
-<rect x="1768.6" y="470.0" width="64.8" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
-<text x="1801.0" y="482.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">building</text>
-<rect x="1774.5" y="630.0" width="53.1" height="18.0" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
-<text x="1801.0" y="642.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">active</text>
+<rect x="1751.0" y="310.0" width="99.9" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
+<text x="1801.0" y="322.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">request_update</text>
+<rect x="1777.4" y="470.0" width="47.2" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
+<text x="1801.0" y="482.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">ready</text>
+<rect x="1765.7" y="630.0" width="70.7" height="18.0" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
+<text x="1801.0" y="642.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">published</text>
 <rect x="1751.0" y="792.0" width="99.9" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
 <text x="1801.0" y="804.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">citations.refs</text>
+<rect x="1771.5" y="927.0" width="59.0" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>
+<text x="1801.0" y="939.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#62685C" text-anchor="middle">lang=zh</text>
 <rect x="1998.5" y="913.0" width="59.0" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>
 <text x="2028.0" y="925.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#62685C" text-anchor="middle">filters</text>
 <rect x="1541.9" y="747.0" width="88.2" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>

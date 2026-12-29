@@ -6,7 +6,7 @@ hide:
 # 项目流转专题
 
 !!! note "正式规则与待评审提案"
-    本页静态 FSM 图与交互沙盘均按当前 `01–04` 分层设计同步，节点说明和「待评审」标签明确区分**正式基线**与**待评审提案**。**沙盘演示与静图不等于正式规则**：`anchors.card_text` / `source_text` 快照、修复链计数持久化与人工接管、`ref_id=zh_card_id`、人工撤稿触发入口、`FR-106` 重跑起点，以及 `04` 拟增接口与默认参数等，在团队拍板前不覆盖 `docs/` 公共规范。
+    静图和沙盘演示目标流程，数据为模拟值，不是后端实测。正式规则见[产品需求](product-requirements.md)和[数据设计](data-design.md)。标注「待评审」的实现细节不属于已确认的范围。
 
 [汇报与评审版 FSM](#fsm-overview) · [核心对象状态机](#state-machines) · [工程对照版 FSM（27 节点）](#fsm-engineering) · [交互式架构沙盘（辅助回放）](#workbench) · [分阶段说明](#overview)
 
@@ -20,7 +20,7 @@ hide:
 
 ## 核心对象状态机汇总 { #state-machines }
 
-聚焦 `intake`、`papers`、`cards`、`anchors + reviews`、`index_builds` 五大核心对象的状态迁移、守卫条件与终态约束（如 `papers.stage` 单调不回退、`cards` 部分唯一 `ok`、`reviews` 原子裁决与 `index_builds` 早停/GC）。
+重点看文献进度、英文卡版本、核验与复核、索引发布之间的区别。成卡成功不等于核验通过，核验通过也不等于已经可检索。
 
 [![CLB 核心对象状态机汇总（FSM）](assets/project-flow-state-machines.svg){ .clb-fsm-img }](assets/project-flow-state-machines.svg)
 
@@ -38,6 +38,12 @@ hide:
 
 需要逐步观察库表字段变化或模拟失败回放时，选择下方场景，用左右方向键逐步执行。可切换到**业务拓扑**查看服务交接和异常回路，或在**数据拓扑**中追踪 15 张表的引用关系。右上角可切换深浅模式，点击「？」查看文献来源和模拟范围。
 
+**建议这样演示**：
+
+- **正常流程**：观察英文分块发布，再看中文问题命中英文卡片段落。首次查看中文生成译文，再次查看命中缓存，表中不增加卡片或向量。
+- **校验失败与局部修复**：首次核验失败时还没有可复用向量。对比**已发布卡片换版**，后者只改一段，复用四个向量，新算一个，五段出处全部换成新版。
+- **文献族撤稿**：先看查询立即排除失效卡，再看延迟清理；历史问答仍保留原证据。
+
 [在新窗口打开沙盘](assets/mission-control.html){ target="_blank" rel="noopener" } · [团队评审](#design-review) · [修改拓扑与 Agent 协作](#edit-topology) · [静态全景图](#overview)
 
 <iframe class="clb-workbench" src="assets/mission-control.html" title="CLB 文献流转、拓扑与方案评审" allowfullscreen></iframe>
@@ -49,7 +55,7 @@ hide:
 3. **异步讨论。** 在“方案评审”中导出 JSON，交给同事合并、回复并导回。相同记录只合并一次，双方的回复都会保留。并行修订按记录时间排列，采纳前请核对各版差异。
 4. **形成结论。** 采纳或结束讨论后，导出 Markdown 评审纪要，随文档变更提交审阅。变更正式生效前，请同步更新对应的需求、数据或接口文档和沙盘示例，并重新构建文档站。
 
-评审记录只保存在当前浏览器中。更换设备、浏览器或打开地址时，用 JSON 迁移。记录不实时同步，导出文件包含署名、意见与修订内容。设计讨论与论文校验的 `reviews` 工单相互独立，采纳提案不会改写业务数据或正式文档。
+评审记录只保存在当前浏览器中。英文单索引版与旧版分开保存，旧记录不会被覆盖。导入旧版 JSON 时，需确认节点和回放步骤仍匹配。更换设备、浏览器或打开地址时，用 JSON 迁移。记录不实时同步，导出文件包含署名、意见与修订内容。设计讨论与论文校验的 `reviews` 工单相互独立，采纳提案不会改写业务数据或正式文档。
 
 ### 修改拓扑与 Agent 协作 { #edit-topology }
 
@@ -78,7 +84,7 @@ python tools/topology.py --export gate
 python tools/topology.py --check clb-node-gate.json
 ```
 
-采纳后，从对应修订稿的预览中导出节点文件，核对当前版本与提案的差异。运行 `python tools/topology.py --apply clb-node-gate.json` 更新 `design-demos/01-spacex-mission-control.html` 内的节点，再运行 `python -m mkdocs build --strict`。文档站会复制同一份沙盘。工具只校验节点格式和目标关系，业务规则、数据库字段、分阶段流程图的走线以及六种场景的回放逻辑仍需分别核对。
+采纳后，从对应修订稿的预览中导出节点文件，核对当前版本与提案的差异。运行 `python tools/topology.py --apply clb-node-gate.json` 更新 `design-demos/01-spacex-mission-control.html` 内的节点，再运行 `python -m mkdocs build --strict`。文档站会复制同一份沙盘。工具只校验节点格式和目标关系，业务规则、数据库字段、分阶段流程图的走线以及七种场景的回放逻辑仍需分别核对。
 
 ## 1 全景图 { #overview }
 
@@ -111,19 +117,17 @@ python tools/topology.py --check clb-node-gate.json
 
 先检查文件哈希和强标识，再检查显式版本关系。仅有弱线索时保留 `needs_review`，等待人工确认。缺少年份等门禁失败项进入失败队列。对照[收件接口](interface-design.md)与沙盘的“元数据门禁拦截”场景，可检查门禁失败后的恢复方式。
 
-换版和人工撤稿共用 `paper_service.apply_paper_lifecycle_change()`。仅当前版本改变时才停用旧版本，撤稿则整族失效且不回退。01 在同一事务更新文献，协调 02 停用失效的双语卡、03 停止旧卡校验并调用幂等 `reviews.cancel_pending_for_card(card_id)` 取消未结工单。提交后只对未撤稿、已归档的新当前版本投递全文提取，索引通知见第 9 节。人工撤稿触发入口（HTTP 接口或运维命令）与 `FR-106` 人工改判重跑起点对齐（直接 `persist_and_archive()` 还是重跑判重）均**待评审**。
+换版和人工撤稿共用 `paper_service.apply_paper_lifecycle_change()`。仅当前版本改变时才停用旧版本，撤稿则整族失效且不回退。01 在同一事务更新文献，协调 02 停用失效的英文卡、03 停止旧卡校验并调用幂等 `reviews.cancel_pending_for_card(card_id)` 取消未结工单。提交后只对未撤稿、已归档的新当前版本投递全文提取，索引通知见第 9 节。人工撤稿触发入口（HTTP 接口或运维命令）与 `FR-106` 人工改判重跑起点对齐（直接 `persist_and_archive()` 还是重跑判重）均**待评审**。
 
 ## 4 归档与全文提取
 
 归档后，只有未撤稿、原件完整的当前版本进入 MinerU 全文提取。一次尝试对应一条 `extractions` 记录，正文、版式和图表登记在 `files` 中。作者关键词按原文顺序保存。
 
-## 5 英文主卡片、锚点与中文译本
+## 5 英文主卡片与锚点
 
-02 先检查[五节规范](card-content-standard.md)及证据覆盖。零锚点、结果或结论非空段落缺少证据、必需引文无法唯一定位都会使本次成卡 `failed`，禁止写 `ok`。英文卡和锚点提交后并行启动 `checks.reconcile_card(card_id)` 与翻译。
+02 按[五节规范](card-content-standard.md)生成英文主卡片。零锚点、结果或结论非空段缺少证据、必需引文无法唯一定位时，不能保存为成功。英文卡和锚点提交后只交 03，不启动翻译。
 
-中文沿用英文锚点和正文哈希。保存成功后，02 调用 `indexing.request_rebuild(reason='card_update', ref_id=中文卡编号)`。英文通过前，译本没有索引资格。英文通过后 03 再通知，译本晚到由 02 补通知。通知失败只需补发。
-
-自动 `fail` 或人工 `rejected` 后，02 拟通过 `cards.repair_card(card_id, check_id)` 接收失败记录。模型读整节，只返回目标段，纯定位错误只修引文。新版本重建全部锚点并交 03 整卡复校，中文独立重译。每条修复链最多自动修两轮，V3 仍失败则保留争议、停止索引并转人工，不自动生成 V4。技术重试和重复投递不重复扣次。
+自动 `fail` 或人工 `rejected` 后，02 拟通过 `cards.repair_card(card_id, check_id)` 接收失败记录。模型读整节，只返回目标段，纯定位错误只修引文。新版本重建全部锚点并交 03 整卡复校。每条修复链最多自动修两轮，V3 仍失败则保留争议、停止索引并转人工，不自动生成 V4。技术重试和重复投递不重复扣次。
 
 ## 6 校验与人工复核 { #verification }
 
@@ -131,19 +135,18 @@ python tools/topology.py --check clb-node-gate.json
 
 `POST /api/v1/reviews/{id}/decision` 仅允许对当前卡的 `pending` 工单原子提交一次。通过后追加人工校验并重新协调。驳回时追加人工 `fail` 并在同一事务调用幂等 `reviews.cancel_pending_for_card(card_id)` 取消该卡其余待办，提交后用这条人工记录的编号发起局部修复。自动 `fail`、02 替换旧卡及 01 换版/撤稿同样调用 `reviews.cancel_pending_for_card(card_id)`。
 
-**03 → 04 完整交接**：唯一协调入口 `services/verification/checks.py → reconcile_card(card_id)` 在满足核验条件（至少一个锚点且全部 `verified`，或由迁移记录或名单确认的存量零锚点版本）且无 `pending` 工单后，单向推进历史里程碑 `papers.stage='checked'`，调用 `services/indexing/indexing.py → is_indexable(card_id)`；通过后调用 `indexing.request_rebuild(reason='card_update', ref_id=card_id)` 交接 04。
+**03 → 04**：整卡至少有一个锚点且全部核实（仅已登记的历史零锚点例外可免），无未结工单，才推进至 `checked`。提交后复查索引资格，通过则通知 04 更新这张英文卡。
 
-**跨模块建议（待评审）**：02 拟在 `anchors` 增加不可变的 `card_text` 和 `source_text`，03 拟优先读取。修复链持久化、超限人工接管和 04 接收中文卡编号的约定仍需确认。
+**待评审**：成卡时保存不可变的双侧证据快照、修复链计数持久化及人工接管方式。
 
-## 7 项目、索引、检索与问答
+## 7 索引、检索与双语阅读
 
-项目关联指向文献族根行。每次更新由 `workers/indexing_worker.py` 消费持久化待重建脏标记，经短窗口防抖后单飞全量重建（同一时刻至多一个 `building`）；批次边界若发现更新触发则提前中止并置 `superseded`（不写 `failures`），切换事务内再次复查脏标记。全部成功且无更新触发时，原子切换唯一 `status='active'` 构建、推进纳入文献的 `papers.stage='indexed'` 并自动收敛此前未解决的 `failures(module='indexing')`；提交后异步调用 `cleanup_obsolete_builds()` 成对清理旧构建的 `card_embeddings`（`vec0`，无外键级联）、`card_vectors` 与 `card_chunks`。
+1. **发布英文索引**。按段落切分目标英文卡，输入和模型配置一致时复用向量。全部就绪后复查资格，一次提交该版全部映射。只改出处时不重算向量。
+2. **跨语言检索**。中英文问题均检索已发布的有效英文分块，引用来自本次英文命中。只筛选时直接返回未撤稿的当前文献，不依赖索引。
+3. **生成回答**。默认用中文，也可指定英文。没有有效命中则提示无结果，不调用回答模型。回答不依赖卡片译文。
+4. **阅读卡片**。默认展示英文，选择中文才查本版缓存，未命中才翻译。失败时保留英文。两种视图共用相同原文引用；换版或撤稿后，旧缓存和迟到译文都不能展示。
 
-`POST /api/v1/search` 在无查询文本时走独立筛选分支返回当前未撤稿文献列表（不调 embedding、不查索引）；有文本时按 `active` 构建模型检索或问答。双语去重保留同一语言内同一 `block_id` 拆出的全部 `seq` 分块，仅对同一 `paper_id + block_id` 的跨语言重复保留高分代表语言并标出 `available_langs`。问答（`mode='qa'`）按 `card_chunks.tokens` 执行 `qa_context_max_tokens` 上下文预算，答案只能引用本次有效命中。
-
-阅读页用 `GET /api/v1/papers/{paper_id}/card` 读取当前版本；后台按卡片和校验记录编号追溯失败原因。
-
-**04 优化提案（待评审）**：拟增原件 PDF Range 流 `GET /api/v1/files/{file_id}/content` 与历史问答回放 `GET /api/v1/chat-logs`；检索侧拟增加内部过采样召回 `min(top_k * 2, max_candidates)` 与空 `query` 分页参数 `cursor`/`limit`；另待确认是否拆分 `GET /api/v1/papers`、`filters.keywords` 与 `domains` 重叠、`top_k` 默认值（8 vs 20）、`session_id` 多轮上下文，以及直访已撤稿卡片旧链接行为（带 `retracted_at` 提示 vs `404`/`410`）。详见 `流程梳理/04-索引与使用-结构梳理.md` §8。
+约束与验收见[产品需求 FR-503 至 FR-507](product-requirements.md#fr-503)，展示细节见[卡片内容规范](card-content-standard.md)。
 
 ## 8 后续方向
 
@@ -151,6 +154,6 @@ python tools/topology.py --check clb-node-gate.json
 
 ## 9 异常与运维
 
-换版或撤稿提交后，01 调用 `indexing.request_rebuild(reason, ref_id)`，传触发变更的 `paper_id`，写入持久化待重建脏标记。查询和阅读立即排除失效内容。01 和 03 均不删除 `active` 分块或向量；04 经短窗口防抖、单飞合并请求并在批次边界早停过时构建，成功切换至完整新构建后自动收敛此前未解决的 `indexing` 失败记录，并异步成对清理旧构建的 `card_embeddings`（`vec0`）、`card_vectors` 与 `card_chunks`。通知丢失由巡检比对差异补登。
+换版只屏蔽被替代的版本，撤稿屏蔽全族，替换卡片只停用旧卡。查询即时过滤，不等通知或清理。失效分块到期后，确认没有其他映射或在途任务引用才回收向量。
 
-按 `module + ref_id` 合并未解决失败。重试复用已完成产物，写入前复查轮次和有效状态。可通过“迟到结果保护”与“文献族撤稿”核对当前指针、索引快照和历史记录的边界，字段与约束见[数据与记录设计](data-design.md)。
+更新和失效分别重试，同一卡串行。巡检补漏时跳过在途任务和待人工处理的失败记录。对照“迟到结果保护”和“文献族撤稿”查看当前状态与历史记录，字段见[数据与记录设计](data-design.md)。

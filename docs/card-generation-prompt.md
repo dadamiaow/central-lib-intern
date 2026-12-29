@@ -2,7 +2,7 @@
 
 本文固定**英文主卡片生成任务**的 system 提示词与 user 消息模板，是[卡片内容规范](card-content-standard.md)在模型调用环节的落地；分节内容标准见该规范 §6.1。内容规则以卡片内容规范为准；修改提示词时应同步核对该规范。
 
-中文译本是独立任务，只读取英文主卡片，不读取 PDF；不生成领域或证据，也不翻译作者关键词。其提示词另行规范，不在本页。
+本页只约定英文成卡和局部修复。中文问答以命中的英文片段为依据；中文阅读视图只在用户切换时翻译当前已发布英文卡，遵循[卡片展示规范](card-content-standard.md)。两者均不调用成卡提示词。
 
 ## 1 存放与调用
 
@@ -21,7 +21,7 @@
 clb/prompts/card_generation.en.system.txt
 clb/prompts/card_generation.en.user.txt
         ↓ 卡片生成任务读取并渲染占位符
-domain/cards.py → adapters/llm.py（system + user messages）
+src/services/cards/cards.py → src/integrations/llm_client.py（规划）
         ↓
 模型返回 JSON → 结构校验、原文定位 → 写 cards
 ```
@@ -49,7 +49,7 @@ domain/cards.py → adapters/llm.py（system + user messages）
 - `paper_text` 必须与锚点定位使用的提取文本一致；`quote` 的逐字匹配与 `after` 的定位均由服务端完成。
 - `keywords` 不在模型输出中：它由提取阶段从文章作者关键词识别，写入 `extractions.keywords` 并回写 `papers.keywords`（见 [PRD FR-203](product-requirements.md#fr-203)）。卡片生成任务不生成、改写、翻译或补写关键词；`domains` 仍由模型从配置词条中选取。
 - 提示词约束不能代替服务端校验。模型返回后至少校验：JSON 结构（顶层恰为 `tldr`、`sections`、`domains`，不得含 `keywords`）；五个节的 key、heading 与顺序；`block.id` 唯一；`citations[].after` 在所属 `text` 中恰好出现一次；`evidence[].quote` 能在 `paper_text` 中逐字找到；`number` 候选的 `value`/`unit`；`domains` 是否来自配置白名单。任何一项不通过都不得写 `ok`。
-- 证据候选全部无法定位时，本次英文主卡片生成按失败处理，不得静默删证据、删句后写入成功。
+- 没有有效锚点、关键段缺少引用或必需证据无法唯一定位时，本次英文主卡片生成按失败处理，不得静默删证据、删句后写入成功。
 
 ## 5 局部修复（独立调用）
 
