@@ -73,8 +73,8 @@
   <rect x="42" y="669" width="1517" height="193" rx="6" fill="#e4ece9"/>
   <text x="66" y="712" class="sub">后台失败   ↺ 原收件记录</text>
   <text x="396" y="712" class="note">门禁失败时 decision 为空，记录 failures。按原 intake 恢复最早未完成步骤，复用已完成产物。</text>
-  <text x="66" y="768" class="sub">人工确认   → 判重</text>
-  <text x="396" y="768" class="note">needs_review 不进入失败队列。由 POST /api/v1/intakes/{id}/decision 提交改判。</text>
-  <text x="66" y="824" class="sub">当前版本改变   → 04</text>
-  <text x="396" y="824" class="note">由 paper_service.apply_paper_lifecycle_change() 协调停用旧卡、取消工单，提交后通知重建。</text>
+  <text x="66" y="768" class="sub">人工确认   → 落库归档</text>
+  <text x="396" y="768" class="note">needs_review 不进入失败队列。提交人工结论后直接落库归档，不再自动判重。</text>
+  <text x="66" y="824" class="sub">换版或撤稿   → 04</text>
+  <text x="396" y="824" class="note">换版只隐藏旧版，管理员撤稿则隐藏整篇论文。停用相关卡片、取消未结工单，通知 04 屏蔽失效映射。</text>
 </svg>
