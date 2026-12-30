@@ -405,44 +405,44 @@ def build_overview_fsm() -> str:
 
     # Stage 02 nodes (cx=728)
     s.node(548, 224, 360, 90, "MinerU 全文提取", ["正文 · 版式 · 图表 + 原序作者关键词", "仅处理未撤稿完整归档当前版"], badge="WORKER", code_id="stage → extracted")
-    s.node(548, 376, 360, 108, "英文主卡与证据锚点", ["schema=2 固定五节 · 证据覆盖检查", "零锚点 / 关键段缺证据禁止写 ok", "stage → carded · 提交后交 03 核验"], kind="key", badge="KEY", code_id="persist_card()")
+    s.node(548, 376, 360, 108, "英文主卡与证据锚点", ["schema=2 固定五节 · 每非空段须有锚点", "保存不可变 anchors.source_text 证据", "stage → carded · 提交后交 03 核验"], kind="key", badge="KEY", code_id="persist_card()")
     s.edge([(728, 314), (728, 376)], DARK)
     s.pill(728, 345, "text_file_id + layout", bg=CANVAS, border=DARK, size=10, mono=True)
     s.node(548, 558, 360, 104, "旧卡失效通知", ["卡片被替代或来源提取过期", "只停用失效版本，不重新计算向量", "旧版中文视图同时失效"], kind="dashed", badge="ASYNC", code_id="card_invalidated")
     s.edge([(728, 484), (728, 558)], OLIVE, dashed=True)
     s.pill(728, 521, "若有旧卡失效", fg=OLIVE, bg=CARD_BG, border=OLIVE, size=10)
-    # Pending review strip in Stage 02
-    s.add(f'<rect x="533" y="688" width="390" height="58" rx="4" fill="{ORANGE_TINT}" stroke="{ORANGE}" stroke-width="1.2" stroke-dasharray="5 3"/>')
-    s.add(f'<rect x="545" y="698" width="54" height="17" rx="2.5" fill="{ORANGE}"/>')
-    s.add(f'<text x="572" y="710" font-family="{FONT_SANS}" font-size="10" font-weight="700" fill="{WHITE}" text-anchor="middle">待评审</text>')
-    s.add(f'<text x="607" y="711" font-family="{FONT_MONO}" font-size="10.5" font-weight="700" fill="{DARK}">anchors.card_text / source_text</text>')
-    s.add(f'<text x="545" y="733" font-family="{FONT_SANS}" font-size="11" fill="{OLIVE}">不可变双侧快照列、修复链持久化计数及人工接管</text>')
+    # Batch repair task persistence strip in Stage 02
+    s.add(f'<rect x="533" y="688" width="390" height="58" rx="4" fill="{LIME_TINT}" stroke="{DARK}" stroke-width="1.2"/>')
+    s.add(f'<rect x="545" y="698" width="54" height="17" rx="2.5" fill="{DARK}"/>')
+    s.add(f'<text x="572" y="710" font-family="{FONT_MONO}" font-size="9.6" font-weight="700" fill="{LIME}" text-anchor="middle">REPAIR</text>')
+    s.add(f'<text x="607" y="711" font-family="{FONT_MONO}" font-size="10.5" font-weight="700" fill="{DARK}">cards.repair_json / prev_id</text>')
+    s.add(f'<text x="545" y="733" font-family="{FONT_SANS}" font-size="10.8" fill="{OLIVE}">原卡记录批次数与分段进度，修齐后一次换版</text>')
 
     # Stage 03 nodes (slightly narrower on right so approved return loop stays strictly inside panel x=1407)
-    s.node(1002, 224, 344, 84, "校验协调 reconcile", ["唯一幂等入口 · 不以 stage 作条件", "驱动待校验锚点 / 复核 / 交接 04"], badge="IDEMPOTENT", code_id="checks.reconcile_card()")
-    s.node(1002, 364, 344, 102, "逐锚点 LLM 自动校验", ["完整句 vs 原文 · round_no 轮次保护", "丢弃迟到旧轮次 · 超时写 failures"], kind="key", badge="KEY", code_id="check_next_anchor()")
+    s.node(1002, 224, 344, 84, "校验协调 reconcile", ["汇总全卡段落结论 · 不以 stage 作条件", "复用未改段 / 开单 / 批量退回 / 交 04"], badge="IDEMPOTENT", code_id="checks.reconcile_card()")
+    s.node(1002, 364, 344, 102, "按段联合 LLM 校验", ["整段+引用+全部证据一次核验", "错段不中断 · 超时记 card_id:block_id"], kind="key", badge="KEY", code_id="check_next_block()")
     s.edge([(1082, 308), (1082, 364)], DARK)
-    s.pill(1046, 336, "extracted", bg=CANVAS, border=DARK, size=9.6, mono=True)
+    s.pill(1046, 336, "unchecked", bg=CANVAS, border=DARK, size=9.6, mono=True)
     s.edge([(1278, 364), (1278, 308)], DARK, dashed=True)
-    s.pill(1312, 336, "pass → verified", fg=DARK, bg=LIME_TINT, border=DARK, size=9.4, mono=True)
-    s.node(1002, 524, 344, 96, "人工复核工单 pending", ["uncertain 同事务写 check + 建单", "pending 期间暂停索引 · 原子裁决", "rejected 取消其余待办并触发修复"], kind="human", badge="HUMAN", code_id="GET/POST /reviews")
+    s.pill(1312, 336, "block verdict", fg=DARK, bg=LIME_TINT, border=DARK, size=9.0, mono=True)
+    s.node(1002, 524, 344, 96, "按段人工复核 pending", ["初核后每存疑段开 1 单 · 原子裁决", "驳回不消他单 · 收齐裁决再汇总", "可直开归档 PDF，无需等索引发布"], kind="human", badge="HUMAN", code_id="GET/POST /reviews")
     s.edge([(1174, 466), (1174, 524)], ORANGE, dashed=True)
-    s.pill(1174, 495, "uncertain 同事务建单", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=9.8)
-    # approved return loop strictly inside Stage 03 panel (right edge 1407)
+    s.pill(1174, 495, "初核收齐后按段开单", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=9.6)
+    # approved / rejected return loop strictly inside Stage 03 panel (right edge 1407)
     s.edge([(1346, 572), (1380, 572), (1380, 286), (1346, 286)], DARK, dashed=True)
-    s.pill(1372, 429, "approved", fg=DARK, bg=LIME_TINT, border=DARK, size=8.8, mono=True)
+    s.pill(1372, 429, "裁决汇总", fg=DARK, bg=LIME_TINT, border=DARK, size=8.6)
     # terminal node
-    s.node(1002, 658, 344, 82, "转人工接管（终态）", ["V3 仍失败保留 disputed · 禁入索引", "不自动生成 V4 · 接管方式待评审"], kind="alert", badge="TERM", code_id="02 → 03 handoff")
+    s.node(1002, 658, 344, 82, "超限或无依据（接管/停止）", ["两轮耗尽或 null：自动判错交人工", "人工已驳回则停止不发布 · 无 V4"], kind="alert", badge="TERM", code_id="02 → 03 handoff")
 
     # Stage 04 nodes (cx=1656)
     s.node(1476, 224, 360, 86, "登记单卡任务", ["区分更新和失效，同一卡片串行", "核对当前版本及资格，巡检补漏"], badge="PER CARD", code_id="request_update()")
-    s.node(1476, 354, 360, 96, "准备英文分块与向量", ["只切分本卡英文正文", "相同输入和模型配置复用向量", "只补缺失，出处指向当前版本"], badge="REUSE", code_id="indexing_worker")
+    s.node(1476, 354, 360, 96, "准备英文分块与向量", ["按陈述切块并绑 anchor_ids", "相同输入和模型配置复用向量", "过渡文字不单建向量，出处指向新版"], badge="REUSE", code_id="indexing_worker")
     s.edge([(1656, 310), (1656, 354)], DARK)
     s.pill(1656, 332, "仅更新合格卡", bg=CANVAS, border=DARK, size=9.8)
     s.node(1476, 494, 360, 100, "整卡发布", ["复查资格和向量本体", "一次提交全部映射，推进至 indexed", "失败只重试本卡，失效立即过滤"], kind="key_stable", badge="PUBLISHED", code_id="publish_card_index()")
     s.edge([(1656, 450), (1656, 494)], DARK)
     s.pill(1656, 472, "全部完成", bg=LIME_TINT, border=DARK, size=9.8)
-    s.node(1476, 636, 360, 106, "跨语言检索与阅读", ["中英文问题都检索英文证据", "默认中文回答，可切换英文", "中文阅读按需翻译并缓存，引用不变"], kind="stable", badge="READ / QA", code_id="POST /api/v1/search")
+    s.node(1476, 636, 360, 106, "跨语言检索与阅读", ["中英文检索英文证据 · 预算内作答", "证据不足明示 · session_id 单轮分组", "中文阅读按编号标记恢复引用并缓存"], kind="stable", badge="READ / QA", code_id="POST /api/v1/search")
     s.edge([(1656, 594), (1656, 636)], DARK)
     s.pill(1656, 615, "当前版可用", bg=LIME_TINT, border=DARK, size=9.6)
 
@@ -473,22 +473,22 @@ def build_overview_fsm() -> str:
         if i < 3:
             s.edge([(nx + 124, by + 98), (nx + 141, by + 98)], ORANGE if i == 0 else DARK, width=1.6, r=2)
     s.add(f'<rect x="{bx[0]+18}" y="{by+150}" width="{bw-36}" height="48" rx="4" fill="{CANVAS}" stroke="{OLIVE}" stroke-width="1"/>')
-    s.add(f'<text x="{bx[0]+30}" y="{by+171}" font-family="{FONT_SANS}" font-size="11.5" font-weight="700" fill="{DARK}">覆盖：intake / extractions / cards / checks / indexing（按 ref_id 幂等合并）</text>')
-    s.add(f'<text x="{bx[0]+30}" y="{by+189}" font-family="{FONT_SANS}" font-size="11" fill="{OLIVE}">不包含：needs_review、人工复核工单 reviews、同步问答失败</text>')
+    s.add(f'<text x="{bx[0]+30}" y="{by+171}" font-family="{FONT_SANS}" font-size="11.0" font-weight="700" fill="{DARK}">覆盖：intake / extractions / cards(含 repair·commit) / checks(card:block) / indexing</text>')
+    s.add(f'<text x="{bx[0]+30}" y="{by+189}" font-family="{FONT_SANS}" font-size="10.8" fill="{OLIVE}">不包含：needs_review、人工复核工单 reviews、同步问答与阅读翻译失败</text>')
     # Vertical connector stub up to stage 01
     s.edge([(264, 822), (264, 768)], ORANGE, dashed=True, width=1.6)
 
-    # BUS-B: Local repair loop (03 -> 02 -> 03)
-    s.panel(bx[1], by, bw, bh, "BUS-B", "局部修复回路 (03 → 02 → 03)", "≤ 2 ROUNDS", ORANGE)
-    steps_b = [("fail / 驳回", "取消同卡待办"), ("核对原文", "纯定位仅修引"), ("读整节改单段", "只返回目标段"), ("替旧卡复校", "重建全部锚点")]
+    # BUS-B: Batch local repair & incremental verify loop (03 -> 02 -> 03)
+    s.panel(bx[1], by, bw, bh, "BUS-B", "批量局部修复与增量复校 (03 → 02 → 03)", "≤ 2 ROUNDS", ORANGE)
+    steps_b = [("收齐汇总退回", "传 check_ids 列表"), ("逐段独立修复", "只传本段与证据"), ("一次合并换版", "全卡锚点换新号"), ("新版增量校验", "未改通过段 reuse")]
     for i, (t, sub) in enumerate(steps_b):
         nx = bx[1] + 18 + i * 141
         s.node(nx, by + 64, 124, 68, t, [sub], kind=("alert" if i == 0 else ("key" if i == 2 else "normal")), title_size=12.4, sub_size=10.0)
         if i < 3:
             s.edge([(nx + 124, by + 98), (nx + 141, by + 98)], DARK, width=1.6, r=2)
-    s.add(f'<rect x="{bx[1]+18}" y="{by+150}" width="{bw-36}" height="48" rx="4" fill="{ORANGE_TINT}" stroke="{ORANGE}" stroke-width="1.1"/>')
-    s.add(f'<text x="{bx[1]+30}" y="{by+171}" font-family="{FONT_SANS}" font-size="11.5" font-weight="700" fill="{DARK}">跨版本累计两轮：V1 → V2 → V3 仍失败则转人工，禁止自动生成 V4</text>')
-    s.add(f'<text x="{bx[1]+30}" y="{by+189}" font-family="{FONT_SANS}" font-size="11" fill="{OLIVE}">技术重试不扣修复轮次  ·  待评审：修复链计数持久化与 03 补扫防重启</text>')
+    s.add(f'<rect x="{bx[1]+18}" y="{by+150}" width="{bw-36}" height="48" rx="4" fill="{LIME_TINT}" stroke="{DARK}" stroke-width="1.1"/>')
+    s.add(f'<text x="{bx[1]+30}" y="{by+171}" font-family="{FONT_SANS}" font-size="11.2" font-weight="700" fill="{DARK}">原卡 cards.repair_json 跟踪批次数（≤2 轮）：超限或 null 按规则复核或停止</text>')
+    s.add(f'<text x="{bx[1]+30}" y="{by+189}" font-family="{FONT_SANS}" font-size="10.8" fill="{OLIVE}">技术重试按段续跑不扣轮次  ·  驳回一段不消他单  ·  禁止自动生成 V4</text>')
     # Vertical stub tying to Stage 03 terminal / Stage 02
     s.edge([(1192, 768), (1192, 822)], ORANGE, dashed=True, width=1.6)
 
@@ -594,19 +594,19 @@ def build_engineering_fsm() -> str:
         "generate":  ("生成英文主卡", "`DeepSeek · ensure_en_card()`", "KEY", "key"),
         "bind":      ("定位引用锚点", "`anchors.py · persist_card()`", "ASYNC", "normal"),
         "translate": ("按需翻译与缓存", "`get_reading_card() · lang=zh`", "HTTP", "dashed"),
-        "rewrite":   ("局部修复目标段", "`cards.repair_card(card_id,check_id)`", "ASYNC", "alert"),
-        "handoff":   ("转人工处理（终态）", "`≤ 2 repairs · 待评审`", "TERM", "alert"),
-        "reconcile": ("协调校验", "`checks.reconcile_card(card_id)`", "IDEMPOTENT", "normal"),
-        "check":     ("校验锚点", "`DeepSeek · check_next_anchor()`", "KEY", "key"),
-        "queue":     ("查看复核队列", "`GET /api/v1/reviews`", "HTTP", "human"),
-        "decision":  ("提交复核决定", "`POST /api/v1/reviews/{id}/decision`", "HTTP", "human"),
+        "rewrite":   ("批量局部修复", "`cards.repair_card(card_id,check_ids)`", "ASYNC", "alert"),
+        "handoff":   ("超限接管或停止", "`2 rounds / null → 复核或停止`", "TERM", "alert"),
+        "reconcile": ("协调与汇总", "`checks.reconcile_card(card_id)`", "IDEMPOTENT", "normal"),
+        "check":     ("按段联合校验", "`DeepSeek · check_next_block()`", "KEY", "key"),
+        "queue":     ("按段复核队列", "`GET /api/v1/reviews`", "HTTP", "human"),
+        "decision":  ("按段提交裁决", "`POST /api/v1/reviews/{id}/decision`", "HTTP", "human"),
         "eligible":  ("索引资格校验", "`indexing.is_indexable(card_id)`", "ASYNC", "normal"),
         "sweep":     ("定时补扫", "`workers/scheduler.py`", "ASYNC", "dashed"),
         "request":   ("登记更新或失效", "`indexing.request_update()`", "PER CARD", "normal"),
-        "build":     ("英文分块与向量复用", "`chunk_card() + vector_store`", "ASYNC", "normal"),
+        "build":     ("陈述分块与向量复用", "`chunk_card() + anchor_ids`", "ASYNC", "normal"),
         "activate":  ("按卡完整发布", "`publish_card_index()`", "KEY", "key_stable"),
         "search":    ("检索与问答", "`POST /api/v1/search`", "HTTP", "normal"),
-        "read":      ("阅读卡片与原件", "`GET /api/v1/papers/{paper_id}/card`", "HTTP", "normal"),
+        "read":      ("阅读卡片与原件", "`/papers/{id}/card · /files/{id}/content`", "HTTP", "normal"),
         "list":      ("条件筛选列表", "`search/paper_search.py`", "HTTP", "normal"),
         "failure":   ("失败队列", "`GET /api/v1/failures`", "HTTP", "alert"),
         "retry":     ("重试任务", "`POST /api/v1/failures/{id}/retry`", "HTTP", "normal"),
@@ -616,7 +616,7 @@ def build_engineering_fsm() -> str:
         2200,
         1540,
         f"CLB 全链路业务拓扑 · 工程对照版（{len(svc_ids)} 节点 / {len(svc_edges)} 条连线）",
-        "与 tools/topology.py 严格对齐的完整 27 个服务节点与 43 条服务连线静态工程对照图。",
+        "与 tools/topology.py 严格对齐的完整 27 个服务节点与 42 条服务连线静态工程对照图。",
     )
     s.frame(
         f"CLB 全链路业务拓扑 · 工程对照版（{len(svc_ids)} 节点 / {len(svc_edges)} 连线）",
@@ -706,24 +706,23 @@ def build_engineering_fsm() -> str:
     e("extract", "generate", [B("extract"), T("generate")], "text_file_id", (c2x, 317))
     e("generate", "bind", [B("generate"), T("bind")], "evidence", (c2x, 473))
     e("rewrite", "bind", [L("rewrite", 28), (596, 860), (596, 560), L("bind", 50)], "persist_card", (596, 704), color=DARK, width=1.55, size=8.4)
-    e("rewrite", "handoff", [B("rewrite"), T("handoff")], "2 repairs / no evidence", (c2x, 952), color=ORANGE)
+    e("rewrite", "handoff", [B("rewrite"), T("handoff")], "2 rounds / null", (c2x, 952), color=ORANGE)
 
     # ---- 4. Col 2 -> Col 3 / Col 4 (2 edges) ----
     e("bind", "reconcile", [R("bind", 34), (1002, 544), (1002, 239), L("reconcile", 41)], "reconcile_card", (1042, 294), width=2.0, pill_bg=LIME_TINT)
     e("bind", "request", [R("bind", 60), (982, 570), (982, 1168), (1584, 1168), (1584, 248), L("request", 50)], "card_invalidated · old card_id", (1256, 1168), color=OLIVE, width=1.65)
 
     # ---- 5. Col 3 internal (7 edges) ----
-    e("reconcile", "check", [B("reconcile", 110), T("check", 110)], "extracted", (col_x[2] + 110, 319))
-    e("check", "reconcile", [T("check", 226), B("reconcile", 226)], "pass", (col_x[2] + 226, 319), color=DARK, pill_bg=LIME_TINT)
-    e("check", "queue", [B("check"), T("queue")], "uncertain · atomic", (c3x, 479), color=ORANGE)
+    e("reconcile", "check", [B("reconcile", 110), T("check", 110)], "unchecked", (col_x[2] + 110, 319))
+    e("check", "reconcile", [T("check", 226), B("reconcile", 226)], "block verdict", (col_x[2] + 226, 319), color=DARK, pill_bg=LIME_TINT)
+    e("reconcile", "queue", [L("reconcile", 72), (1064, 270), (1064, 559), L("queue", 41)], "uncertain", (1064, 502), color=ORANGE, size=8.4)
     e("queue", "decision", [B("queue"), T("decision")], "pending", (c3x, 639), color=ORANGE)
-    e("decision", "reconcile", [R("decision", 22), (1492, 700), (1492, 224), R("reconcile", 26)], "approved", (1492, 476), color=DARK, pill_bg=LIME_TINT)
-    e("reconcile", "eligible", [R("reconcile", 54), (1516, 252), (1516, 868), R("eligible", 26)], "verified", (1516, 616), width=1.9, pill_bg=LIME_TINT)
+    e("decision", "reconcile", [R("decision", 22), (1492, 700), (1492, 224), R("reconcile", 26)], "approved / rejected", (1492, 476), color=DARK, pill_bg=LIME_TINT)
+    e("reconcile", "eligible", [R("reconcile", 54), (1516, 252), (1516, 868), R("eligible", 26)], "all pass", (1516, 616), width=1.9, pill_bg=LIME_TINT)
     e("sweep", "reconcile", [R("sweep", 41), (1544, 1043), (1544, 210), R("reconcile", 12)], "reconcile_card", (1544, 796), color=OLIVE)
 
-    # ---- 6. Col 3 -> Col 2 repair edges (2 edges) ----
-    e("check", "rewrite", [L("check", 50), (1034, 408), (1034, 858), R("rewrite", 26)], "fail · repair", (1034, 622), color=ORANGE, width=1.75, size=8.6)
-    e("decision", "rewrite", [L("decision", 41), (1066, 719), (1066, 888), R("rewrite", 56)], "rejected · repair", (1040, 804), color=ORANGE, width=1.75, size=8.5)
+    # ---- 6. Col 3 -> Col 2 batch repair edge (1 edge) ----
+    e("reconcile", "rewrite", [L("reconcile", 54), (1030, 252), (1030, 868), R("rewrite", 36)], "fail · check_ids", (1030, 742), color=ORANGE, width=1.8, size=8.6)
 
     # ---- 7. Col 3 -> Col 4 (1 edge) ----
     e("eligible", "request", [R("eligible", 54), (1564, 896), (1564, 232), L("request", 34)], "is_indexable · card_update", (1558, 342), width=2.0, pill_bg=LIME_TINT)
@@ -832,7 +831,7 @@ def build_state_machines() -> str:
     s.panel(976, 122, 900, 372, "02", "papers · 文献里程碑（stage）与撤稿（retracted_at）", "只进不退 · MONOTONIC", LIME)
     s.add(f'<rect x="996" y="180" width="860" height="28" rx="4" fill="{LIME_TINT}" stroke="{DARK}" stroke-width="1"/>')
     s.add(f'<text x="1426" y="198.5" font-family="{FONT_SANS}" font-size="11.5" font-weight="700" fill="{DARK}" text-anchor="middle">papers.stage 是历史最高里程碑（只前进不回退 · 不用于补扫 · 不代替当前索引资格）</text>')
-    stages = [("identified", "01 建档"), ("archived", "01 归档"), ("extracted", "02 提取"), ("carded", "02 英文卡"), ("checked", "03 全核实"), ("indexed", "04 入索引")]
+    stages = [("identified", "01 建档"), ("archived", "01 归档"), ("extracted", "02 提取"), ("carded", "02 英文卡"), ("checked", "03 全段通过"), ("indexed", "04 入索引")]
     s.start_beacon(1008, 270, "")
     s.edge([(1019, 270), (1040, 270)], DARK, width=1.8, r=2)
     for i, (st, sub) in enumerate(stages):
@@ -856,53 +855,53 @@ def build_state_machines() -> str:
     s.node(144, 588, 232, 80, "generating", ["英文 LLM 生成 / 局部修复", "保存前检查结构和引用"], badge="RUNNING", code_id="status")
     s.edge([(376, 628), (528, 628)], DARK, width=2.2)
     s.pill(452, 610, "结构与定位通过", bg=LIME_TINT, border=DARK, size=9.8)
-    s.node(528, 584, 368, 88, "ok（成卡成功）", ["部分唯一：每篇文献 至多 1 张", "同事务先置旧 ok → superseded"], kind="key", badge="KEY", code_id="status='ok'")
+    s.node(528, 584, 368, 88, "ok（成卡成功）", ["部分唯一：每篇文献 至多 1 张", "previous_card_id 链向旧版 · 停旧 ok"], kind="key", badge="KEY", code_id="status='ok'")
 
-    s.node(144, 718, 300, 82, "failed", ["结构非法 / 必需证据缺失 / 零锚点", "写 failures(cards) · 不交 03"], kind="alert", badge="FAIL", code_id="status='failed'")
-    s.node(528, 718, 368, 82, "superseded（已替代）", ["换版 / 全族撤稿 / 局部修复替旧版", "立即停用旧映射与旧版译文缓存"], kind="dashed", badge="RETIRED", code_id="status='superseded'")
+    s.node(144, 718, 300, 82, "failed", ["无正文 / 任一非空段缺有效锚点", "写 failures(cards) · 不交 03"], kind="alert", badge="FAIL", code_id="status='failed'")
+    s.node(528, 718, 368, 82, "superseded（已替代）", ["换版 / 全族撤稿 / 批量修复替旧版", "立即停用旧映射与旧版译文缓存"], kind="dashed", badge="RETIRED", code_id="status='superseded'")
     s.edge([(260, 668), (260, 718)], ORANGE, dashed=True)
     s.pill(200, 693, "校验/定位失败", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=9.4)
     s.edge([(712, 672), (712, 718)], ORANGE, dashed=True)
     s.pill(782, 695, "换版/撤稿/修复替代", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=9.4)
 
-    s.add(f'<rect x="64" y="816" width="860" height="48" rx="4" fill="{ORANGE_TINT}" stroke="{ORANGE}" stroke-width="1.2"/>')
-    s.add(f'<text x="78" y="838" font-family="{FONT_SANS}" font-size="11.5" font-weight="700" fill="{DARK}">局部修复跨版本上限 2 轮：V1 判错 → 修成 V2 → 修成 V3 → 仍失败转人工，禁止自动生成 V4</text>')
-    s.add(f'<text x="78" y="855" font-family="{FONT_SANS}" font-size="10.8" fill="{OLIVE}">待评审：修复链计数持久化（链起点 / 已用轮次 / 触发 check_id）及人工接管方式</text>')
+    s.add(f'<rect x="64" y="816" width="860" height="48" rx="4" fill="{LIME_TINT}" stroke="{DARK}" stroke-width="1.2"/>')
+    s.add(f'<text x="78" y="838" font-family="{FONT_SANS}" font-size="11.3" font-weight="700" fill="{DARK}">原卡 cards.repair_json 跟踪批量修复（root_card_id / repair_no ≤2 / check_ids / 分段进度）</text>')
+    s.add(f'<text x="78" y="855" font-family="{FONT_SANS}" font-size="10.6" fill="{OLIVE}">V1 → V2 → V3 仍失败或 null：自动判错交人工复核，人工已驳回则停止不发布，无自动 V4</text>')
 
-    # Panel 04: anchors + reviews (mid-right)
-    s.panel(976, 518, 900, 362, "04", "anchors & reviews · 校验与人工复核联动", "ATOMIC TX", ORANGE)
+    # Panel 04: anchors + checks + reviews (mid-right)
+    s.panel(976, 518, 900, 362, "04", "anchors · checks · reviews 按段联合联动", "PER-BLOCK TX", ORANGE)
     # Upper band: anchors.state
-    s.add(f'<text x="998" y="576" font-family="{FONT_MONO}" font-size="11" font-weight="700" fill="{DARK}">anchors.state（仅随 current_check_id 更新 · round_no 防迟到）</text>')
+    s.add(f'<text x="998" y="576" font-family="{FONT_MONO}" font-size="10.8" font-weight="700" fill="{DARK}">anchors.state（整段同步随 current_check_id 更新 · round_no 整段递增防迟到）</text>')
     s.start_beacon(1008, 633, "")
     s.edge([(1019, 633), (1040, 633)], DARK)
-    s.node(1040, 600, 198, 66, "extracted", ["`round_no = 1`", "待自动校验"], title_size=13.0, sub_size=9.8)
-    s.node(1312, 600, 160, 66, "verified", ["通过 / 人工 approved"], kind="stable", badge="PASS", title_size=12.6, sub_size=9.6)
-    s.node(1498, 600, 164, 66, "uncertain", ["暂停校验 · 开工单"], kind="human", badge="WAIT", title_size=12.6, sub_size=9.6)
-    s.node(1688, 600, 164, 66, "disputed", ["fail / 驳回 → 02"], kind="alert", badge="FAIL", title_size=12.6, sub_size=9.6)
+    s.node(1040, 600, 198, 66, "extracted", ["`round_no = 1`", "待按段校验"], title_size=13.0, sub_size=9.8)
+    s.node(1312, 600, 160, 66, "verified", ["pass / 人工 / reuse"], kind="stable", badge="PASS", title_size=12.6, sub_size=9.6)
+    s.node(1498, 600, 164, 66, "uncertain", ["初核后按段开单"], kind="human", badge="WAIT", title_size=12.6, sub_size=9.6)
+    s.node(1688, 600, 164, 66, "disputed", ["汇总批量退 02"], kind="alert", badge="FAIL", title_size=12.6, sub_size=9.6)
     s.edge([(1238, 633), (1312, 633)], DARK)
-    s.pill(1275, 615, "pass", bg=LIME_TINT, border=DARK, size=9.2, mono=True)
+    s.pill(1275, 615, "pass/reuse", bg=LIME_TINT, border=DARK, size=8.8, mono=True)
     s.edge([(1140, 600), (1140, 588), (1580, 588), (1580, 600)], ORANGE, dashed=True, width=1.4, r=4)
     s.edge([(1140, 666), (1140, 678), (1770, 678), (1770, 666)], ORANGE, dashed=True, width=1.4, r=4)
 
     # Lower band: reviews.status
-    s.add(f'<text x="998" y="707" font-family="{FONT_MONO}" font-size="11" font-weight="700" fill="{ORANGE}">reviews.status（同锚点至多 1 张 pending · 阻止索引）</text>')
-    s.node(1018, 718, 224, 78, "pending", ["同事务写 uncertain+建单", "原子提交决策 (409 防重)"], kind="human", badge="PENDING", title_size=12.8, sub_size=9.5)
-    s.node(1312, 718, 164, 78, "approved", ["补人工 pass → verified", "调 reconcile_card()"], kind="normal", title_size=12.6, sub_size=9.5)
-    s.node(1498, 718, 168, 78, "rejected", ["补人工 fail → disputed", "取消余单 · 调局部修复"], kind="alert", title_size=12.6, sub_size=9.5)
-    s.node(1688, 718, 164, 78, "cancelled", ["幂等 cancel_pending", "换版/撤稿/fail/替旧卡"], kind="dashed", title_size=12.6, sub_size=9.5)
+    s.add(f'<text x="998" y="707" font-family="{FONT_MONO}" font-size="10.8" font-weight="700" fill="{ORANGE}">reviews.status（同卡同段至多 1 张 pending · 驳回不消他单 · 阻止索引）</text>')
+    s.node(1018, 718, 224, 78, "pending", ["初核收齐后按存疑段开单", "原子提交决策 (409 防重)"], kind="human", badge="PENDING", title_size=12.8, sub_size=9.5)
+    s.node(1312, 718, 164, 78, "approved", ["补人工 pass → 整段 verified", "调 reconcile_card()"], kind="normal", title_size=12.6, sub_size=9.1)
+    s.node(1498, 718, 168, 78, "rejected", ["补人工 fail → 整段 disputed", "不消他单 · 收齐批量退回"], kind="alert", title_size=12.6, sub_size=9.1)
+    s.node(1688, 718, 164, 78, "cancelled", ["幂等 cancel_pending", "换卡 / 停止 / 换版 / 撤稿"], kind="dashed", title_size=12.6, sub_size=9.2)
     s.edge([(1242, 757), (1312, 757)], DARK)
     s.edge([(1580, 666), (1580, 690), (1130, 690), (1130, 718)], ORANGE, dashed=True, width=1.45, r=5)
     s.edge([(1130, 796), (1130, 807), (1582, 807), (1582, 796)], ORANGE, dashed=True, width=1.3, r=4)
     s.edge([(1210, 796), (1210, 817), (1770, 817), (1770, 796)], OLIVE, dashed=True, width=1.3, r=4)
 
     s.add(f'<rect x="996" y="828" width="860" height="36" rx="4" fill="{CANVAS}" stroke="{OLIVE}" stroke-width="1"/>')
-    s.add(f'<text x="1010" y="850" font-family="{FONT_SANS}" font-size="11.2" font-weight="700" fill="{DARK}">交接条件：整卡通过 且无 pending → checked → is_indexable() → 04   |   超时不写 checks · round_no++ 丢弃迟到</text>')
+    s.add(f'<text x="1010" y="850" font-family="{FONT_SANS}" font-size="10.9" font-weight="700" fill="{DARK}">交接条件：所有非空段有证据且本版通过（含 reuse）、无 pending → checked → 04   |   超时记 card_id:block_id</text>')
 
     # Derived per-card availability, not a separate lifecycle table.
     s.panel(44, 904, 1832, 248, "05", "英文索引 · 单卡可用性（按资格与完整性判断）", "PER CARD · SHARED VECTORS", LIME)
-    s.node(68, 982, 290, 128, "收到发布通知", ["03 · card_update", "至少一个锚点且全部核实", "无未结工单", "复查当前版本与撤稿状态"], kind="dashed", badge="CHECK", title_size=13.5, sub_size=10.3)
+    s.node(68, 982, 290, 128, "收到发布通知", ["03 · card_update", "全部非空段有锚点且通过", "无未结工单", "复查当前版本与撤稿状态"], kind="dashed", badge="CHECK", title_size=13.5, sub_size=10.3)
     s.edge([(358, 1046), (464, 1046)], DARK, width=1.9)
-    s.node(464, 994, 278, 104, "准备英文向量", ["同卡互斥 · 按段落切分", "复用相同输入与配置的向量", "准备中的内容不可检索"], badge="REUSE", title_size=14, sub_size=10.3)
+    s.node(464, 994, 278, 104, "准备英文向量", ["同卡互斥 · 陈述切分绑 anchor_ids", "复用相同输入与配置的向量", "准备中的内容不可检索"], badge="REUSE", title_size=14, sub_size=10.1)
     s.edge([(742, 1046), (864, 1046)], DARK, width=2.3)
     s.pill(803, 1026, "完整且有效", bg=LIME_TINT, border=DARK, size=9.8)
     s.node(864, 992, 314, 108, "整卡已发布", ["事务内提交全部映射", "首次发布推进至 indexed", "中英文查询均命中英文段落"], kind="key_stable", badge="PUBLISHED", title_size=13.8, sub_size=10.2)
@@ -954,7 +953,7 @@ def build_data_lineage() -> tuple[str, int, int]:
     )
     s.frame(
         "CLB 工作流 × 数据存储 CRUD 依赖矩阵与外键血缘",
-        "单写权归属 · 跨库写入边界（A5）· 共享向量守卫（A6）· 15 张表静态外键血缘（英文单索引增量基线）",
+        "写入职责与权威边界 · 跨库写入边界（A5）· 共享向量守卫（A6）· 15 张表静态外键血缘（65ff883 基线）",
         "CLB // FSM-04 DATA LINEAGE",
         "数据依赖与写权视图",
     )
@@ -963,7 +962,7 @@ def build_data_lineage() -> tuple[str, int, int]:
     # UPPER PANEL: Workflow x Data Storage CRUD Matrix (x=42..2038, y=118..1058)
     # =========================================================================
     px, py, pw, ph = 42, 118, 1996, 940
-    s.panel(px, py, pw, ph, "MTX", "工作流 × 数据存储 CRUD 依赖矩阵（零交叉）", "15 TABLES + 2 STORES · SINGLE WRITER", LIME)
+    s.panel(px, py, pw, ph, "MTX", "工作流 × 数据存储 CRUD 依赖矩阵（零交叉）", "15 TABLES + 2 STORES · WRITE SCOPE", LIME)
 
     label_x = 54
     label_w = 400
@@ -980,7 +979,7 @@ def build_data_lineage() -> tuple[str, int, int]:
     s.add(f'<rect x="{label_x}" y="168" width="{label_w-6}" height="94" rx="4" fill="{CANVAS}" stroke="{OLIVE}" stroke-width="1"/>')
     s.add(f'<text x="{label_x+14}" y="198" font-family="{FONT_SANS}" font-size="13" font-weight="700" fill="{DARK}">数据表 / 存储介质</text>')
     s.add(f'<text x="{label_x+14}" y="220" font-family="{FONT_MONO}" font-size="10.2" fill="{OLIVE}">主键 / 作用定位</text>')
-    s.add(f'<text x="{label_x+label_w-16}" y="248" font-family="{FONT_SANS}" font-size="11" font-weight="700" fill="{ORANGE}" text-anchor="end">唯一/权威写入方 ▸</text>')
+    s.add(f'<text x="{label_x+label_w-16}" y="248" font-family="{FONT_SANS}" font-size="11" font-weight="700" fill="{ORANGE}" text-anchor="end">权威写入方 ▸</text>')
 
     for start_c, span, snum, sname, _ in stage_groups:
         gx = grid_x + start_c * col_w + 2
@@ -997,9 +996,9 @@ def build_data_lineage() -> tuple[str, int, int]:
         ("归档/换版/撤稿", "paper_service", "ATOMIC", False),
         ("MinerU 提取", "extractions", "ASYNC", False),
         ("英文成卡/锚点", "ensure_en_card", "ASYNC", False),
-        ("单段局部修复", "repair_card()", "≤2 ROUNDS", False),
-        ("协调与自动校验", "reconcile/check", "ASYNC", False),
-        ("人工复核裁决", "POST /reviews", "HTTP", False),
+        ("批量局部修复", "repair_card(ids)", "≤2 ROUNDS", False),
+        ("按段联合/增量", "reconcile/block", "ASYNC", False),
+        ("按段人工裁决", "POST /reviews", "HTTP", False),
         ("按卡准备与发布", "publish_card_index", "A5 跨库发布", True),
         ("失效与延迟 GC", "collect_garbage", "A6 共享守卫", True),
         ("筛选/检索/问答", "POST /search", "HTTP", False),
@@ -1033,14 +1032,14 @@ def build_data_lineage() -> tuple[str, int, int]:
                 ("papers", True, "PK paper_id · stage 单调", "01 主写", {1: ("R", "判重"), 2: ("C/U", "建/撤稿"), 3: ("S", "kw/ext"), 4: ("S", "dom/card"), 5: ("R", "验有效"), 6: ("S", "checked"), 7: ("R", "验有效"), 8: ("S", "indexed"), 9: ("R", "查失效"), 10: ("R", "实时滤"), 11: ("R", "实时滤")}),
                 ("files", True, "PK file_id · 路径登记", "01/02 写", {1: ("R", "查哈希"), 2: ("C", "原件pdf"), 3: ("C", "派生文件"), 4: ("R", "读正文"), 5: ("R", "读版面"), 6: ("R", "取原文"), 7: ("R", "查PDF"), 8: ("R", "验hash"), 10: ("R", "验hash"), 11: ("R", "跳PDF")}),
                 ("extractions", True, "PK id · 提取尝试", "02 写", {3: ("C/U", "ok/fail"), 4: ("R", "最新ok"), 5: ("R", "验提取"), 6: ("R", "验提取"), 8: ("R", "验提取"), 10: ("R", "验资格"), 11: ("R", "验有效")}),
-                ("cards", True, "PK card_id · 仅英文卡", "02 写", {2: ("U", "停旧卡"), 4: ("C/U", "en ok"), 5: ("C/U", "替旧版"), 6: ("R", "读正文"), 7: ("R", "读段落"), 8: ("R", "切分/验"), 9: ("R", "查旧卡"), 10: ("R", "验ok"), 11: ("R", "读英文")}),
-                ("anchors", True, "PK anchor_id · 原文定位", "02建/03改", {4: ("C", "建锚点"), 5: ("C", "全重建"), 6: ("U", "改state"), 7: ("U", "人工态"), 8: ("R", "≥1全过"), 10: ("R", "回出处"), 11: ("R", "共定位")}),
-                ("checks", True, "PK id · 只追加快照", "03 写", {5: ("R", "读fail"), 6: ("C", "llm记录"), 7: ("C", "人工记录")}),
-                ("reviews", True, "PK review_id · 复核工单", "03 写", {2: ("U", "消待办"), 5: ("U", "消待办"), 6: ("C/U", "建/消单"), 7: ("U", "原子裁决"), 8: ("R", "无pending"), 10: ("R", "验资格"), 11: ("R", "验有效")}),
-                ("card_chunks", True, "PK chunk_id · (card,seq)", "04 写", {8: ("C", "单事务发"), 9: ("GC", "先删映射"), 10: ("R", "展候选"), 11: ("R", "验已发")}),
+                ("cards", True, "PK card_id · prev_id/repair_json", "02 写", {2: ("U", "停旧卡"), 4: ("C/U", "en ok"), 5: ("C/U", "批量换版"), 6: ("R", "读正文"), 7: ("R", "读整段"), 8: ("R", "切分/验"), 9: ("R", "查旧卡"), 10: ("R", "验ok"), 11: ("R", "读英文")}),
+                ("anchors", True, "PK anchor_id · 含 source_text", "02建/03改", {4: ("C", "建锚点"), 5: ("C", "全换新号"), 6: ("U", "整段指针"), 7: ("U", "整段人工"), 8: ("R", "每段全过"), 10: ("R", "回出处"), 11: ("R", "共定位")}),
+                ("checks", True, "PK id · (card,block) · reuse", "03 写", {5: ("R", "读fails"), 6: ("C", "llm/reuse"), 7: ("C", "人工记录")}),
+                ("reviews", True, "PK review_id · (card,block)", "03 写", {2: ("U", "消待办"), 5: ("U", "替卡消单"), 6: ("C/U", "收齐开单"), 7: ("U", "原子裁决"), 8: ("R", "无pending"), 10: ("R", "验资格"), 11: ("R", "验有效")}),
+                ("card_chunks", True, "PK chunk_id · anchor_ids", "04 写", {8: ("C", "单事务发"), 9: ("GC", "先删映射"), 10: ("R", "展候选"), 11: ("R", "验已发")}),
                 ("card_vectors", True, "PK vector_id · 五项指纹", "04 写", {8: ("C/R", "复用/补"), 9: ("GC", "无引再删"), 10: ("R", "验空间")}),
                 ("chat_log", True, "PK id · 不可变问答快照", "04 只增", {10: ("C", "写快照")}),
-                ("failures", True, "PK id · 逻辑 module+ref", "01–04", {1: ("C/U", "intake"), 2: ("C/U", "intake"), 3: ("C/U", "extract"), 4: ("C/U", "cards"), 5: ("C/U", "cards"), 6: ("C/U", "checks"), 8: ("C/U", "update"), 9: ("C/U", "inv/gc")}),
+                ("failures", True, "PK id · 逻辑 module+ref", "01–04", {1: ("C/U", "intake"), 2: ("C/U", "intake"), 3: ("C/U", "extract"), 4: ("C/U", "cards"), 5: ("C/U", "rep/cmt"), 6: ("C/U", "card:blk"), 8: ("C/U", "update"), 9: ("C/U", "inv/gc")}),
             ],
         ),
         (
@@ -1185,22 +1184,27 @@ def build_data_lineage() -> tuple[str, int, int]:
     s.edge([(1058, 1168), (1016, 1168)], DARK, width=1.5, r=3)  # extractions -> files
     s.edge([(1016, 1192), (1058, 1192)], DARK, width=1.4, r=3)  # files -> extractions
     s.edge([(1139, 1150), (1139, 1134), (736, 1134), (736, 1150)], DARK, width=1.4, r=4)  # extractions -> papers
-    # cards -> extractions & papers
+    # cards -> extractions, papers & self previous_card_id
     s.edge([(1264, 1180), (1220, 1180)], DARK, width=1.7, r=3)  # cards -> extractions
     s.edge([(1345, 1210), (1345, 1236), (741, 1236), (741, 1210)], DARK, width=1.4, r=4)  # cards -> papers
     s.pill(1044, 1236, "cards.paper_id", bg=CARD_BG, border=DARK, size=8.5, mono=True)
+    s.edge([(1388, 1210), (1388, 1226), (1418, 1226), (1418, 1210)], ORANGE, width=1.4, r=3)  # cards self previous_card_id
+    s.pill(1403, 1226, "prev_id", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=7.8, mono=True)
     # anchors -> cards, files, checks
     s.edge([(1468, 1180), (1426, 1180)], DARK, width=1.7, r=3)  # anchors -> cards
     s.edge([(1548, 1150), (1548, 1134), (942, 1134), (942, 1150)], DARK, width=1.4, r=4)  # anchors -> files
     s.pill(1248, 1134, "anchors.source_file_id", bg=CARD_BG, border=DARK, size=8.5, mono=True)
-    s.edge([(1628, 1170), (1670, 1170)], DARK, width=1.5, r=3)  # anchors -> checks (current_check_id)
-    # checks -> anchors, reviews
-    s.edge([(1670, 1192), (1628, 1192)], DARK, width=1.5, r=3)  # checks -> anchors
-    s.edge([(1820, 1170), (1862, 1170)], DARK, width=1.5, r=3)  # checks -> reviews
-    # reviews -> checks, anchors, cards
-    s.edge([(1862, 1192), (1820, 1192)], DARK, width=1.5, r=3)  # reviews -> checks
-    s.edge([(1938, 1210), (1938, 1236), (1548, 1236), (1548, 1210)], ORANGE, width=1.4, r=4)  # reviews -> anchors
-    s.pill(1744, 1236, "reviews.anchor_id · card_id", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=8.5, mono=True)
+    s.edge([(1628, 1180), (1670, 1180)], DARK, width=1.5, r=3)  # anchors -> checks (current_check_id)
+    # checks -> reviews, cards & self reused_from_check_id
+    s.edge([(1820, 1180), (1862, 1180)], DARK, width=1.5, r=3)  # checks -> reviews
+    s.edge([(1708, 1150), (1708, 1134), (1766, 1134), (1766, 1150)], ORANGE, width=1.4, r=3)  # checks self reused_from_check_id
+    s.pill(1737, 1134, "reused_from", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=8.0, mono=True)
+    s.edge([(1745, 1210), (1745, 1228), (1302, 1228), (1302, 1210)], DARK, width=1.4, r=4)  # checks -> cards
+    s.pill(1530, 1228, "checks.card_id", bg=CARD_BG, border=DARK, size=8.4, mono=True)
+    # reviews -> checks & cards
+    s.edge([(1862, 1196), (1820, 1196)], DARK, width=1.5, r=3)  # reviews -> checks
+    s.edge([(1938, 1210), (1938, 1244), (1280, 1244), (1280, 1210)], ORANGE, width=1.4, r=4)  # reviews -> cards
+    s.pill(1620, 1244, "reviews.card_id", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=8.4, mono=True)
 
     # Track 2 (Bottom row, y=1268..1414): Incremental Vector Projection Box + Decoupled Snapshots & Failures
     s.add(f'<rect x="64" y="1268" width="1106" height="146" rx="5" fill="{LIME_TINT}" fill-opacity="0.55" stroke="{DARK}" stroke-width="1.6"/>')
@@ -1230,7 +1234,7 @@ def build_data_lineage() -> tuple[str, int, int]:
     s.add(f'<rect x="1604" y="1268" width="410" height="146" rx="5" fill="{ORANGE_TINT}" stroke="{ORANGE}" stroke-width="1.4" stroke-dasharray="6 4"/>')
     s.add(f'<text x="1618" y="1290" font-family="{FONT_SANS}" font-size="11.2" font-weight="700" fill="{ORANGE}">逻辑引用队列（不建数据库外键）</text>')
     er_box(1620, 1304, 378, 74, "failures", "PK id · (module, ref_id) 未解决唯一", "alert", "LOGICAL")
-    s.add(f'<text x="1620" y="1398" font-family="{FONT_MONO}" font-size="9.8" fill="{DARK}">ref_id ⇢ intake / papers / cards(含indexing) / anchors</text>')
+    s.add(f'<text x="{1620}" y="1398" font-family="{FONT_MONO}" font-size="9.4" fill="{DARK}">ref_id ⇢ intake / papers / cards(成卡·修复·核验·索引)</text>')
 
     # Footer legend
     fy = 1452 + 34
@@ -1251,7 +1255,7 @@ def build_data_lineage() -> tuple[str, int, int]:
         lx += cw + 8 + text_width(lbl, 12) + 22
     s.add(
         f'<text x="{W-28}" y="{fy+4.5}" font-family="{FONT_MONO}" font-size="11.2" font-weight="700" fill="{LIME}" text-anchor="end">'
-        f'VERIFIED {len(data_ids)} DATA TABLES ({data_link_count} LINKS) + 2 STORAGE LAYERS · KDL_需求接口 @ 8082335</text>'
+        f'VERIFIED {len(data_ids)} DATA TABLES ({data_link_count} LINKS) + 2 STORAGE LAYERS · KDL_需求接口 @ 65ff883</text>'
     )
     return s.render(), len(data_ids), data_link_count
 
