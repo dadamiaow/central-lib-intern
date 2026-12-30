@@ -237,7 +237,7 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 
 **英文主卡片**：读取当前提取结果生成，包含固定五节、`tldr` 和 `domains`；模型在 `citations[]` 中给出 `after` 和证据候选，由系统定位原文并建立锚点；结构校验和锚点建立成功后写 `ok`，并推进 `papers.stage='carded'`。
 
-**语言边界**：`cards` 只存英文，中文是阅读视图，缓存规则见第 9 节。卡片版本不按语言拆分。
+**语言边界**：`cards` 只存英文，中文是阅读视图，持久化规则见第 9 节。卡片版本不按语言拆分。
 
 **过期与替代**：当前提取或正文哈希不再匹配时，卡片立即失效。新版完成结构校验和定位后，在同一事务将旧 `ok` 卡置 `superseded`，再写新卡 `ok`，取消旧卡未结工单。每版 `card_id` 不变且不复用，正文或锚点修复均产生新版。
 
@@ -411,9 +411,11 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 
 ## 9 检索、阅读与问答
 
-### 阅读译文缓存（非业务表）
+### 中文译文与引用关系（持久化）
 
-只缓存通过[展示校验](card-content-standard.md#62)的中文摘要和正文视图。键为英文版本的 `card_id` 与目标语言 `zh`；不能用 `paper_id` 或整篇正文哈希代替。缓存可丢弃，未命中按需生成，不建中文卡、锚点、分块或向量。先验证当前卡仍有效且完整发布，再读取或返回；写回前重复检查，过期结果丢弃。旧条目可随失效版本清理，不影响历史问答。
+由 `storage/index_repo.py` 按英文 `card_id` 读写，每版最多一份有效中文译文。逻辑内容包括中文 `tldr`、`body_json` 与恢复后的引用关系，复用英文锚点。物理存储结构待定。通过[展示校验](card-content-standard.md#62)后一次保存整版，失败不写部分内容。译文不随索引回收而清理。
+
+写入及返回前核对当前版本和可检索性。过期结果丢弃，失效版本不展示。新版独立翻译，不能按文献编号或正文哈希复用旧版。翻译失败归入 `indexing`，按任务类型与卡号独立重试，不重发索引。
 
 ### 表 `chat_log`（问答记录）
 
@@ -441,14 +443,14 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 |---|---|
 | `id` | 记录编号｜系统生成 |
 | `module` | 出错模块｜`intake` / `extractions` / `cards` / `checks` / `indexing` |
-| `ref_id` | 重试对象｜通常为业务行主键；`indexing` 使用 `update:<card_id>` 或 `invalidate:<card_id>`，回收用 `gc:<对象类型>:<编号>` |
+| `ref_id` | 重试对象｜通常为业务行主键；`indexing` 使用 `update:<card_id>`、`invalidate:<card_id>` 或翻译任务（建议 `translate:<card_id>`），回收用 `gc:<对象类型>:<编号>` |
 | `error` | 错误摘要｜异常信息前 2KB |
 | `first_seen_at` | 首次失败时间｜首次写入记录 |
 | `attempts` | 已尝试次数（含首次）｜首次失败写 1；每次重跑 +1 |
 | `next_retry_at` | 下次重跑时间｜自动重试 2 次，第三次失败后置 NULL |
 | `resolved_at` | 解决时间｜成功重跑后写入 |
 
-**规则**：后台任务失败或超时写 `failures`。按 `module + ref_id` 合并未解决失败，默认自动重试两次（总尝试 3 次），之后转人工。成功或任务过期时仅关闭本操作的记录，写 `resolved_at`。同步问答、阅读翻译、人工复核及 `needs_review` 不进入失败队列。
+**规则**：后台任务失败或超时写 `failures`。按 `module + ref_id` 合并未解决失败，默认自动重试两次（总尝试 3 次），之后转人工。成功或任务过期时仅关闭本操作的记录，写 `resolved_at`。同步问答、人工复核及 `needs_review` 不进入失败队列。
 
 **重试单元**：`intake` 按投递、`extractions` 按文献。下表区分段落核验与内容修复，`ref_id` 是逻辑标识，不要求是单列外键。
 
@@ -459,7 +461,7 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `cards` | `repair:card_id:block_id` | 原卡修复任务中未完成的指定段 |
 | `cards` | `commit:card_id` | 原卡整批换版提交，不重调已成功的模型 |
 
-重试前核对任务、版本和来源，不能重启已停止的修复或恢复旧卡。索引通知先按范围解析为单卡操作，更新与失效分别记账，同一卡仍串行。
+重试前核对任务、版本和来源，不能重启已停止的修复或恢复旧卡。索引通知先按范围解析为单卡操作，更新、失效与翻译分别记账，同一卡仍串行。
 
 ---
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1540" viewBox="0 0 2200 1540" role="img" aria-labelledby="t d">
-<title id="t">CLB 全链路业务拓扑 · 工程对照版（27 节点 / 42 条连线）</title>
-<desc id="d">与 tools/topology.py 严格对齐的完整 27 个服务节点与 42 条服务连线静态工程对照图。</desc>
+<title id="t">CLB 全链路业务拓扑 · 工程对照版（27 节点 / 43 条连线）</title>
+<desc id="d">与 tools/topology.py 严格对齐的完整 27 个服务节点与 43 条服务连线静态工程对照图。</desc>
 <defs><pattern id="dotgrid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1.05" fill="#62685C" opacity="0.28"/></pattern><marker id="arr-dark" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M1 1.4L9 5L1 8.6L2.8 5Z" fill="#212320"/></marker><marker id="arr-orange" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M1 1.4L9 5L1 8.6L2.8 5Z" fill="#FF5C00"/></marker><marker id="arr-olive" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M1 1.4L9 5L1 8.6L2.8 5Z" fill="#62685C"/></marker><marker id="arr-lime" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M1 1.4L9 5L1 8.6L2.8 5Z" fill="#212320"/></marker><filter id="softshadow" x="-5%" y="-5%" width="110%" height="115%"><feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="#212320" flood-opacity="0.14"/></filter></defs>
 <rect x="0" y="0" width="2200" height="1540" fill="#C2C9BB"/>
 <rect x="0.75" y="0.75" width="2198.5" height="1538.5" fill="none" stroke="#212320" stroke-width="1.5"/>
@@ -11,7 +11,7 @@
 <circle cx="12" cy="1462" r="3.5" fill="#62685C" stroke="#212320" stroke-width="1"/>
 <circle cx="2188" cy="1462" r="3.5" fill="#62685C" stroke="#212320" stroke-width="1"/>
 <rect x="28" y="21" width="8" height="46" rx="2" fill="#D1F514"/>
-<text x="48" y="47" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="27" font-weight="700" fill="#FFFFFF" letter-spacing="0.4">CLB 全链路业务拓扑 · 工程对照版（27 节点 / 42 连线）</text>
+<text x="48" y="47" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="27" font-weight="700" fill="#FFFFFF" letter-spacing="0.4">CLB 全链路业务拓扑 · 工程对照版（27 节点 / 43 连线）</text>
 <rect x="801" y="26" width="112" height="26" rx="4" fill="#FF5C00"/>
 <text x="856.6" y="43.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle" letter-spacing="0.5">工程对照版</text>
 <text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="13.5" fill="#C2C9BB">完整呈现服务节点逻辑入口、HTTP / 后台 / 人工边界与全部主链/条件连线  ·  自动校验对齐 tools/topology.py</text>
@@ -213,8 +213,8 @@
 <text x="1649" y="968" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">translate</text>
 <rect x="1913.6" y="957" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
 <text x="1934.3" y="969" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
-<text x="1649" y="997.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">按需翻译与缓存</text>
-<text x="1649" y="1014.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">get_reading_card() · lang=zh</text>
+<text x="1649" y="997.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">自动翻译并保存</text>
+<text x="1649" y="1014.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">indexing_worker → translation.py</text>
 <rect x="1636" y="1054" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <text x="1649" y="1074" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">list</text>
 <rect x="1913.6" y="1063" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
@@ -262,7 +262,7 @@
 <path d="M1801.0 440.0L1801.0 518.0" fill="none" stroke="#212320" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M1801.0 600.0L1801.0 678.0" fill="none" stroke="#212320" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M1801.0 760.0L1801.0 842.0" fill="none" stroke="#212320" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
-<path d="M1801.0 924.0L1801.0 948.0" fill="none" stroke="#62685C" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
+<path d="M1966 559 H1990 V989 H1966" fill="none" stroke="#62685C" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
 <path d="M1966.0 734.0L2021.0 734.0Q2028.0 734.0 2028.0 741.0L2028.0 1088.0Q2028.0 1095.0 2021.0 1095.0L1966.0 1095.0" fill="none" stroke="#62685C" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
 <path d="M1636.0 704.0L1603.0 704.0Q1596.0 704.0 1596.0 711.0L1596.0 867.0Q1596.0 874.0 1589.0 874.0L1460.0 874.0" fill="none" stroke="#62685C" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
 <path d="M966.0 1387.0L1196.0 1387.0" fill="none" stroke="#FF5C00" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
@@ -270,6 +270,8 @@
 <path d="M624.0 258.0L535.0 258.0Q528.0 258.0 528.0 265.0L528.0 1281.0Q528.0 1288.0 535.0 1288.0L719.0 1288.0Q726.0 1288.0 726.0 1295.0L726.0 1344.0" fill="none" stroke="#FF5C00" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)" opacity="0.84"/>
 <path d="M624.0 414.0L555.0 414.0Q548.0 414.0 548.0 421.0L548.0 1281.0Q548.0 1288.0 555.0 1288.0L769.0 1288.0Q776.0 1288.0 776.0 1295.0L776.0 1344.0" fill="none" stroke="#FF5C00" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)" opacity="0.84"/>
 <path d="M1130.0 382.0L1101.0 382.0Q1094.0 382.0 1094.0 389.0L1094.0 1281.0Q1094.0 1288.0 1087.0 1288.0L833.0 1288.0Q826.0 1288.0 826.0 1295.0L826.0 1344.0" fill="none" stroke="#FF5C00" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)" opacity="0.84"/>
+<path d="M1760 1030 V1150 H2050 V1288 H876 V1344" fill="none" stroke="#FF5C00" stroke-width="1.55" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
+<text x="1768" y="1139" font-family="Consolas,monospace" font-size="10" fill="#BA4100">translation</text>
 <path d="M1966.0 386.0L2075.0 386.0Q2082.0 386.0 2082.0 393.0L2082.0 1281.0Q2082.0 1288.0 2075.0 1288.0L883.0 1288.0Q876.0 1288.0 876.0 1295.0L876.0 1344.0" fill="none" stroke="#FF5C00" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)" opacity="0.84"/>
 <path d="M1286.0 1344.0L1286.0 1323.0Q1286.0 1316.0 1279.0 1316.0L463.0 1316.0Q456.0 1316.0 456.0 1309.0L456.0 491.6Q456.0 488.0 452.4 488.0L448.0 488.0" fill="none" stroke="#62685C" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)" opacity="0.78"/>
 <path d="M1336.0 1344.0L1336.0 1323.0Q1336.0 1316.0 1329.0 1316.0L521.0 1316.0Q514.0 1316.0 514.0 1309.0L514.0 229.0Q514.0 222.0 521.0 222.0L624.0 222.0" fill="none" stroke="#62685C" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)" opacity="0.78"/>
@@ -293,7 +295,7 @@
 <text x="721.0" y="1510.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.5" fill="#C2C9BB">异步 / 重试 / 条件虚线</text>
 <line x1="874.0" y1="1506" x2="898.0" y2="1506" stroke="#FF5C00" stroke-width="1.9" stroke-dasharray="5 3" marker-end="url(#arr-orange)"/>
 <text x="906.0" y="1510.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.5" fill="#C2C9BB">异常 / 修复 / 换版撤稿</text>
-<text x="2172" y="1510.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.5" font-weight="700" fill="#D1F514" text-anchor="end">VERIFIED AGAINST tools/topology.py · 27 SERVICE NODES · 42 SERVICE LINKS</text>
+<text x="2172" y="1510.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="11.5" font-weight="700" fill="#D1F514" text-anchor="end">VERIFIED AGAINST tools/topology.py · 27 SERVICE NODES · 43 SERVICE LINKS</text>
 <rect x="265.2" y="275.0" width="35.5" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
 <text x="283.0" y="287.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">202</text>
 <rect x="236.0" y="417.0" width="94.0" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
@@ -350,8 +352,8 @@
 <text x="1801.0" y="642.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">published</text>
 <rect x="1751.0" y="792.0" width="99.9" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#212320" stroke-width="1.15"/>
 <text x="1801.0" y="804.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">citations.refs</text>
-<rect x="1771.5" y="927.0" width="59.0" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>
-<text x="1801.0" y="939.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#62685C" text-anchor="middle">lang=zh</text>
+<rect x="1969" y="641" width="42" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>
+<text x="1990" y="653" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#62685C" text-anchor="middle">auto</text>
 <rect x="1998.5" y="913.0" width="59.0" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>
 <text x="2028.0" y="925.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#62685C" text-anchor="middle">filters</text>
 <rect x="1541.9" y="747.0" width="88.2" height="18.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>

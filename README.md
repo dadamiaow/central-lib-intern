@@ -1,49 +1,38 @@
-# CLB
+# CLB 中央文献库
 
-CLB 是一个以可核验知识卡片为中心的中央文献库。文档覆盖项目流转、产品需求、数据设计、接口设计、卡片内容规范和卡片生成提示词。
+CLB 将论文 PDF 整理为可追溯到原文的知识卡片。仓库记录目标设计，沙盘使用模拟数据演示流程。
 
-文档只描述当前生效的最终设计，不记录修改过程，不保留已合并、移除或更名的接口编号、路径和旧描述。
+## 阅读入口
 
-## 仓库目录结构
+从[目录与分层约定](流程梳理/00-目录与分层约定.md)开始。使用支持 Mermaid 的 Markdown 阅读器查看流程图。
 
-| 路径 | 说明 |
-|---|---|
-| `docs/` | MkDocs 文档中心源码（首页、项目流转专题、产品需求、数据设计、接口设计、卡片规范、提示词说明及静态图/交互沙盘资产） |
-| `流程梳理/` | 分阶段设计文档：`00-目录与分层约定.md` 及 `01–04` 各阶段成对的 `流程框架.md` / `结构梳理.md` |
-| `clb/prompts/` | 英文主卡片生成与单段局部修复的提示词模板（由 `docs/card-generation-prompt.md` 直接引用） |
-| `tools/` | 静态 FSM 与数据血缘图生成（`generate_fsm_diagrams.py`）、沙盘拓扑校验与编辑（`topology.py`）、MkDocs 离线搜索钩子（`mkdocs_hooks.py`） |
-| `变更方案/` | 跨模块方案变更分工与发起人验收清单 |
-| `mkdocs.yml` | MkDocs Material 站点构建配置（离线内置 `docs/javascripts/mermaid.min.js`，MIT 许可） |
+| 阶段 | 主流程 | 处理规则与数据落点 |
+| --- | --- | --- |
+| 01 收件与入库 | [流程框架](流程梳理/01-收件与入库-流程框架.md) | [结构梳理](流程梳理/01-收件与入库-结构梳理.md) |
+| 02 提炼与成卡 | [流程框架](流程梳理/02-提炼与成卡-流程框架.md) | [结构梳理](流程梳理/02-提炼与成卡-结构梳理.md) |
+| 03 校验与复核 | [流程框架](流程梳理/03-校验与复核-流程框架.md) | [结构梳理](流程梳理/03-校验与复核-结构梳理.md) |
+| 04 索引与使用 | [流程框架](流程梳理/04-索引与使用-流程框架.md) | [结构梳理](流程梳理/04-索引与使用-结构梳理.md) |
 
-## 本地预览
+[产品需求](docs/product-requirements.md) · [数据与记录](docs/data-design.md) · [接口设计](docs/interface-design.md) · [卡片内容规范](docs/card-content-standard.md) · [项目提示词](docs/card-generation-prompt.md) · [提示词模板](clb/prompts/)
 
-最简单的方式是双击 `打开文档.cmd`：若本地尚未生成 `site/`，它会先自动执行构建，再启动本地 HTTP 服务并打开浏览器。
+## 沙盘与评审
 
-也可以手动执行（在仓库根目录）：
+双击 [mission-control.html](docs/assets/mission-control.html) 在浏览器中打开，无需启动服务。选择场景后用左右方向键逐步回放。切换业务拓扑查看服务交接，切换数据拓扑查看表间关联。节点的原文链接会打开 Markdown 文件，若浏览器未自动定位，可搜索链接上标出的需求编号或表名。
 
-```powershell
-py -m http.server 8010 --directory site
+- 选择「按段校验与批量修复」，观察错误段合并为一个新版，以及未变段落如何复用校验结论。
+- 选择「已发布卡片换版」，核对向量复用与新版出处。选择「文献族撤稿」，观察查询立即排除失效卡、后台稍后回收映射的过程。
+- 选择「正常流程」，观察英文卡可检索后自动保存本版译文。选择「存疑转人工复核」，查看译文未就绪时如何回退到英文。
+
+评审记录保存在浏览器本地。切换浏览器、访问地址或移动文件前，在「方案评审」中导出 JSON，之后可合并导入。编辑拓扑时导出的单个节点 JSON 用于预览和提案，与评审记录分开保存。
+
+## 维护拓扑
+
+在仓库根目录使用 Python 运行以下命令，依次查看拓扑、导出 gate 节点、检查节点文件。
+
+```shell
+python tools/topology.py
+python tools/topology.py --export gate
+python tools/topology.py --check clb-node-gate.json
 ```
 
-然后访问 `http://127.0.0.1:8010/`。
-
-也可以直接打开 `site/index.html` 浏览正文；浏览器在 `file://` 下通常无法加载默认 JSON 搜索索引（构建钩子已额外生成离线脚本），完整搜索体验建议通过本地 HTTP 服务打开。
-
-## 重新生成文档站
-
-需要 Python 3.12+（虚拟环境可使用 `.venv` 或 `.venv-docs`）：
-
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements-docs.txt
-mkdocs serve
-```
-
-发布前执行严格构建：
-
-```powershell
-mkdocs build --strict
-```
-
-文档源在 `docs/`，`mkdocs.yml` 是站点配置，`site/` 是生成结果，不手工编辑。
+采纳提案后，从对应修订稿导出节点文件，核对差异，再执行 `python tools/topology.py --apply clb-node-gate.json` 写入沙盘。刷新页面，检查连线和场景回放。工具只检查节点格式和目标关系，业务规则和数据库字段需另行核对。

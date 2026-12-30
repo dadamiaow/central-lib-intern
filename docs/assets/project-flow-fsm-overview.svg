@@ -197,7 +197,7 @@
 <text x="1489" y="681.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">跨语言检索与阅读</text>
 <text x="1489" y="698.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">中英文检索英文证据 · 预算内作答</text>
 <text x="1489" y="714.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">证据不足明示 · session_id 单轮分组</text>
-<text x="1489" y="730.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">中文阅读按编号标记恢复引用并缓存</text>
+<text x="1489" y="730.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">发布后自动翻译，核对引用并保存</text>
 <path d="M1656.0 594.0L1656.0 636.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M444.0 523.0L488.0 523.0Q496.0 523.0 496.0 515.0L496.0 277.0Q496.0 269.0 504.0 269.0L548.0 269.0" fill="none" stroke="#212320" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M908.0 424.0L947.0 424.0Q955.0 424.0 955.0 416.0L955.0 270.0Q955.0 262.0 963.0 262.0L1002.0 262.0" fill="none" stroke="#212320" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
@@ -229,7 +229,7 @@
 <text x="503" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">回最早未完步</text>
 <rect x="67" y="972" width="552" height="48" rx="4" fill="#E6EAE1" stroke="#62685C" stroke-width="1"/>
 <text x="79" y="993" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.0" font-weight="700" fill="#212320">覆盖：intake / extractions / cards(含 repair·commit) / checks(card:block) / indexing</text>
-<text x="79" y="1011" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.8" fill="#62685C">不包含：needs_review、人工复核工单 reviews、同步问答与阅读翻译失败</text>
+<text x="79" y="1011" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.8" fill="#62685C">不包含：needs_review、人工复核工单 reviews、同步问答。后台翻译独立重试</text>
 <path d="M264.0 822.0L264.0 768.0" fill="none" stroke="#FF5C00" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
 <rect x="666" y="822" width="588" height="214" rx="6" fill="#F4F6F1" stroke="#212320" stroke-width="1.8" filter="url(#softshadow)"/>
 <path d="M666 828Q666 822 672 822H1248Q1254 822 1254 828V866H666Z" fill="#212320"/>

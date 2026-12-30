@@ -278,7 +278,7 @@ dialog #toggleJSON{pointer-events:none}
 #motion[aria-pressed=true]:after{background:radial-gradient(circle at 15px center,#212320 3px,transparent 3.5px);background-color:#d1f514;border-color:#d1f514}
 #flow .title{gap:7px}
 #diagram{container-type:inline-size;min-height:0;flex:1;overflow:auto;background-color:#181a17;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Ccircle cx='9' cy='9' r='.85' fill='%23333830'/%3E%3C/svg%3E")}
-:is(#graph,#previewGraph){position:relative;display:grid;min-width:552px;min-height:660px;height:100%;padding:16px 25px 25px;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:36px;grid-template-rows:38px repeat(7,minmax(60px,1fr));row-gap:21px;align-items:stretch}
+:is(#graph,#previewGraph){position:relative;display:grid;min-width:552px;min-height:660px;height:100%;padding:16px 25px 25px;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:36px;grid-template-rows:38px repeat(8,minmax(60px,1fr));row-gap:21px;align-items:stretch}
 :is(#graph,#previewGraph).data{grid-template-rows:repeat(4,minmax(78px,1fr));row-gap:52px;column-gap:46px;padding:38px 30px}
 :is(#graph,#previewGraph) .heading{display:flex;line-height:1.22;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#e6eae1}
 .heading code{font-size:12px;color:var(--dim)}
@@ -650,7 +650,7 @@ const schema = {
   "chat_log": "id session_id question answer_lang answer retrieval citations model at",
   "failures": "id module ref_id error first_seen_at attempts next_retry_at resolved_at"
 };
-const scenarios=['Happy Path','Metadata Check Failed','Uncertain Review','Check Fail & Batch Repair','Stale Worker Guard','Family Retraction','Published Card Revision'];
+const scenarios=['Happy Path','Metadata Check Failed','Uncertain Review','Check Fail & Batch Repair','Stale Worker Guard','Family Retraction','Published Card Revision','Filters and search','Translation retry','Confirm duplicate and attach PDF','Stop after rejected repair'];
 const stages=[
  ['Intake','upload','evidence','gate','archive'],
  ['Extraction & Carding','extract','generate','bind'],
@@ -680,10 +680,10 @@ const nodes={
  bind:['Bind anchors','Link2','Quote and location','services/cards/anchors.py → build_card_body_and_anchors()',
  'Locate evidence against the PDF layout. services/cards/cards.py → persist_card() stores schema=2 blocks with refs, English anchors (with immutable source_text), domains and the carded milestone. Every non-empty block requires at least one valid anchor, and refs union must equal the block anchor set.',
  'Supersede the previous English card and call idempotent reviews.cancel_pending_for_card(card_id) before publishing the replacement in one transaction. Trigger reconcile_card(card_id) on commit.'],
- translate:['View Chinese','Languages','On demand','services/search/reading.py → get_reading_card()',
-  'Translate the current published English version on demand using numbered markers at after positions to restore Chinese citations. Cache by card_id and language. Keep block IDs, anchor references, numbers and units.',
-  'Check the source again before returning. On missing/reordered markers or error keep English. No card, vector or check is added.','GET /api/v1/papers/{paper_id}/card?lang=zh'],
- reconcile:['Reconcile card','GitPullRequestArrow','Eligibility gate','services/verification/checks.py → reconcile_card(card_id)',
+ translate:['Auto-translate','Languages','After publication','indexing_worker.py → services/search/translation.py',
+  'Once searchable, translate the English summary and body. Restore numbered references and save the complete version by card_id.',
+  'Recheck eligibility before saving. Retry translation independently, up to three attempts. Reading never starts a task.'],
+ reconcile:['Review block results','GitPullRequestArrow','Find unchecked blocks','services/verification/checks.py → reconcile_card(card_id)',
  'After English commit, block checks, human decisions, retry or workers/scheduler.py sweeps, inspect all blocks on the current English card. On a repaired version, write source=reuse checks for unchanged previously-passed blocks. After all blocks have initial conclusions, open one pending review per uncertain block; once reviews close, collect ordered fail check_ids and call cards.repair_card(card_id, check_ids) once. When every non-empty block passes with no pending reviews, advance papers.stage=checked, call is_indexable(card_id), and request_update(reason=\'card_update\', ref_id=card_id).',
  'Repeat safely. papers.stage is a historical maximum. Never interrupt other blocks on fail or cancel other pending reviews on one rejection.'],
  check:['Check block','ScanSearch','LLM verdict','services/verification/checks.py → check_next_block(card_id)',
@@ -705,11 +705,11 @@ const nodes={
   'Empty queries list current non-retracted papers. Search returns English hits. QA uses one model call if any evidence fits the input budget. Return a cited answer or a notice for insufficient or conflicting evidence. Notices keep the selected hits and model, with no citations.',
  'Check citation numbers, cards, chunks and anchors against the supplied evidence without another model call. Invalid citations return an error with no answer. Log non-empty QA questions even with no hits or errors.','POST /api/v1/search'],
  read:['Read card','BookOpen','PDF citation','services/search/reading.py → get_reading_card()',
-  'Read the current published English card. Resolve citations through its anchors and open the PDF at the source page.',
-  'Exclude stale or withdrawn cards, including cached views.','GET /api/v1/papers/{paper_id}/card'],
+  'Read English by default or the saved Chinese version. Follow shared anchors to the source PDF. Return English with a status note if translation is unavailable.',
+  'Exclude stale or withdrawn cards, including saved translations.','GET /api/v1/papers/{paper_id}/card'],
  failure:['Failure queue','TriangleAlert','failures','services/shared/failures.py → record_failure()',
  'GET /api/v1/failures lists failures. Retry by intake ID, paper ID for extractions, card_id / repair:card_id:block_id / commit:card_id for cards, card_id:block_id for checks, or operation and target for indexing.',
- 'One unresolved row per module + ref_id. Exclude needs_review, review decisions, synchronous QA and reading translation.'],
+ 'One unresolved row per module + ref_id. Exclude needs_review, review decisions, synchronous QA. Retry translation separately under indexing.'],
  retry:['Retry task','RefreshCcw','retry','api/routes/failures.py → retry_failure()',
  'Resume the earliest unfinished step. Increment attempts on restart, reuse finished outputs and set resolved_at on success. Automatic intake retries run after 30 seconds and 2 minutes. After three attempts only manual retry remains.',
  'Return 202 for an unresolved item. Already resolved returns 409 FAILURE_ALREADY_RESOLVED. Missing returns 404 FAILURE_NOT_FOUND.','POST /api/v1/failures/{id}/retry'],
@@ -830,7 +830,7 @@ function evidenceReady(content){
  return ok&&usedIds.size===anchors.length;
 }
 function trace(scenario){
- const blocked=scenario===1, review=scenario===2, rewrite=scenario===3, late=scenario===4, family=scenario===5, revision=scenario===6;
+ const blocked=scenario===1, review=scenario===2, rewrite=scenario===3, late=scenario===4, family=scenario===5, revision=scenario===6, searchOnly=scenario===7, translationRetry=scenario===8, duplicate=scenario===9, stopped=scenario===10;
  const frames=[],db=Object.fromEntries(tables.map(t=>[t,{}]));
  const project=uid(1),intake=uid(2),paper=uid(3),pdf=uid(4),extraction=uid(5),textFile=uid(6),root=family?uid(90):paper;
  let clock=Date.parse('2026-12-28T02:00:00Z'),serial=2000;
@@ -893,6 +893,14 @@ function trace(scenario){
    card_text:preMeta.block.text,evidence_json:{section_key:preMeta.section_key,heading:preMeta.heading,citations:preMeta.citations,evidence:preMeta.evidence},
    verdict:'uncertain',reason:'Check wording.',issues:[{quote:preMeta.block.text,anchor_ids:preAnchors.map(a=>a.anchor_id),reason:'Check wording.'}],source:'llm',at:at(-43100)});
   for(const a of preAnchors)update('anchors',a.anchor_id,{current_check_id:c.id,state:'uncertain'});
+  // The preprint ticket opens only after all its other blocks have a verdict.
+  for(const b of blocksOf(preCard).slice(1)){
+   const m=blockMeta(preCard,b.id);
+   const passed=add('checks',{id:uid(serial++),card_id:preCard.card_id,block_id:b.id,round_no:1,card_text:b.text,
+    evidence_json:{section_key:m.section_key,heading:m.heading,citations:m.citations,evidence:m.evidence},
+    verdict:'pass',reason:'Supported by the preprint evidence.',issues:[],source:'llm',at:at(-43100)});
+   for(const e of m.evidence)update('anchors',e.anchor_id,{current_check_id:passed.id,state:'verified'});
+  }
   add('reviews',{review_id:uid(97),card_id:preCard.card_id,block_id:'b1',check_id:c.id,status:'pending',opened_at:at(-43100)});
  }
  function lifecycle(reason){
@@ -910,11 +918,12 @@ function trace(scenario){
   return {coordinator:'paper_service.apply_paper_lifecycle_change()',retired:affected.map(c=>c.card_id),
    after_commit:{call:'indexing.request_update',reason,ref_id:root}};
  }
+ if(duplicate)add('papers',{...paperData,paper_id:paper,stage:'identified',added_at:at(-86400),updated_at:at(-86400)});
  let previous=copy(db);
  function step(node,label,summary,guard,reads,payload,config={}){
   const snapshot=copy(db);
   const writes=tables.filter(t=>!equals(previous[t],snapshot[t]));
-  const readTables=reads?reads.split(' '):[];
+  const readTables=reads?[...new Set(reads.split(' '))]:[];
   // Surface atomic state transitions together before append-only evidence.
   if(writes.includes('reviews')&&writes.includes('checks')){
    writes.splice(writes.indexOf('checks'),1);
@@ -930,10 +939,10 @@ function trace(scenario){
  const receipt=add('intake',{id:intake,project_id:project,channel:'by_file',actor:input.actor,input_value:filename,at:at(),file_sha256:hash(0),doi_status:'pending'});
  step('upload','Validate & receive PDF','Validate and stage the PDF, create an intake and queue the worker. HTTP 202 means accepted, not archived.','The same actor, key and request digest reuse this intake.','projects',
  {Response:{intake_id:intake,file_sha256:hash(0),state:'processing',location:'/api/v1/intakes/'+intake},Request:input},{result:'202 Accepted'});
- const meta={...metadata,year:blocked?null:2025};
- const evidence={...meta,doi_source:'from_pdf_text'};
+ const meta={...metadata,year:blocked?null:2025,...(duplicate?{doi:null,pmid:null}:{})};
+ const evidence={...meta,doi_source:duplicate?null:'from_pdf_text'};
  step('evidence','Extract metadata','Read the title, authors and year from PDF properties and opening pages. External enrichment is off in this demo.','Reuse the staged PDF. Full extraction waits for archive.','intake',{Evidence:evidence});
- update('intake',intake,{doi:meta.doi,doi_source:evidence.doi_source,doi_status:'found',metadata_json:meta,metadata_status:blocked?'incomplete':'ok',version_relation_json:family?{target_paper_id:root}:null});
+ update('intake',intake,{doi:meta.doi,doi_source:evidence.doi_source,doi_status:duplicate?'not_found':'found',metadata_json:meta,metadata_status:blocked?'incomplete':'ok',version_relation_json:family?{target_paper_id:root}:null});
  if(blocked){
   const failure=add('failures',{id:uid(40),module:'intake',ref_id:intake,error:'Missing required field year',first_seen_at:at(),attempts:1,next_retry_at:at(30)});
   step('gate','Block missing year','The PDF lacks year. Keep decision and paper_id NULL and record the intake failure.','Do not deduplicate or create a paper until metadata is valid.','intake failures',
@@ -948,18 +957,28 @@ function trace(scenario){
   {Response:{items:[failure],next_cursor:null}},{unit:'api/routes/failures.py → list_failures()',route:'GET /api/v1/failures?module=intake&resolved=false',block:'gate',result:'failed'});
   return frames;
  }
- step('gate','Metadata validated','Normalize eight metadata keys. Title, kind and year are present and the DOI was found.','Only metadata is saved. decision remains NULL.','intake',{Metadata:meta,Intake:receipt},{result:'ok'});
+ step('gate',duplicate?'No identifier found':'Metadata validated',duplicate?'Required metadata is present. A DOI is optional.':'Normalize eight metadata keys. Title, kind and year are present and the DOI was found.','Only metadata is saved. decision remains NULL.','intake',{Metadata:meta,Intake:receipt},{result:'ok'});
+ if(duplicate){
+  update('intake',intake,{decision:'needs_review'});
+  step('archive','Possible duplicate','No strong identifier. Title, first author and year match an existing paper.','Do not create a record or a technical failure.','intake papers files',
+   {Intake:receipt,Paper:db.papers[paper]},{result:'needs_review',tone:'wait'});
+  const request={decision:'duplicate',target_paper_id:paper,actor:'reviewer'};
+  update('intake',intake,{decision:request.decision});
+  step('archive','Confirm duplicate','The reviewer selects the existing paper.','Keep the original intake actor and skip repeated deduplication.','intake papers',
+   {Request:request,Response:{location:'/api/v1/intakes/'+intake}},{graphId:'decide',route:'POST /api/v1/intakes/'+intake+'/decision',unit:'api/routes/intakes.py → decide_intake()',result:'202 Accepted'});
+ }else{
  update('intake',intake,{decision:family?'create_version':'create_paper',dedup_by:family?'by_version_relation':null});
  step('archive','Detect duplicates',family?'An explicit relation links the new paper to an existing preprint.':'Neither the file hash nor a strong identifier matches. Create a new paper.',
  'Never infer a version from title, year or kind.','intake files papers',{Decision:pick(receipt,'decision dedup_by paper_id version_relation_json')});
- const p=add('papers',{...paperData,paper_id:paper,parent_id:family?root:null,stage:'identified',added_at:at(),updated_at:at()});
+ }
+ const p=duplicate?db.papers[paper]:add('papers',{...paperData,paper_id:paper,parent_id:family?root:null,stage:'identified',added_at:at(),updated_at:at()});
  const identified=copy(p);
  const original=add('files',{file_id:pdf,paper_id:paper,role:'pdf',path:'/clb/raw/'+p.slug+'/main.pdf',sha256:receipt.file_sha256,bytes:8579420,stored_at:at()});
  update('intake',intake,{paper_id:paper});
  add('project_papers',{project_id:project,paper_id:root,active:1,added_at:at()});
  const change=family?lifecycle('version_change'):null;
  advance('archived');
- step('archive','Archive PDF',family?'The formal paper replaces the preprint. Supersede the earlier card and link the family root.':'Rename the PDF, then commit the paper, file and project link together. The stage moves from identified to archived.',
+ step('archive',duplicate?'Attach missing PDF':'Archive PDF',duplicate?'Attach the missing PDF to the existing paper and link the project.':family?'The formal paper replaces the preprint. Supersede the earlier card and link the family root.':'Rename the PDF, then commit the paper, file and project link together. The stage moves from identified to archived.',
  'Clear staging after commit. Retry reuses the path and hash.','intake papers files project_papers'+(family?' cards reviews':''),
  {Identified:identified,Archived:p,PDF:original,...(family?{Lifecycle:change}:{})},{unit:family?'paper_service.apply_paper_lifecycle_change()':'services/intake/paper_service.py → persist_and_archive()',result:'archived'});
  const extracted=add('extractions',{id:extraction,paper_id:paper,source_file_id:pdf,status:'running',at:at()});
@@ -971,16 +990,18 @@ function trace(scenario){
  step('extract','Save extraction','Register text, layout and assets. Copy the original author keywords in order.','Only the latest successful extraction with text is current.','extractions papers',{Extraction:extracted,Files:outputs},{unit:'services/extraction/extractions.py → save_outputs()',result:'ok'});
  let en,anchors;
  const checkView=c=>({check_id:c.id,...pick(c,'card_id block_id round_no source verdict card_text evidence_json reason issues reused_from_check_id at')});
- const currentReads='cards papers extractions files anchors reviews';
+ const currentReads='cards papers extractions files anchors reviews checks';
+ const publicationReads=currentReads+' card_chunks card_vectors card_embeddings';
  const anchorsOf=(card,bid)=>rows('anchors').filter(a=>a.card_id===card.card_id&&a.block_id===bid);
  function verificationReady(card){
   const bList=blocksOf(card);
   if(!bList.length)return false;
   return bList.every(b=>{
    const bAnchors=anchorsOf(card,b.id);
-   if(!bAnchors.length)return false;
+   const refs=new Set(b.citations.flatMap(c=>c.refs));
+   if(!bAnchors.length||bAnchors.length!==refs.size||bAnchors.some(a=>!refs.has(a.anchor_id)||!a.source_text))return false;
    const cid=bAnchors[0].current_check_id;
-   return cid&&bAnchors.every(a=>a.state==='verified'&&a.current_check_id===cid)&&db.checks[cid]?.verdict==='pass';
+   return cid&&db.checks[cid]?.card_id===card.card_id&&db.checks[cid].block_id===b.id&&bAnchors.every(a=>a.state==='verified'&&a.current_check_id===cid)&&db.checks[cid]?.verdict==='pass';
   });
  }
  function reuseUnchangedChecks(){
@@ -1034,7 +1055,7 @@ function trace(scenario){
   }
   const open=rows('reviews').filter(r=>r.card_id===en.card_id&&r.status==='pending');
   if(open.length){
-   step('reconcile','Wait for review','All blocks have initial verdicts. Open one pending review ticket per uncertain block ('+open.map(r=>r.block_id).join(', ')+') and wait for all decisions.',
+   step('reconcile','Wait for review','All blocks have initial verdicts. Wait for each pending review ('+open.map(r=>r.block_id).join(', ')+') and wait for all decisions.',
     'Do not kick back failures or cancel other blocks\' tickets while any review is pending.',currentReads+' checks',
     {Reviews:open,Anchors:anchors.map(a=>pick(a,'anchor_id block_id state round_no current_check_id'))},
     {result:'pending',block:'reconcile'});
@@ -1050,6 +1071,7 @@ function trace(scenario){
    return failedChecks;
   }
   if(!verificationReady(en))throw Error('Index handoff requires a verified check for every block');
+  if(!eligible(en))throw Error('Inactive card cannot be handed to indexing');
   advance('checked');
   step('reconcile','Hand off to indexing','Every non-empty block has evidence and passes (including reuse), with no pending review. Advance checked, call is_indexable(card_id), and request_update(reason=\'card_update\', ref_id=card_id).',
    'Recompute from the current English card, blocks, anchors and tickets. Never gate on stage.',currentReads+' checks',
@@ -1059,13 +1081,17 @@ function trace(scenario){
  }
  function publish(version,failedChecks=null){
   const previousCard=en;
-  const wrong=rewrite&&version===1;
+  const wrong=(rewrite||stopped)&&version===1;
   const content=cardContent(version,false,wrong);
   // The revision fixture starts with an already valid, less specific results block.
   if(revision&&version===1){
    const block=content.body_json.sections[2].blocks[0];
    block.text='TfR1-Adu achieved similar plaque reduction at a lower dose. Brain exposure increased compared with Adu alone.';
    block.citations[0].after='TfR1-Adu achieved similar plaque reduction at a lower dose.';
+  }
+  if(stopped&&version===1){
+   const correct=cardContent(version,false,false);
+   content.body_json.sections[2]=correct.body_json.sections[2];
   }
   let repairPayload;
   const newCardId=uid(10*version);
@@ -1075,13 +1101,18 @@ function trace(scenario){
    const repairNo=(prior?.repair_no??0)+1;
    if(previousCard.repair_json||repairNo>2)throw Error('Repair limit or duplicate batch');
    const fresh=content.body_json;
-   const blockResults={};
+   const blockResults=Object.fromEntries(failedChecks.map(c=>[c.block_id,{check_id:c.id,status:'pending'}]));
+   const task={root_card_id:prior?.root_card_id??previousCard.card_id,repair_no:repairNo,check_ids:checkIds,blocks:blockResults,replaced_block_ids:[],new_card_id:null};
+   update('cards',previousCard.card_id,{repair_json:task});
    const repairInputs=[];
    for(const fc of failedChecks){
     const pm=blockMeta(previousCard,fc.block_id);
     const outBlock=generated(content).sections.find(s=>s.key===pm.section_key).blocks.find(b=>b.id===fc.block_id);
     repairInputs.push({section_key:pm.section_key,heading:pm.heading,block:{id:pm.block.id,text:pm.block.text,citations:pm.citations},evidence:pm.evidence,reason:fc.reason,issues:fc.issues,output:outBlock});
     blockResults[fc.block_id]={check_id:fc.id,status:'repaired',output:outBlock};
+    step('generate','Save block repair','Save '+fc.block_id+' on the original card. Wait for all blocks before replacing it.',
+     'Retry only unfinished work.',currentReads,{Repair:task,Calls:[repairInputs.at(-1)]},
+     {unit:'services/cards/cards.py → repair_card()',result:fc.block_id});
    }
    // Keep unchanged blocks' text and evidence intact; allocate new anchor_ids for the entire new card.
    content.body_json=copy(previousCard.body_json);
@@ -1090,8 +1121,6 @@ function trace(scenario){
     if(targetBlocks.includes(b.id))b.text=next.text;
     b.citations=next.citations;
    }
-   const task={root_card_id:prior?.root_card_id??previousCard.card_id,repair_no:repairNo,check_ids:checkIds,blocks:blockResults,replaced_block_ids:[],new_card_id:null};
-   update('cards',previousCard.card_id,{repair_json:task});
    repairPayload={Repair:{call:'cards.repair_card(card_id, check_ids)',card_id:previousCard.card_id,repair_json:task,limit:2,on_limit:'review_or_stop'},Calls:repairInputs};
   }
   const base={paper_id:paper,source_extraction_id:extraction,version,previous_card_id:failedChecks?.length?previousCard.card_id:null,repair_json:null,source_hash:outputs[0].sha256,status:'generating'};
@@ -1115,7 +1144,11 @@ function trace(scenario){
    for(const block of Object.values(task.blocks))delete block.output;
    en=add('cards',candidate);
   }
-  for(const c of old)update('cards',c.card_id,{status:'superseded'});
+  for(const c of old){
+   update('cards',c.card_id,{status:'superseded'});
+   for(const r of rows('reviews'))if(r.card_id===c.card_id&&r.status==='pending')
+    update('reviews',r.review_id,{status:'cancelled',closed_at:at()});
+  }
   anchors=content.anchors.map(a=>add('anchors',a));
   update('cards',en.card_id,{...pick(content,'tldr body_json'),status:'ok'});
   advance('carded',{domains});
@@ -1164,9 +1197,15 @@ function trace(scenario){
   }
  }
  function decideReview(decision='approved'){
-  const r=rows('reviews').find(x=>x.status==='pending'),trigger=db.checks[r.check_id],bAnchors=anchorsOf(en,r.block_id),meta=blockMeta(en,r.block_id);
+  const pending=rows('reviews').filter(x=>x.card_id===en.card_id&&x.status==='pending');
+  const r=pending[0],trigger=db.checks[r.check_id],bAnchors=anchorsOf(en,r.block_id);
+  const tickets=pending.map(ticket=>{
+   const meta=blockMeta(en,ticket.block_id);
+   return {...ticket,section_key:meta.section_key,card_block_text:meta.block.text,citations:meta.citations,evidence:meta.evidence,
+    checks:rows('checks').filter(c=>c.card_id===en.card_id&&c.block_id===ticket.block_id).map(checkView)};
+  });
   step('queue','List reviews','Group per-block tickets by card. Show full block text, citations, all block evidence and immutable checks[]. PDF opens via GET /api/v1/files/{file_id}/content.','Reading the queue leaves every ticket unchanged.','reviews checks anchors cards',
-   {Response:{items:[{card_id:r.card_id,reviews:[{...r,section_key:meta.section_key,card_block_text:meta.block.text,citations:meta.citations,evidence:meta.evidence,checks:[checkView(trigger)]}]}],next_cursor:null}},
+   {Response:{items:[{card_id:r.card_id,reviews:tickets}],next_cursor:null}},
    {route:'GET /api/v1/reviews?status=pending',result:'pending',block:'reconcile',focus:{checks:trigger.id},seconds:60});
   const comment=decision==='approved'?'The stated scope agrees with the evidence.':'Scope omits mouse model; clarify against source wording.';
   const request={reviewer:'Mei Lin',decision,comment};
@@ -1185,13 +1224,24 @@ function trace(scenario){
  publish(1);
  const v1Blocks=blocksOf(en).map(b=>b.id);
  for(const bid of v1Blocks){
-  const v=review&&bid==='b5'?'uncertain':rewrite&&bid==='b2'?'uncertain':rewrite&&bid==='b3'?'fail':'pass';
+  const v=(review||rewrite)&&bid==='b5'?'uncertain':rewrite&&bid==='b2'?'uncertain':stopped&&bid==='b2'?'uncertain':rewrite&&bid==='b3'?'fail':'pass';
   checkBlock(bid,v);
   reconcile();
  }
  if(review)decideReview('approved');
+ if(stopped){
+  const [failed]=decideReview('rejected');
+  const task={root_card_id:en.card_id,repair_no:1,check_ids:[failed.id],blocks:{[failed.block_id]:{check_id:failed.id,status:'stopped',reason:'Cannot correct the block independently'}},new_card_id:null,replaced_block_ids:[],stop_reason:'human_rejected_unrepairable'};
+  update('cards',en.card_id,{repair_json:task});
+  step('generate','Cannot repair block','The model returns null. Keep the original block and record the reason.',
+   'Never replace the card with a partial repair.',currentReads,{Repair:task,Output:null},{result:'stopped',unit:'services/cards/cards.py → repair_card()',tone:'bad'});
+  step('reconcile','Stop card processing','This block was already rejected by a reviewer. Do not open another ticket or publish.',
+   'Keep the dispute for inspection. This is not a technical failure.',currentReads,{Card:en,Check:failed},{graphId:'handoff',result:'stopped',tone:'bad',unit:'services/verification/checks.py → reconcile_card()'});
+  return frames;
+ }
  if(rewrite){
-  const failedBatch=decideReview('rejected');
+  if(decideReview('rejected')!==null)throw Error('Must wait for the remaining ticket');
+  const failedBatch=decideReview('approved');
   publish(2,failedBatch);
   for(const bid of ['b2','b3']){
    checkBlock(bid,'pass');
@@ -1199,14 +1249,19 @@ function trace(scenario){
   }
  }
  function eligible(card){
-  const current=rows('extractions').find(x=>x.paper_id===paper&&x.status==='ok'&&x.text_file_id);
-  return card===en&&!p.retracted_at&&card.status==='ok'&&card.source_extraction_id===current?.id&&card.source_hash===db.files[current.text_file_id].sha256
+  const current=rows('extractions').filter(x=>x.paper_id===paper&&x.status==='ok'&&db.files[x.text_file_id]?.bytes>0).sort((a,b)=>b.at.localeCompare(a.at))[0];
+  return !!current&&card===en&&card.paper_id===paper&&!p.retracted_at&&card.status==='ok'&&card.source_extraction_id===current?.id&&card.source_hash===db.files[current.text_file_id].sha256
    &&verificationReady(card)&&!rows('reviews').some(r=>r.card_id===card.card_id&&r.status==='pending');
  }
- const vectorReady=v=>v&&db.card_embeddings[v.vec_ref];
+ const vectorReady=v=>v&&Object.keys(model).every(k=>v[k]===model[k])&&!!db.card_embeddings[v.vec_ref]?.embedding;
  function published(card){
   const chunks=rows('card_chunks').filter(c=>c.card_id===card.card_id);
-  return eligible(card)&&chunks.length===blocksOf(card).length&&chunks.every(c=>vectorReady(db.card_vectors[c.vector_id]));
+  // This fixture has one complete statement group per block.
+  return eligible(card)&&chunks.length===blocksOf(card).length&&blocksOf(card).every((b,i)=>{
+   const c=chunks.find(x=>x.seq===i+1);
+   return c&&c.block_id===b.id&&c.text===b.text&&vectorReady(db.card_vectors[c.vector_id])&&
+    equals(c.anchor_ids,[...new Set(b.citations.flatMap(x=>x.refs))]);
+  });
  }
  function indexCard(){
   if(!eligible(en)||published(en))return;
@@ -1226,15 +1281,39 @@ function trace(scenario){
   }
   const stats={card_id:en.card_id,computed:vectors.length,reused:chunks.length-vectors.length};
   step('build','Prepare English vectors',`Reuse ${stats.reused} vectors and compute ${stats.computed} for this English card. Bind statement anchor_ids; mappings are not yet published.`,
-   'Compare actual inputs and model settings, not card versions.',currentReads+' card_vectors card_embeddings',
+   'Compare actual inputs and model settings, not card versions.',publicationReads,
    {Stats:stats,Chunks:chunks,Vectors:vectors},{result:'running'});
   if(!eligible(en)||chunks.some(c=>!vectorReady(db.card_vectors[c.vector_id])))return;
   for(const c of chunks)add('card_chunks',c);
   advance('indexed');
   step('activate','Publish English card','Commit all five mappings with statement anchor_ids. Every citation belongs to this version.',
-   'Recheck eligibility immediately before publishing.',currentReads+' card_vectors card_embeddings',
+   'Recheck eligibility immediately before publishing.',publicationReads,
    {Stats:stats,Chunks:chunks,Anchors:anchors,Paper:p},{result:'indexed'});
+  if(published(en)&&!translations.has(en.card_id)&&!pendingTranslations.has(en.card_id)){
+   pendingTranslations.add(en.card_id);
+   step('translate','Queue translation','Schedule once after confirming the full English index is searchable.',
+    'Skip duplicate jobs and unresolved failures.',publicationReads+' failures',
+    {Translation:{card_id:en.card_id,status:'pending'}},{result:'queued'});
+   if(!review&&!translationRetry)saveTranslation(en);
+  }
  }
+ function saveTranslation(card){
+  if(!pendingTranslations.delete(card.card_id)||!published(card)||translations.has(card.card_id))return;
+  const zhCard=pick(cardContent(card.version,true,false),'tldr body_json');
+  if(revision&&card.version===1){
+   const b=blocksOf(zhCard)[2];
+   b.citations[0].after='TfR1-Adu 以更低剂量取得了相近的斑块减少幅度。';
+   b.text=b.citations.map(c=>c.after).join('');
+  }
+  const signature=c=>c.body_json.sections.map(s=>[s.key,s.blocks.map(b=>[b.id,b.citations.map(x=>x.refs)])]);
+  if(!zhCard.tldr||blocksOf(zhCard).some(b=>b.citations.some(c=>!c.after||b.text.split(c.after).length!==2))||JSON.stringify(signature(card))!==JSON.stringify(signature(zhCard)))throw Error('Invalid translation fixture');
+  translations.set(card.card_id,zhCard);
+  if(translationRetry)update('failures',translationFailure.id,{resolved_at:at()});
+  step('translate','Save Chinese version','Save the complete translation after the English version becomes searchable.',
+   'Discard stale results. Keep English available on failure.',publicationReads,
+   {Translation:{card_id:card.card_id,lang:'zh',...zhCard}},{result:'saved'});
+ }
+ const translations=new Map(),pendingTranslations=new Set();
  indexCard();
  if(revision){
   publish(2);
@@ -1251,10 +1330,26 @@ function trace(scenario){
   const answer=chunk?'在小鼠实验中，TfR1-Adu 以 Adu 五分之一的剂量取得了相近的斑块减少幅度，且脑部暴露量提高 [1]。':'无有效命中';
   const hits=chunk?[{card:{...pick(en,'card_id paper_id'),lang:'en',...pick(p,'title year')},chunk:pick(chunk,'chunk_id block_id seq anchor_ids text'),score:0.94,anchors:cAnchors.map(location)}]:[];
   const retrieval={filters:request.filters,...model,hits:chunk?[{...pick(chunk,'card_id chunk_id block_id anchor_ids text content_hash'),lang:'en',score:hits[0].score,anchors:hits[0].anchors}]:[]};
+  if(searchOnly){
+   const items=rows('papers').filter(x=>x.paper_id===paper&&!x.retracted_at&&x.year===request.filters.year&&rows('project_papers').some(link=>link.active&&link.project_id===project&&link.paper_id===(x.parent_id??x.paper_id)));
+   step('search','List filtered papers','An empty query lists current papers without a vector lookup.','No embedding call or chat log.', 'projects project_papers papers',
+    {Request:{filters:request.filters},Response:{items}},{unit:'services/search/paper_search.py → search_papers()',result:'200 OK',graphId:'list'});
+   step('search','Search English passages','Return matching English passages and their source locations.','Do not generate an answer or write a chat log.',
+    'projects project_papers card_chunks card_vectors card_embeddings '+currentReads,
+    {Request:{mode:'search',query:request.query,filters:request.filters,top_k:2},Response:{hits}},{result:'200 OK'});
+   return;
+  }
   const log=add('chat_log',{id:uid(serial++),session_id:session,question:request.query,answer_lang:'zh',answer,retrieval,citations,model:chunk?'deepseek-chat':null,at:at()});
   step('search',chunk?'Answer with citations':'Confirm no valid hits',chunk?'A Chinese question retrieves English evidence within token budget. Answer in Chinese; citations come only from selected chunks.':'The family is already hidden before cleanup. Skip the answer model.',
    'Check citation numbers and source links against the selected chunks.','projects project_papers card_chunks card_vectors card_embeddings '+currentReads,
    {Response:{session_id:session,answer_lang:'zh',answer,citations,hits,...(!chunk?{note:'无有效命中'}:{})},Request:request,Log:log},{result:chunk?'1 citation':'0 hits'});
+ }
+ let translationFailure;
+ if(translationRetry){
+  pendingTranslations.delete(en.card_id);
+  translationFailure=add('failures',{id:uid(serial++),module:'indexing',ref_id:'translate:'+en.card_id,error:'Missing citation marker',first_seen_at:at(),attempts:1,next_retry_at:at(30)});
+  step('failure','Reject incomplete translation','Reject the entire result because a citation marker is missing.','Keep English searchable. Retry only this version.',publicationReads+' failures',
+   {Failure:translationFailure},{unit:'services/search/translation.py',route:null,result:'failed',block:'translate',tone:'bad'});
  }
  qa();
  if(family){
@@ -1264,22 +1359,34 @@ function trace(scenario){
    {Request:{paper_id:paper},Lifecycle:withdrawal,Family:rows('papers').map(x=>pick(x,'paper_id parent_id stage retracted_at')),Cards:rows('cards').map(c=>pick(c,'card_id paper_id status'))},
    {result:'204 No Content',pathId:paper,tone:'bad'});
   qa();
- }else if(scenario===0||review){
+ }else if(scenario===0||review||translationRetry){
   const view={paper:pick(p,'paper_id title kind stage domains keywords authors year journal doi retracted_at'),...pick(en,'card_id version tldr body_json'),lang:'en',anchors:anchors.map(location)};
-  step('read','Resolve citation','Read the English card and open the source PDF at page 1.',
-   'Highlight only if coordinates exist.','cards papers anchors files',{Response:view},{result:'200 OK',pathId:paper});
+  step('read','Resolve citation','Read the English card with its source references.',
+   'Highlight only if coordinates exist.',publicationReads,{Response:view},{result:'200 OK',pathId:paper});
   if(scenario===0){
-   const cache=new Map(),key=en.card_id+':zh';
-   for(let i=0;i<2;i++){
-    if(!published(en))break;
-    const hit=cache.has(key);
-    if(!hit)cache.set(key,pick(cardContent(en.version,true,false),'tldr body_json'));
-    step('translate',hit?'Reuse reading cache':'View in Chinese',hit?'Reuse this version without another model call.':'Reader requests Chinese. Translate only the current published card.',
-     'Keep the English version and references. Do not write cards or vectors.',currentReads+' card_chunks',
-     {Cache:{key,hit},Response:{...view,...cache.get(key),lang:'zh'}},{result:'200 OK',pathId:paper});
-   }
+   const ref=blocksOf(en).find(b=>b.id==='b3').citations[0].refs[0];
+   const target=db.anchors[ref],source=db.files[target.source_file_id];
+   if(source.role!=='pdf'||source.paper_id!==paper)throw Error('Invalid PDF reference');
+   step('read','Open source PDF','Follow the first reference in b3 to the archived PDF.','Use the original file and highlight only if a rectangle exists.',
+    'anchors files cards',{Anchor:location(target),Response:{content_type:'application/pdf',page:target.source_page,highlight:target.source_rect}},
+    {route:'GET /api/v1/files/'+source.file_id+'/content',unit:'api/routes/files.py',result:'200 OK'});
+  }
+  if(published(en)){
+   const saved=translations.get(en.card_id);
+   step('read',saved?'Read Chinese':translationFailure?'Translation unavailable':'Translation pending',saved?'Read the saved version without a model call.':translationFailure?'Return English with a translation failure notice.':'Return English while translation is pending.',
+    'Check the current published version. Reading never schedules work.',publicationReads,
+    {Request:{lang:'zh'},Response:saved?{...view,...saved,lang:'zh'}:{...view,note:translationFailure?'翻译失败，等待重试':'翻译中'}},{result:'200 OK',pathId:paper});
+
   }
  }
+ if(translationFailure&&published(en)){
+  clock=Math.max(clock,Date.parse(translationFailure.next_retry_at));
+  update('failures',translationFailure.id,{attempts:2,next_retry_at:null});
+  pendingTranslations.add(en.card_id);
+  step('retry','Retry Chinese translation','Retry only the failed translation.','Check that this version remains searchable.',publicationReads+' failures',
+   {Failure:translationFailure},{unit:'workers/indexing_worker.py',route:null,result:'attempt 2 / 3',block:'translate'});
+ }
+ if(pendingTranslations.has(en.card_id))saveTranslation(en);
  if(family||revision){
   // Simulated retention expiry, with no in-flight writers in this trace.
   for(const c of rows('card_chunks'))if(!eligible(db.cards[c.card_id]))delete db.card_chunks[c.chunk_id];
@@ -1299,10 +1406,10 @@ function trace(scenario){
 let zh=true;
 try{zh=localStorage.getItem('clb.mission.language')!=='en'}catch{}
 const tr=(en,cn)=>zh?cn:en;
-const cnScenarios=['正常流程','元数据校验未通过','存疑转人工复核','按段校验与批量修复','迟到结果保护','文献族撤稿','已发布卡片换版'];
+const cnScenarios=['正常流程','元数据校验未通过','存疑转人工复核','按段校验与批量修复','迟到结果保护','文献族撤稿','已发布卡片换版','筛选文献与检索片段','翻译失败后重试','人工判重与补挂原件','人工驳回后无法修复'];
 const cnStages=['收件与入库','提炼与成卡','校验与复核','索引与使用'];
-const cnTabs={Notification:'通知',Repair:'修复',Calls:'逐段调用',RepairBatch:'汇总退回',Reused:'复用记录',PreviousCard:'上一版卡片',Blocks:'段落状态',Lifecycle:'版本变更',Response:'响应',Request:'请求',Evidence:'提取的元数据',Metadata:'元数据',Intake:'收件',Decision:'判重',Identified:'建档',Archived:'归档',Extraction:'提取',Files:'文件',Output:'输出',Card:'卡片',Anchors:'锚点',Reviews:'工单',Input:'输入',Check:'校验',Checks:'校验记录',Anchor:'锚点',Stats:'向量统计',Eligible:'可索引卡片',Chunks:'分块',Vectors:'向量',Cache:'阅读缓存',Paper:'文献',Log:'问答记录',Failure:'失败记录',Incoming:'迟到结果',Current:'当前锚点',Accepted:'已接受结果',Family:'文献族',Cards:'卡片'};
-const cnResults={'1 citation':'1 条引用','0 writes':'0 行写入','0 hits':'0 条命中','attempt 2 / 3':'第 2 / 3 次','attempt 3 / 3':'第 3 / 3 次'};
+const cnTabs={Notification:'通知',Repair:'修复',Calls:'逐段调用',RepairBatch:'汇总退回',Reused:'复用记录',PreviousCard:'上一版卡片',Blocks:'段落状态',Lifecycle:'版本变更',Response:'响应',Request:'请求',Evidence:'提取的元数据',Metadata:'元数据',Intake:'收件',Decision:'判重',Identified:'建档',Archived:'归档',Extraction:'提取',Files:'文件',Output:'输出',Card:'卡片',Anchors:'锚点',Reviews:'工单',Input:'输入',Check:'校验',Checks:'校验记录',Anchor:'锚点',Stats:'向量统计',Eligible:'可建立索引的卡片',Chunks:'分块',Vectors:'向量',Translation:'本版译文',Paper:'文献',Log:'问答记录',Failure:'失败记录',Incoming:'迟到结果',Current:'当前锚点',Accepted:'已接受结果',Family:'文献族',Cards:'卡片'};
+const cnResults={stopped:'已停止',needs_review:'待人工判重',ok:'完成',checked:'全卡通过',archived:'已归档',indexed:'可检索',pending:'等待复核',approved:'通过',rejected:'驳回',running:'处理中',failed:'失败',queued:'已排队',saved:'已保存',incomplete:'信息不全','1 citation':'1 条引用','0 writes':'0 行写入','0 hits':'0 条命中','attempt 2 / 3':'第 2 / 3 次','attempt 3 / 3':'第 3 / 3 次'};
 const cnNodes={
  upload:['文件校验与收件','文件格式、大小、文件头','api/routes/intakes.py → create_intake_upload() 接收文件、提交人和可选项目。校验文件名、类型、大小及 %PDF- 文件头，暂存并计算哈希。将文件移入收件目录，写入 intake，提交后入队。202 只表示已受理，尚未入库。','同一 actor 和 Idempotency-Key 在请求摘要相同时复用收件记录。摘要不同则返回 409 IDEMPOTENCY_CONFLICT。幂等键不写入业务表。'],
  evidence:['元数据提取与补全','PDF 属性与前几页','workers/intake_worker.py 读取 PDF 属性（XMP、Info）和前几页，提取标题、作者、年份等信息。可选外部补全，本次离线演示跳过 integrations/metadata_resolver.py → resolve_metadata()。','复用暂存文件和哈希。此时不提取全文，也不写 extractions、files、papers 或 anchors。'],
@@ -1311,22 +1418,34 @@ const cnNodes={
  extract:['全文提取','归档 PDF · MinerU','enqueue_full_extraction(paper_id) 只调度未撤稿且已完整归档的当前版本。services/extraction/extractions.py → extract_paper() 经 integrations/mineru_client.py 调用 MinerU。save_outputs() 登记派生文件，按原顺序保存作者关键词。','先提交 running，再调用 MinerU。每次尝试使用新提取编号。优先复用最新且正文非空的 ok 提取结果。'],
  generate:['生成英文主卡','五节正文','integrations/llm_client.py → generate_card() 读取当前提取正文、提示词模板及配置领域（文献元数据由系统填入，不入提示词）。services/cards/card_schema.py → validate_card_output() 校验五节顺序、段落编号、引用位置、证据、数字和领域。','调用模型前先提交 generating。除争议修复外，复用当前有效卡片。source_hash 取正文文件的哈希。'],
  bind:['定位引用锚点','原文证据与位置','按版式定位证据原文。services/cards/cards.py → persist_card() 保存 schema=2 正文、refs、不可变 anchors.source_text 与英文锚点，回写领域并推进至 carded。每个非空段均须至少一个有效锚点，且 refs 并集等于本段锚点集合。','同一事务内先将旧英文卡置为 superseded 并调用幂等 reviews.cancel_pending_for_card(card_id)，再发布新卡。提交后调用 reconcile_card(card_id)。'],
- translate:['查看中文','按需翻译','仅在读者选择中文时，按英文 after 位置插入唯一编号标记翻译已发布英文卡，按标记恢复中文引用并按英文卡编号缓存。','缓存命中、翻译返回与写回前复查版本；标记错漏或翻译失败保留英文。不新建卡片、校验或向量。'],
- reconcile:['协调校验','按段汇总资格','英文卡提交、段落校验结束、人工裁决、失败重试或补扫后，汇总全部非空段结论。新版中对输入未变且上一版已通过的未改段写 source=reuse；所有段有初核结果后按存疑段开单；裁决收齐后一次收集失败编号调用 cards.repair_card(card_id, check_ids)。','全部非空段有证据且通过（含复用）、无 pending 工单才推进 checked，调用 is_indexable(card_id) 后通知 04。判错不中断其他段，驳回不取消其他待办。'],
- check:['按段联合校验','模型判定','一次读取完整英文段（section_key、heading、text、citations[]）及本段全部锚点原文证据（source_text、页码、引文、坐标、数值/单位），调用 DeepSeek 写一条 checks 并同步更新段内全部锚点指针。','写入前核对当前卡、block_id、锚点集合与 round_no。超时或格式非法不写 checks，记 failures(checks, card_id:block_id) 并仅重试该段。fail/uncertain 不打断其他段。'],
- queue:['查看复核队列','按卡片分组','按卡片分页返回按段工单，含 section_key、完整 card_block_text、citations[]、本段全部 evidence[] 与不可变 checks[]。可通过 GET /api/v1/files/{file_id}/content 打开归档原件 PDF，无需等待索引发布。','查询不改变工单状态或复核人。存在 pending 工单时阻止退回修复与索引发布。'],
- decision:['提交复核决定','原子更新','services/verification/reviews.py 记录 reviewer、decision 和 comment，追加人工 checks 记录（不改原工单 check_id 指针），同步更新本段全部锚点。提交后重新协调；驳回一段不取消其他段待办。','只允许当前有效英文卡上匹配 review_id 且仍为 pending 的工单提交一次。并发落败或重复提交返回 409 REVIEW_NOT_PENDING，不进入失败队列。'],
- build:['准备英文向量','复用或补算','复查本卡资格，按完整陈述切分英文正文并关联语句级 anchor_ids（无引用过渡文字不单独建向量）。实际输入和模型配置相同且向量可用时直接复用。','同卡串行，准备中的向量不能直接命中。'],
- activate:['整卡发布','一次提交','复查版本、资格和向量完整性，一次提交全部映射及语句级 anchor_ids，首次发布推进到 indexed。','失败只重试目标操作，过期任务停止。失效先过滤，到期再清理未引用向量。'],
- search:['检索与问答','mode = qa','空查询只筛选当前未撤稿文献。中英文检索共用英文索引。问答未选入证据时不调回答模型；有证据时调用一次，返回带引用的答案，或说明证据不足、异常。后两种情况保留选入的片段和模型名，引用为空。','程序核对引用编号及本次选入的卡片、分块和锚点，校验失败不展示答案。仅问答模式下的非空提问写入记录，包括未命中和失败。'],
- read:['阅读英文卡','定位 PDF 原文','默认返回已发布的英文卡片、文献和锚点，按引用定位到原始 PDF。','不展示旧版、未发布或撤稿内容。查看中文不改变引用。'],
- failure:['失败队列','failures','GET /api/v1/failures 查询失败记录。重试按投递、文献、cards（card_id / repair:card_id:block_id / commit:card_id）、checks（card_id:block_id）及具体索引操作定位。','同一 module + ref_id 最多一条未解决记录。needs_review、人工裁决、同步问答和阅读翻译不进入失败队列。'],
- retry:['重试任务','retry','从最早未完成步骤恢复，开始重试时增加 attempts，成功后写入 resolved_at。收件失败后依次等待 30 秒、2 分钟，累计三次尝试后需手动重试。','手动重试未解决项返回 202，已解决返回 409 FAILURE_ALREADY_RESOLVED，记录不存在返回 404 FAILURE_NOT_FOUND。'],
+ translate:['翻译并保存译文','英文可检索后执行','英文卡可检索后由 indexing_worker.py 按版本去重，翻译摘要和正文，逐段核对编号与引用顺序，恢复原文链接后保存完整译文。','开始翻译、收到结果和保存前都要确认本版仍可检索。失败只重试本版翻译，共尝试三次，之后等待人工重试。英文仍可用。'],
+ reconcile:['汇总校验结果','找出待查段落','先找出还没核对的段落。修复后的新版可以沿用同一修复链中内容、引用和原文证据均未改变的通过结论。所有段落查完后，为每个存疑段落创建一张复核单。','等所有人工意见到齐，再把判错和驳回的段落一起退回 02。每段都有证据且全部通过，才能通知 04 建立索引。'],
+ check:['逐段核对原文','核对陈述和证据','模型一次核对一个完整段落、段内引用和全部原文证据，检查事实、数字、单位和推论。每段只给一个结果：通过、判错或存疑。','保存结果时核对卡片版本、段落、锚点和尝试次数。超时或格式错误只重试该段，不写判定。判错或存疑后继续检查其他段落。'],
+ queue:['查看存疑段落','对照原文和引用','按卡片查看待复核段落。每段列出完整正文、引用、原文证据和历次校验结果。可以直接打开归档 PDF 核实。','查看不会改变复核状态。有待处理的复核单时，整张卡暂不修复或发布。'],
+ decision:['提交复核意见','通过或驳回','记录复核人和意见，关闭本段复核单，追加人工结论，同步更新本段全部锚点。保留原始机器判定。','只处理当前卡片上仍待复核的段落。重复提交返回 409。驳回一段不取消其他段的复核，提交后重新汇总。'],
+ build:['切分正文并计算向量','只计算缺少的向量','确认英文卡仍可用，按完整陈述切分正文，为每个片段关联原文出处。输入文本和模型配置都相同且向量可用时直接复用。','同一张卡一次只处理一个任务。片段未全部准备好时，不发布部分结果。'],
+ activate:['发布英文索引','整张卡一次发布','再次检查版本、校验结果和全部向量，一次保存本版所有片段与出处。确认英文卡可检索后，单独安排中文翻译。','换版或撤稿后立即隐藏旧内容。保留期结束后清理旧映射，只删除不再使用的向量。'],
+ search:['检索与问答','按证据回答','空查询只筛选当前未撤稿文献。中英文检索共用英文索引。问答未选入证据时不调回答模型；有证据时调用一次，返回带引用的答案，或说明证据不足、异常。后两种情况保留选入的片段和模型名，引用为空。','程序核对引用编号及本次选入的卡片、分块和锚点，校验失败不展示答案。仅问答模式下的非空提问写入记录，包括未命中和失败。'],
+ read:['阅读卡片','定位 PDF 原文','默认英文，选择中文只读本版译文，未就绪返回英文和状态提示。两种语言共用 PDF 锚点。','不展示旧版、未发布或撤稿内容。查看中文不改变引用。'],
+ failure:['共用失败队列','失败原因与重试记录','GET /api/v1/failures 查询失败记录。重试按投递、文献、cards（card_id / repair:card_id:block_id / commit:card_id）、checks（card_id:block_id）及具体索引操作定位。','同一 module + ref_id 最多一条未解决记录。needs_review、人工裁决、同步问答不进入失败队列。翻译按 indexing 下的独立任务重试。'],
+ retry:['共用任务重试','只重试失败的操作','从最早未完成步骤恢复，开始重试时增加 attempts，成功后写入 resolved_at。收件失败后依次等待 30 秒、2 分钟，累计三次尝试后需手动重试。','手动重试未解决项返回 202，已解决返回 409 FAILURE_ALREADY_RESOLVED，记录不存在返回 404 FAILURE_NOT_FOUND。'],
  retract:['文献族撤稿','管理员撤稿','管理员从受控管理端提交任一版本的 paper_id。在同一事务中标记所有版本撤稿、停用英文卡、停止校验并取消未结工单。提交后通知 04。','成功或重复提交都返回 204，保留首次撤稿时间；文献不存在返回 404。查询立即排除该论文，保留历史记录，延迟清理无引用向量。']
 };
 const scenarioName=i=>tr(scenarios[i],cnScenarios[i]);
 const boundaryName=s=>tr(s,({'HTTP SYNC':'HTTP 同步','WORKER ASYNC':'后台异步'})[s]);
 const cnSteps={
+ 'Save block repair':['保存单段修复结果','本段已修好，暂存在原卡上。等本轮所有错误段都修好后，再合并为一个新版。'],
+ 'Cannot repair block':['无法单独修复本段','模型返回空结果，保留原段并记录停止原因。不会用不完整的内容替换原卡。'],
+ 'Stop card processing':['停止处理这张卡','该段已被人工驳回，且无法单独修复。保留争议，不重复开单，不发布索引。'],
+ 'No identifier found':['核对必填信息','标题、类型和年份齐全。没有 DOI 仍可继续判重。'],
+ 'Possible duplicate':['发现疑似重复文献','没有强标识，但标题、第一作者和年份相符。暂停等待人工确认，不创建新文献，也不记技术失败。'],
+ 'Confirm duplicate':['人工确认重复','选择已有文献。保留原提交人，后台直接按人工结论归档，不再自动判重。'],
+ 'Attach missing PDF':['补挂缺失的 PDF','复用已有文献编号，补挂缺少的原件并关联项目。已存在原件时直接复用。'],
+ 'List filtered papers':['按条件筛选文献','只提供项目和年份，返回符合条件的当前文献。不计算查询向量。'],
+ 'Search English passages':['检索英文片段','在筛选范围内检索英文片段，返回相似度和原文出处。不生成回答，也不写问答记录。'],
+ 'Reject incomplete translation':['译文引用缺失','本次译文缺少引用标记，整版拒收。英文索引仍可使用，后台只重试本版翻译。'],
+ 'Translation unavailable':['暂时显示英文','本版翻译失败。阅读只返回英文和状态提示，不发起新的翻译。'],
+ 'Retry Chinese translation':['重试本版翻译','等待重试时间到达，确认本版仍可检索。复用已有索引，不重新计算向量。'],
  'Validate & receive PDF':['文件校验与收件','校验并暂存 PDF，登记收件。202 表示已受理，尚未入库。'],
  'Extract metadata':['元数据提取与补全','从 PDF 属性和前几页提取标题、作者、年份等信息。本次演示不调用外部服务补全。'],
  'Metadata validated':['元数据校验通过','标题、文献类型和年份齐全，信息无冲突。缺少 DOI 也可继续判重。'],
@@ -1336,26 +1455,29 @@ const cnSteps={
  'Save extraction':['保存提取结果','登记正文、版式和图表，按原顺序回写作者关键词。'],
  'Generate English card':['生成英文主卡','从正文生成摘要、五节内容和领域，校验结构与证据。'],
  'Bind English anchors':['写入英文卡与锚点','保存 schema=2 正文、不可变 anchors.source_text 和引用，确保每个非空段均至少一个有效锚点。'],
- 'Reuse unchanged checks':['复用未改段通过结论',''],
- 'Reconcile English card':['协调按段校验',''],
- 'Collect batch repair':['汇总退回错误段',''],
- 'Hand off to indexing':['交接索引','全部非空段有证据且通过（含复用）、无未结工单，核对资格后通知 04 更新本卡。'],
+ 'Reuse unchanged checks':['沿用已通过的段落结论',''],
+ 'Reconcile English card':['查找待核对段落',''],
+ 'Collect batch repair':['一次退回所有错误段落',''],
+ 'Hand off to indexing':['全卡通过，通知建索引','每段都有原文证据且已通过，没有待复核的段落。通知 04 为当前版本更新索引。'],
  'Revise published card':['已发布卡片换版','模拟已发布英文卡新增版本，只有 b3 补充了更精确的剂量比较。'],
- 'Prepare English vectors':['准备英文向量',''],
- 'Publish English card':['整卡发布','一次提交五个分块映射及语句级 anchor_ids，所有出处都指向当前英文版。'],
+ 'Prepare English vectors':['切分正文并计算向量',''],
+ 'Publish English card':['发布英文索引','五个片段和对应出处全部就绪，一次发布。现在可以检索本版英文卡。'],
  'Answer with citations':['生成带引用的回答','中文问题命中英文证据（预算内）。默认中文回答，引用仅来自实际送入模型的片段。'],
- 'View in Chinese':['首次查看中文','读者选择中文。插入编号标记翻译本版英文卡并恢复引用，不新增卡片和向量。'],
- 'Reuse reading cache':['再次查看中文','复查版本后命中阅读缓存，不再调用翻译模型。'],
+ 'Queue translation':['登记翻译任务','英文卡完整发布且可检索，按版本自动登记翻译任务。'],
+ 'Save Chinese version':['保存本版中文译文','英文索引已可用。按本版卡号保存完整译文及引用，不新增卡片、锚点或向量。'],
+ 'Read Chinese':['读取本版译文','选择中文时直接读取已保存译文，沿用英文锚点。'],
+ 'Translation pending':['译文准备中','翻译任务尚未完成，返回英文和状态提示，不重复调度。'],
  'Block missing year':['缺少年份，暂停入库','记录收件失败，decision 和 paper_id 保持 NULL。'],
  'Retry metadata check':['重试元数据校验',''],
  'Inspect unresolved failure':['等待人工处理','尚未创建文献。可手动重试或重新投递更正后的 PDF。'],
  'Wait for review':['等待人工复核','所有段落初核完成，按存疑段各开一张工单，收齐裁决前不退回、不索引。'],
- 'List reviews':['查看复核队列','按卡片分组返回整段、citations、全部证据和不可变 checks[]，可直开归档 PDF。'],
- 'Approve review':['人工复核通过','同事务结单、追加人工 pass 并更新本段全部锚点，提交后重新协调。'],
- 'Reject review':['人工复核驳回','同事务结单、追加人工 fail 并标记本段 disputed；保留其他待办，待收齐后汇总退回。'],
- 'Resolve citation':['定位引用原文','从英文卡 b3 段的引用定位到归档 PDF 第 1 页。'],
- 'Repair failed blocks':['逐段批量修复','原卡登记 repair_json，分别只输入目标段与本段证据（不读整节）修复 b2、b3，第 1/2 轮。'],
- 'Replace English card':['统一合并换版','全卡锚点换新号，停用 V1 并记录 previous_card_id，提交后交 03 增量校验。'],
+ 'List reviews':['查看存疑段落','按卡片分组返回整段、citations、全部证据和不可变 checks[]，可直开归档 PDF。'],
+ 'Approve review':['人工复核通过','本段复核通过，保留机器判定并追加人工意见，然后重新汇总整张卡。'],
+ 'Reject review':['人工复核驳回','本段未通过，保留其他段落的复核单。等所有意见到齐，再一次退回错误段落。'],
+ 'Resolve citation':['读取英文卡片','默认显示当前英文卡。正文中的引用可以打开论文原件。'],
+ 'Open source PDF':['定位原文页','沿 b3 的第一处引用找到归档 PDF 第 1 页。有坐标时高亮原文，没有坐标时只定位到页。'],
+ 'Repair failed blocks':['逐段修复错误','原卡登记 repair_json，分别只输入目标段与本段证据（不读整节）修复 b2、b3，第 1/2 轮。'],
+ 'Replace English card':['合并修复结果并换版','全卡锚点换新号，停用 V1 并记录 previous_card_id，提交后只核对需要重查的段落。'],
  'Round 1 timeout':['首轮校验超时','按 card_id:block_id 记录 b3 校验超时，不写入 checks 结论。'],
  'Start round 2':['启动第 2 轮校验','重新检查当前卡片，本段全部锚点同步递增 round_no 后重试 b3。'],
  'Discard stale worker':['丢弃迟到结果','第 2 轮已通过，第 1 轮返回时未匹配任何可更新的行。'],
@@ -1366,19 +1488,22 @@ const cnSteps={
 function stepCopy(f){
  if(!zh)return [f.label,f.summary];
  if(f.label.startsWith('Check ')){
-  const explanation={pass:'单次联合核验整段与本段全部 '+f.payload.Anchors.length+' 个锚点一致，同步推进指针。',uncertain:'本段证据存疑，继续校验其余段落；初核全部完成后再按段开单。',fail:'剂量比较方向相反。记录本段 disputed 并继续校验其余段落，不打断也不取消他单。'};
-  return ['按段校验 '+f.result,explanation[f.payload.Check.verdict]];
+  const explanation={pass:'整段内容与所引用的 '+f.payload.Anchors.length+' 处原文一致，记录本段通过。',uncertain:'本段证据存疑，继续校验其余段落；初核全部完成后再按段开单。',fail:'剂量比较方向相反。先记录错误，继续核对其余段落，最后一起处理。'};
+  const c=f.payload.Check;return ['核对段落 '+c.block_id+' · '+({pass:'通过',fail:'判错',uncertain:'存疑'})[c.verdict],explanation[c.verdict]];
  }
  const [label,summary]=cnSteps[f.label];
  const p=f.payload;
+ if(f.label==='Save block repair')return [label+' · '+f.result,summary];
+ if(f.label==='Wait for review')return [label,'待复核段落为 '+p.Reviews.map(r=>r.block_id).join('、')+'。等所有意见到齐后再一起处理。'];
+ if(f.node==='decision')return [label+' · '+p.Response.review.block_id,summary];
  if(f.label==='Reuse unchanged checks')return [label,'未改段 '+p.Reused.map(c=>c.block_id).join('、')+' 输入一致（忽略锚点换号），写入 source=reuse，0 次模型调用。'];
  if(f.label==='Collect batch repair')return [label,'全部初核与裁决收齐，一次传 check_ids 列表退回 '+p.RepairBatch.blocks.join('、')+'。'];
- if(f.node==='reconcile'&&p.Blocks)return [label,'还有 '+p.Blocks.filter(b=>b.anchors.some(a=>a.state==='extracted')).length+' 个段落待校验，继续调度。'];
+ if(f.node==='reconcile'&&p.Blocks)return [label,'还有 '+p.Blocks.filter(b=>b.anchors.some(a=>a.state==='extracted')).length+' 段待核对。下一段是 '+p.Blocks.find(b=>b.anchors.some(a=>a.state==='extracted')).block_id+'。'];
  if(f.node==='retry'&&p.Metadata)return [label,p.Failure.attempts===2?'暂存的 PDF 仍缺年份，2 分钟后再次重试。':'仍缺年份，自动重试次数已用完。'];
  if(p.Decision?.decision==='create_version')return [label,'显式版本关系指向已入库的预印本，创建同族新版本。'];
  if(f.label==='Replace English card'&&!p.PreviousCard)return [label,'普通换版不关联修复链。新版重新核验全部段落，发布时可复用未变段的向量。'];
  if(p.Archived?.parent_id)return [label,'换版同事务停用旧英文卡并取消待办。提交后通知 04，项目仍关联族根行。'];
- if(f.node==='build')return [label,`复用 ${p.Stats.reused} 个向量，计算 ${p.Stats.computed} 个，绑定语句级 anchor_ids。`];
+ if(f.node==='build')return [label,`复用 ${p.Stats.reused} 个向量，计算 ${p.Stats.computed} 个，每个片段都关联本版原文出处。`];
  return [label,summary];
 }
 const stepName=f=>stepCopy(f)[0];
@@ -1398,33 +1523,34 @@ const extraUnits={
  lifecycle:['Version / retraction','换版与撤稿','services/intake/paper_service.py → apply_paper_lifecycle_change()','',
  'Retire affected English cards and cancel pending reviews. Hide content immediately. Notify 04 with the old paper ID or the family root for a retraction.',
  '01 更新文献，02 停用旧英文卡，03 取消未结工单。立即过滤，换版传旧版编号，撤稿传族根编号。'],
- handoff:['Review or stop','接管或停止','02 → 03','',
+ handoff:['Review or stop','转人工复核或停止修复','02 → 03','',
  'After two rounds or a null return (insufficient evidence), auto-fail opens human review and human-rejected stops whole-card processing without publishing or auto-creating V4.',
  '两轮耗尽或模型返回 null（证据不足）时，自动判错交人工复核；人工已驳回则保留争议、停止整卡处理且不发布，不自动生成 V4。'],
- request:['Request update','登记更新','services/indexing/indexing.py → request_update(reason, ref_id)','',
+ request:['Request update','登记索引任务','services/indexing/indexing.py → request_update(reason, ref_id)','',
   'Persist per-card work. Only 03 requests publication. Invalidation events do not compute vectors.',
-  '持久化单卡任务。仅 03 请求发布，02 通知旧卡失效，01 通知换版或撤稿。巡检跳过排队、执行中和未解决失败的同一操作。'],
- rewrite:['Batch repair','批量局部修复','services/cards/cards.py → repair_card(card_id, check_ids)','',
+  '03 通知英文卡通过后，按卡片编号登记更新任务。01 换版、撤稿或 02 停用旧卡时，只登记失效和回收任务，不重新计算向量。'],
+ rewrite:['Batch repair','修复错误段落','services/cards/cards.py → repair_card(card_id, check_ids)','',
  '03 sends all ordered fail check_ids once. 02 records progress in cards.repair_json on the original card, repairs each target block independently (target block, its evidence and failure reason; no full section or new PDF extraction), and swaps one new card version (previous_card_id) renumbering all anchors. Limit 2 rounds per chain.',
  '03 收齐失败编号后一次传 check_ids 列表。02 在原卡 cards.repair_json 记录进度，逐段独立修复（只传目标段、本段证据和失败原因，不读整节，不重新提取全文），全部修好后一次生成新版（previous_card_id）并全卡锚点换新号。跨版本最多两轮。'],
- eligible:['Index eligibility','索引资格','services/indexing/indexing.py → is_indexable(card_id)','',
+ eligible:['Index eligibility','检查能否建索引','services/indexing/indexing.py → is_indexable(card_id)','',
  'Check the current English card, extraction, text hash, verified anchors, open reviews and family status. Check each candidate again at retrieval.',
- '核对当前英文卡、提取及正文哈希、全锚点验证、未结工单与撤稿状态。检索后逐个复查候选。'],
- sweep:['Reconcile sweep','定时补扫','workers/scheduler.py','',
+ '确认文献没有撤稿，卡片来自最新提取的正文，所有引用已通过校验，没有待复核的段落。检索时再次检查每个候选片段。'],
+ sweep:['Check missing work','检查遗漏任务','workers/scheduler.py · workers/indexing_worker.py','',
  'Reconcile current cards and pending work. Skip unresolved failures and never use the historical stage to schedule work.',
- '扫描当前卡片和锚点，调用 reconcile_card(card_id)。跳过已有未解决失败项，不按历史里程碑补扫。'],
- list:['Paper list','条件列表','services/search/paper_search.py → search_papers()','POST /api/v1/search',
+ '检查待校验的段落、缺失的索引和本版译文。只补登记遗漏任务，跳过已排队、执行中或仍有失败记录的操作，不重置重试次数。'],
+ list:['Paper list','按条件筛选文献','services/search/paper_search.py → search_papers()','POST /api/v1/search',
  'With query empty, apply filters independently for current version and retracted_at IS NULL without reading the vector index or calling an embedding model. cursor/limit pagination and splitting GET /api/v1/papers are pending review.',
  'query 为空时独立按同族当前版本 + retracted_at IS NULL + filters 返回文献列表。不查向量索引，不调用嵌入模型。cursor/limit 分页及是否拆出 GET /api/v1/papers 待评审。']
 };
 const serviceGrid=[
- ['upload','extract','reconcile','request'],
- ['evidence','generate','check','build'],
- ['gate','bind','queue','activate'],
- ['archive','rewrite','decision','search'],
- ['decide','handoff','eligible','read'],
- ['lifecycle','failure','sweep','translate'],
- ['retract','retry',null,'list']
+ ['upload','extract','reconcile','eligible'],
+ ['evidence','generate','check','request'],
+ ['gate','bind','queue','build'],
+ ['archive','rewrite','decision','activate'],
+ ['decide',null,'handoff','translate'],
+ ['lifecycle',null,'sweep','search'],
+ ['retract','failure',null,'read'],
+ [null,'retry',null,'list']
 ];
 const dataGrid=[
  ['projects','project_papers','intake','failures'],
@@ -1432,36 +1558,36 @@ const dataGrid=[
  ['card_embeddings','cards','anchors','checks'],
  ['card_vectors','card_chunks',null,'reviews']
 ];
-// Editable topology. Each line is also a standalone node file. See docs/project-flow.md.
+// Editable topology. Each line is also a standalone node file. See README.md.
 // links: [target, label] or [target, label, 1] for a branch or logical reference.
 const topology = [
  {"node":"upload","key":false,"links":[["evidence","202"]]},
  {"node":"extract","key":false,"links":[["generate","text_file_id"],["failure","extractions",1]]},
- {"node":"reconcile","key":false,"links":[["check","unchecked block"],["queue","uncertain · per-block ticket",1],["rewrite","fail · repair_card(card_id, check_ids)",1],["eligible","all blocks pass"]]},
- {"node":"build","key":false,"links":[["activate","all vectors ready"],["failure","indexing",1]]},
+ {"node":"reconcile","key":false,"links":[["check","unchecked block"],["queue","uncertain · per-block ticket",1],["rewrite","fail · repair_card(card_id, check_ids)",1],["eligible","all blocks pass",1],["handoff","repair limit reached",1]]},
+ {"node":"build","key":false,"links":[["activate","all vectors ready"],["failure","indexing",1],["eligible","recheck version",1]]},
  {"node":"evidence","key":false,"links":[["gate","metadata_json"]]},
  {"node":"generate","key":true,"links":[["bind","evidence"],["failure","cards",1]]},
  {"node":"check","key":true,"links":[["reconcile","block verdict",1],["failure","checks · card:block",1]]},
- {"node":"activate","key":true,"links":[["search","published"]]},
+ {"node":"activate","key":true,"links":[["search","published",1],["translate","searchable"],["failure","publish / cleanup",1]]},
  {"node":"gate","key":false,"links":[["archive","ok"],["failure","intake",1]]},
- {"node":"bind","key":false,"links":[["request","card_invalidated",1],["reconcile","reconcile_card"]]},
+ {"node":"bind","key":false,"links":[["request","card_invalidated",1],["reconcile","reconcile_card"],["failure","invalid evidence",1]]},
  {"node":"queue","key":false,"links":[["decision","pending",1]]},
- {"node":"search","key":false,"links":[["read","citations.refs"],["list","filters",1],["eligible","is_indexable",1]]},
+ {"node":"search","key":false,"links":[["read","open card"],["list","filters",1],["eligible","is_indexable",1]]},
  {"node":"archive","key":true,"links":[["extract","enqueue_full_extraction"],["decide","needs_review",1],["lifecycle","apply_paper_lifecycle_change · version_change",1]]},
- {"node":"translate","key":false,"links":[]},
+ {"node":"translate","key":false,"links":[["failure","translation",1],["eligible","check before saving",1]]},
  {"node":"decision","key":false,"links":[["reconcile","approved / rejected",1]]},
- {"node":"read","key":false,"links":[["translate","lang=zh",1]]},
+ {"node":"read","key":false,"links":[["eligible","current and searchable",1]]},
  {"node":"decide","key":false,"links":[["archive","decision",1]]},
- {"node":"rewrite","key":false,"links":[["bind","persist_card · batch swap",1],["handoff","2 rounds / null → review or stop",1]]},
+ {"node":"rewrite","key":false,"links":[["bind","persist_card · batch swap",1],["handoff","2 rounds / null → review or stop",1],["failure","repair / commit",1]]},
  {"node":"eligible","key":false,"links":[["request","is_indexable · card_update"]]},
  {"node":"list","key":false,"links":[]},
  {"node":"failure","key":false,"links":[["retry","ref_id",1]]},
- {"node":"retry","key":false,"links":[["gate","retry",1],["extract","retry",1],["generate","retry",1],["check","retry",1],["build","retry",1]]},
- {"node":"sweep","key":false,"links":[["reconcile","reconcile_card",1]]},
+ {"node":"retry","key":false,"links":[["gate","retry",1],["extract","retry",1],["generate","retry",1],["check","retry",1],["build","retry",1],["translate","translation only",1],["rewrite","repair block / commit",1],["activate","publish / cleanup",1]]},
+ {"node":"sweep","key":false,"links":[["reconcile","reconcile_card",1],["request","missing update / invalidation",1],["translate","missing translation",1]]},
  {"node":"retract","key":false,"links":[["lifecycle","apply_paper_lifecycle_change · retraction",1]]},
  {"node":"lifecycle","key":true,"links":[["request","request_update(reason, paper_id)",1]]},
- {"node":"handoff","key":false,"links":[]},
- {"node":"request","key":false,"links":[["build","request_update(reason, ref_id)"]]},
+ {"node":"handoff","key":false,"links":[["queue","auto-fail needs a decision",1]]},
+ {"node":"request","key":false,"links":[["build","card_update",1],["activate","invalidate / GC only",1],["failure","indexing",1]]},
  {"node":"projects","key":false,"links":[]},
  {"node":"project_papers","key":false,"links":[["projects","project_id"],["papers","paper_id"]]},
  {"node":"intake","key":false,"links":[["projects","project_id"],["papers","paper_id"]]},
@@ -1469,13 +1595,13 @@ const topology = [
  {"node":"chat_log","key":false,"links":[]},
  {"node":"papers","key":true,"links":[["papers","parent_id"]]},
  {"node":"files","key":false,"links":[["papers","paper_id"],["extractions","extraction_id"]]},
- {"node":"extractions","key":false,"links":[["papers","paper_id"],["files","source_file_id · text_file_id · layout_file_id"]]},
+ {"node":"extractions","key":false,"links":[["papers","paper_id"],["files","source_file_id · text_file_id · layout_file_id · assets.file_id"]]},
  {"node":"card_embeddings","key":false,"links":[]},
- {"node":"cards","key":true,"links":[["papers","paper_id"],["extractions","source_extraction_id"],["cards","previous_card_id"]]},
+ {"node":"cards","key":true,"links":[["papers","paper_id"],["extractions","source_extraction_id"],["cards","previous_card_id"],["anchors","body_json.citations.refs",1]]},
  {"node":"anchors","key":false,"links":[["cards","card_id"],["files","source_file_id"],["checks","current_check_id"]]},
  {"node":"checks","key":false,"links":[["cards","card_id"],["reviews","review_id"],["checks","reused_from_check_id"]]},
  {"node":"card_vectors","key":false,"links":[["card_embeddings","vec_ref"]]},
- {"node":"card_chunks","key":false,"links":[["cards","card_id"],["card_vectors","vector_id"]]},
+ {"node":"card_chunks","key":false,"links":[["cards","card_id"],["card_vectors","vector_id"],["anchors","anchor_ids",1]]},
  {"node":"reviews","key":false,"links":[["checks","check_id"],["cards","card_id"]]}
 ];
 const keyNodes=topology.filter(o=>o.key).map(o=>o.node);
@@ -1485,17 +1611,24 @@ const dataLinks=allLinks.filter(([id])=>tables.includes(id));
 const unitTables={
  upload:'intake projects',evidence:'intake',gate:'intake failures',archive:'intake papers files project_papers cards reviews',
  decide:'intake papers',extract:'papers files extractions failures',generate:'papers files extractions cards failures',bind:'anchors cards papers files reviews',
- translate:'cards papers anchors',rewrite:'cards reviews anchors checks extractions',lifecycle:'papers cards reviews',handoff:'cards anchors checks reviews',request:'cards papers',reconcile:'papers cards anchors checks reviews',check:'cards anchors checks failures',
+ translate:'cards papers anchors card_chunks failures',rewrite:'cards reviews anchors checks extractions',lifecycle:'papers cards reviews',handoff:'cards anchors checks reviews',request:'cards papers',reconcile:'papers cards anchors checks reviews',check:'cards anchors checks failures',
  queue:'reviews checks cards anchors files',decision:'reviews checks anchors cards',eligible:'papers files extractions cards anchors reviews',sweep:'cards anchors reviews failures',
  build:'cards card_chunks card_vectors card_embeddings failures',activate:'papers card_chunks card_vectors card_embeddings failures',
  search:'projects project_papers papers card_embeddings card_vectors card_chunks cards anchors chat_log',read:'papers cards anchors files',
  list:'projects project_papers papers',retract:'papers cards reviews',failure:'failures',retry:'failures'
 };
+// Include every table used by version and publication checks, also on read-only paths.
+for(const id of ['reconcile','check','eligible','request','sweep','build','activate','search','read','translate']){
+ const deps=unitTables[id]+' papers cards extractions files anchors checks reviews'+
+  (['sweep','search','read','translate'].includes(id)?' card_chunks card_vectors card_embeddings':'');
+ unitTables[id]=[...new Set(deps.split(' '))].join(' ');
+}
+for(const id of ['bind','rewrite','request'])unitTables[id]+=' failures';
 const unitNames={
  upload:'intakes.py',evidence:'pdf_service.py',gate:'metadata_service.py',archive:'paper_service.py',
- extract:'MinerU',generate:'DeepSeek',bind:'anchors.py',translate:'reading.py',reconcile:'checks.py',check:'DeepSeek',
+ extract:'MinerU',generate:'DeepSeek',bind:'anchors.py',translate:'translation.py',reconcile:'checks.py',check:'DeepSeek',
  queue:'GET',decision:'POST',build:'indexing.py',activate:'indexing.py',search:'POST',read:'GET',failure:'failures.py',
- retry:'module + ref_id',retract:'retracted_at',rewrite:'repair_card()',lifecycle:'paper_service.py',handoff:'≤ 2 repairs',request:'request_update()',eligible:'is_indexable()',sweep:'scheduler.py',decide:'needs_review',list:'filters'
+ retry:'module + ref_id',retract:'retracted_at',rewrite:'repair_card()',lifecycle:'paper_service.py',handoff:'≤ 2 repairs',request:'request_update()',eligible:'is_indexable()',sweep:'scheduler / indexing_worker',decide:'needs_review',list:'filters'
 };
 const tableLabels={
  intake:['Intake','收件流水'],papers:['Papers','文献与版本'],files:['Files','文件登记'],extractions:['Extraction runs','全文提取'],
@@ -1545,11 +1678,20 @@ function renderView(){
  document.querySelector('#flow .legend').hidden=view!=='flow';
  if(view!=='flow')renderGraph();
 }
-const graphNode=f=>f.payload.Repair?'rewrite':f.node;
+const graphNode=f=>f.graphId||(f.payload.Repair?'rewrite':f.node);
+// A transaction may notify multiple services without creating extra database writes.
+function relatedServices(f){
+ const ids=new Set([graphNode(f)]);
+ if(f.payload.Lifecycle)ids.add('lifecycle');
+ if(f.payload.Lifecycle||f.payload.Notification)ids.add('request');
+ if(f.payload.Notification?.reason==='card_update'||['build','translate','read'].includes(f.node)||
+    (f.node==='search'&&f.payload.Request?.query))ids.add('eligible');
+ return ids;
+}
 function renderGraph(draft=null){
  const graph=draft?$('previewGraph'):$('graph');
  const data=draft?tables.includes(draft.node):view==='data',grid=data?dataGrid:serviceGrid;
- const past=frames.slice(0,index).map(graphNode);
+ const past=frames.slice(0,index).flatMap(f=>[...relatedServices(f)]);
  graph.className=data?'data':'network';
  const heading=data?'':stages.map(([name],i)=>`<div class="heading"><code>${pad(i+1)}</code>${tr(name,cnStages[i])}</div>`).join('');
  const vertices=grid.flat().map((id,i)=>{
@@ -1561,7 +1703,7 @@ function renderGraph(draft=null){
   const color=data?(operations[0]==='READ'?'muted':'ok'):blocked&&id!=='reconcile'?'bad':signal(frame);
   const keyed=draft?.node===id?draft.key:keyNodes.includes(id);
   const state=draft?(draft.node===id?'editing':''):blocked?'halt':touched?'focused':!data&&past.includes(id)?'done':'';
-  const http=!data&&(nodes[id]?.[6]||extraUnits[id]?.[3]);
+  const http=!data&&(touched?routeFor(frame):nodes[id]?.[6]||extraUnits[id]?.[3]);
   const title=data?tr(...tableLabels[id]):subjectName(id);
   const body=data?`<div class="tableHead"><code>${id}</code><small>${draft?'':Object.keys(frame.db[id]).length}</small></div>
     <small class="${!draft&&touched?color:''}">${!draft&&operations.length?operations.join(' / '):title}</small>`:
@@ -1623,10 +1765,20 @@ function drawGraph(graph=$('graph'),draft=null){
   };
   if(f.payload.Lifecycle)route(to,'lifecycle','request');
   if(f.payload.Notification?.reason==='card_invalidated')route('bind','request');
-  if(f.result==='checked')route('reconcile','eligible','request');
+  if(f.payload.Notification?.reason==='card_update')route('reconcile','eligible','request');
+  if(f.label==='Search English passages')route('activate','search');
+  if(f.label==='Round 1 timeout')route('reconcile','check','failure');
+  if(f.label==='Retry metadata check')route('gate','failure','retry','gate');
+  if(f.label==='Wait for review')route('reconcile','queue');
   if(to!==last){
-   if(to==='build')route('request','build');
-   else if(to==='translate')route('read',to);
+   if(to==='build'){route('request','build');route('build','eligible')}
+   else if(to==='activate'&&f.label==='Remove retired projections')route('request','activate');
+   else if(to==='list')route('search','list');
+   else if(to==='read'){route('search','read');route('read','eligible')}
+   else if(to==='search'){if(f.payload.Request?.query)route('search','eligible');if(f.payload.Response?.hits?.length)route('activate','search')}
+   else if(to==='failure'&&f.block==='translate')route('translate','failure');
+   else if(to==='retry'&&f.block==='translate')route('failure','retry');
+   else if(to==='translate'){route(last==='retry'?'retry':'activate',to);route(to,'eligible')}
    else if(to==='queue')route('reconcile',to);
    else if(last)route(last,to);
   }
@@ -1642,6 +1794,9 @@ function drawGraph(graph=$('graph'),draft=null){
   const hot=data?tableData(a).changes.some(id=>{
    const row=frame.db[a][id];
    if(!row)return false;
+   if(label==='anchor_ids')return row.anchor_ids.some(ref=>!!frame.db.anchors[ref]);
+   if(label==='body_json.citations.refs')return row.body_json?.sections.some(s=>s.blocks.some(block=>block.citations.some(c=>c.refs.some(ref=>!!frame.db.anchors[ref]))));
+   if(a==='extractions'&&b==='files'&&row.assets?.some(asset=>!!frame.db.files[asset.file_id]))return true;
    if(conditional&&!label.split(' ')[0].split('/').includes(row.module))return false;
    if(conditional)return row.ref_id.split(':').some(p=>!!frame.db[b][p]);
    const keys=conditional?['ref_id']:label.split(' · ');
@@ -1686,7 +1841,7 @@ function inspectOther(id){
  const data=tables.includes(id),extra=extraUnits[id];
  const section=data?`<h3>${tr(...tableLabels[id])} · ${fields[id].length} ${tr('columns','列')}</h3><p><code>${fields[id].join(' · ')}</code></p>`:
   `<p>${extra[3]?'<span class="route">'+extra[3]+'</span><br>':''}<code>${extra[2]}</code></p><p>${baseline(id)}</p>`;
- const matches=frames.flatMap((f,i)=>(data?f.touched.includes(id):graphNode(f)===id)?[i]:[]);
+ const matches=frames.flatMap((f,i)=>(data?f.touched.includes(id):relatedServices(f).has(id))?[i]:[]);
  present(subjectName(id),reviewAction(id)+section+relations(id)+(matches.length?`<h3>${tr('Related steps','相关步骤')}</h3>${matches.map(i=>`<button data-jump="${i}" class="ctl">${pad(i+1)} · ${stepName(frames[i])}</button>`).join('')}`:''));
 }
 
@@ -1708,8 +1863,12 @@ const pin=id=>{
 function docLink(id){
  if(!location.pathname.endsWith('/assets/mission-control.html'))return '';
  const fr={upload:'101',evidence:'107-pdf',gate:'103',archive:'104',decide:'106',extract:'203',generate:'301',bind:'303',translate:'506',rewrite:'304',lifecycle:'205',handoff:'403',request:'503',reconcile:'402',check:'401',queue:'403',decision:'403',eligible:'504',sweep:'702',build:'503',activate:'503',search:'505',read:'506',list:'507-filters',retract:'205',failure:'701',retry:'701'};
- const link=tables.includes(id)?'data-design.html#'+id:'product-requirements.html#fr-'+fr[id];
- return `<a class="sourceDoc" href="../${link}" target="_blank" rel="noopener">${tr('Source document','查看文档原文')} ↗</a>`;
+ const table=tables.includes(id);
+ if(!table&&!fr[id])return '';
+ const key=table?id:'FR-'+fr[id].split('-')[0];
+ const file=table?'data-design.md':'product-requirements.md';
+ const heading=table?'表 `'+key+'`':'#### '+key;
+ return `<a class="sourceDoc" href="../${file}#:~:text=${encodeURIComponent(heading)}" target="_blank" rel="noopener">${tr('Source document','查看文档原文')} · ${key} ↗</a>`;
 }
 function reviewAction(id){
  const count=roots().filter(e=>e.subject===id).length;
@@ -1946,22 +2105,23 @@ function renderMap(){
  const color=signal(frame);
  const active=frame.node;
  const nodeButton=id=>{
-  const [,image,,,,,http]=nodes[id];
+  const [,image,,,,,baseHttp]=nodes[id];
+  const http=id===active?routeFor(frame):baseHttp;
   const repair=id==='generate'&&frame.payload.Repair;
-  const [name,sub]=repair?[subjectName('rewrite'),'repair_card()']:zh?cnNodes[id]:[nodes[id][0],nodes[id][2]];
+  const [name,sub]=id===active&&frame.graphId?[subjectName(frame.graphId),frame.graphId==='decide'?tr('Confirm existing paper','确认已有文献'):frame.graphId==='handoff'?tr('Cannot repair','无法修复'):tr('No query','无查询词')]:repair?[subjectName('rewrite'),'repair_card()']:zh?cnNodes[id]:[nodes[id][0],nodes[id][2]];
   const state=id===active?'current':frame.block===id?'blocked':visited.has(id)?'visited':'';
-  return `<button id="node-${id}" data-node="${repair?'rewrite':id}" class="node ${keyNodes.includes(id)?'keyed':''} ${state} ${id===frame.block?'isGate':''} ${http?'http':''}" style="--signal:var(--${state==='blocked'?(id==='reconcile'?'wait':'bad'):color})" title="${tr('Inspect ','查看')}${name}" ${state==='current'?'aria-current="step"':''}>
+  return `<button id="node-${id}" data-node="${id===active&&frame.graphId?frame.graphId:repair?'rewrite':id}" class="node ${keyNodes.includes(id)?'keyed':''} ${state} ${id===frame.block?'isGate':''} ${http?'http':''}" style="--signal:var(--${state==='blocked'?(id==='reconcile'?'wait':'bad'):color})" title="${tr('Inspect ','查看')}${name}" ${state==='current'?'aria-current="step"':''}>
    <span class="nodeTop">${icon(image)}<span class="tag">${boundaryName(http?'HTTP SYNC':'WORKER ASYNC')}</span></span>
    <span class="nodeName">${name}</span><span class="nodeSub">${sub}</span>${pin(id)}</button>`;
  };
  const map=$('map');
  map.querySelectorAll('.lane').forEach(l=>l.remove());
  stages.forEach(([name,...ids],i)=>{
-  const live=ids.includes(active)||(active==='retract'&&i===3)||(['failure','retry'].includes(active)&&i===(frame.block==='gate'?0:2));
-  const status=live?frame.result:'';
+  const live=ids.includes(active)||(active==='retract'&&i===0)||(['failure','retry'].includes(active)&&i===(frame.block==='gate'?0:frame.block==='translate'?3:2));
+  const status=live?(frame.result||''):'';
   const sc=frame.tone||tone(status)||(frame.block==='gate'?'bad':color);
   map.insertAdjacentHTML('beforeend',`<div class="lane ${live?'live':''}" style="--count:${ids.length};--signal:var(--${color})">
-   <h3><span class="section">${tr('STAGE','阶段')} ${pad(i+1)}</span>${tr(name,cnStages[i])}${status?`<span class="status ${sc}"><i class="dot"></i>${zh?cnResults[status]||status:status}</span>`:''}</h3>
+   <h3><span class="section">${tr('STAGE','阶段')} ${pad(i+1)}</span>${tr(name,cnStages[i])}${status?`<span class="status ${sc}"><i class="dot"></i>${zh?cnResults[status]||status.replace(/ left$/,' 段待查').replace(/ failed$/,' 段错误').replace(/· pass$/,'· 通过').replace(/· fail$/,'· 判错').replace(/· uncertain$/,'· 存疑'):status}</span>`:''}</h3>
    ${ids.map(nodeButton).join('')}</div>`);
  });
  const failures=Object.values(frame.db.failures).filter(f=>!f.resolved_at).length;
@@ -1983,11 +2143,12 @@ function draw(){
  let last;
  for(const f of past){
   if(['failure','retry','retract'].includes(f.node))continue;
-  if(last&&last!==f.node)taken.add(last+'-'+f.node);
+  const from=f.node==='translate'||f.node==='search'?'activate':f.node==='queue'?'reconcile':last;
+  if(from&&from!==f.node)taken.add(from+'-'+f.node);
   last=f.node;
  }
  if(past.some(f=>f.node==='check'))taken.add('reconcile-check');
- if(taken.has('check-queue')||taken.has('reconcile-queue'))taken.add('check-queue');
+ if(past.some(f=>f.label==='Wait for review'))taken.add('reconcile-queue');
  let svg='';
  const narrow=matchMedia('(max-width:710px)').matches;
  function connect(from,to,mode='direct',optional=false){
@@ -1997,7 +2158,11 @@ function draw(){
   const color=done?'var(--ok)':'var(--flow-ink)';
   let d,end;
   const left=narrow?5:9;
-  if(mode==='direct'&&Math.abs(a.y-b.y)<1){
+  if(mode==='back'&&to==='queue'){
+   const y=a.t-8;
+   d=`M${a.x} ${a.t}V${y}H${b.x}V${b.t-4}`;
+   end=`M${b.x-4} ${b.t-7}l4 6 4 -6`;
+  }else if(mode==='direct'&&Math.abs(a.y-b.y)<1){
    d=`M${a.r} ${a.y}H${b.l-6}`;
    end=`M${b.l-8} ${b.y-4}l6 4 -6 4`;
   }else if(mode==='down'){
@@ -2026,17 +2191,21 @@ function draw(){
  for(const [,first,...rest] of stages){
   let from=first;
   for(const to of rest){
-   connect(from,to,'direct',['queue','decision','translate'].includes(to));
+   if(to==='translate'||to==='queue'){
+    const start=to==='translate'?'activate':'reconcile';
+    connect(start,to,Math.abs(loc(start).y-loc(to).y)<1?'back':'down',to==='queue');
+   }
+   else connect(from,to,'direct',['queue','decision'].includes(to));
    from=to;
   }
  }
  connect('archive','extract','return');
  connect('bind','reconcile','return');
- connect('reconcile','build','down');
+ connect('reconcile','build','down',true);
  if(!narrow){
   connect('check','reconcile','back',true);
-  if(taken.has('decision-reconcile'))connect('decision','reconcile','back',true);
-  if(taken.has('reconcile-generate'))connect('reconcile','generate','rewrite');
+  connect('decision','reconcile','back',true);
+  connect('reconcile','generate','rewrite',true);
  }
  $('lines').innerHTML=svg;
 }
@@ -2240,17 +2409,19 @@ function guardCN(f){
   'Collect batch repair':'收齐全部初核与人工裁决后，按正文顺序一次传 check_ids 列表退回。',
   'Revise published card':'新版本的出处和引用不能继承旧版。',
   'Replace English card':'一次合并换版，全卡锚点换新号并停用旧卡。仅修复换版填写 previous_card_id。',
-  'Prepare English vectors':'仅复用相同输入、模型与配置下的可用向量，绑定语句级 anchor_ids。',
+  'Prepare English vectors':'仅复用相同输入、模型与配置下的可用向量，每个片段都关联本版原文出处。',
   'Publish English card':'复查当前资格与全部向量，不能发布半张卡。',
-  'View in Chinese':'插入编号标记翻译并恢复引用；失败保留英文，译文不入索引。',
-  'Reuse reading cache':'只复用当前已发布英文卡的缓存。',
+  'Queue translation':'已有整版译文、在途任务或未解决失败时跳过。',
+  'Save Chinese version':'核对段落顺序、编号和引用。过期结果丢弃，失败不保存部分译文。',
+  'Read Chinese':'复查版本与可检索性，只读本版译文。',
+  'Translation pending':'阅读不发起翻译或重试。',
   'Answer with citations':'程序核对引用编号及其对应的卡片、分块和锚点，不再调用模型。',
   'Block missing year':'元数据校验通过前不得判重或创建文献。',
   'Retry metadata check':'复用原收件和未解决的失败记录，无需重新上传。',
   'Inspect unresolved failure':'只有未解决的失败记录才能手动重试。',
   'List reviews':'查看队列不修改工单；原件 PDF 可在未发布时直接查看。',
-  'Approve review':'原子匹配 review_id 和 pending，并发提交落败返回 409 REVIEW_NOT_PENDING。',
-  'Reject review':'不取消其他段的 pending 工单，收齐全部裁决后统一汇总退回。',
+  'Approve review':'只接受仍待处理的复核单。多人同时提交时，只保存第一份有效意见。',
+  'Reject review':'保留其他待复核段落。收到全部意见后一起退回错误段落。',
   'Resolve citation':'source_rect=NULL 时只跳转到对应页，不高亮。',
   'Round 1 timeout':'超时不写 checks，也不移动段内锚点指针。',
   'Start round 2':'段内全部锚点同步递增 round_no，旧轮次不能再写入。',
@@ -2258,7 +2429,7 @@ function guardCN(f){
   'Withdraw entire family':'保留 indexed 里程碑和项目关联。',
   'Remove retired projections':'保留业务行、校验历史和原问答快照。',
   'Confirm no valid hits':'保留旧答案，不调用模型，不记录失败。'
- })[f.label]||'根据当前英文卡、段落、锚点和工单重新判断，不以 stage 代替资格。';
+ })[f.label]||'以当前版本和实际处理结果为准，历史进度不代表本版已经通过。';
 }
 $('count').onclick=()=>present(scenarioName(currentScenario())+tr(' · Step list',' · 步骤列表'),frames.map((f,i)=>`<button data-jump="${i}" class="ctl ${i===index?'primary':''}">${pad(i+1)} · ${stepName(f)}</button>`).join(''));
 // One independently editable JSON record per node, shared by the UI and repository.
@@ -2396,7 +2567,7 @@ $('help').onclick=()=>present(tr('Guide and source','操作指南'),`<h3>${tr('P
  <p>${tr('Use the arrow keys, progress segments or Auto-Play. Click the step counter to jump to any step. Reset returns to the first upload.','使用左右方向键、进度条或自动播放推进流程。点击步骤计数器可直接跳转，重置会返回首次收件。')}</p>
  <h3>${tr('Topology and review','拓扑与评审')}</h3><p>${tr('Switch views without losing your place. Hover or focus to trace neighbors. Open a node or table to comment or edit a proposal. Use Design review to merge JSON files and export minutes.','切换视图会保留当前步骤。悬停或用 Tab 聚焦可追踪相邻节点。打开节点或表即可批注、修改方案副本。在“方案评审”里合并 JSON 文件或导出纪要。')}</p>
  <h3>${tr('Node colors and edits','节点配色与修改')}</h3><p>${tr('In light mode, matte charcoal with a fluorescent-lime bar marks key nodes, fluorescent lime marks the current step or touched tables, and vivid orange marks blocked gates or pending alerts. Choose Edit topology to change outgoing links and preview the result. Share individual node JSON files with an agent. Load edited files under Design review before proposing changes.','浅色模式下，深炭灰配荧光黄绿条标出关键节点，荧光黄绿标出当前步骤或涉及的表，亮橙色标出阻塞门禁与异常警示。点击节点进入“编辑拓扑”，可调整出向连线并预览。导出单个节点 JSON 交给 Agent，修改后在“方案评审”里载入，核对差异再发起提案。')}</p>
- <h3>${tr('Inspect a node','查看节点')}</h3><p>${tr('Click a node for its responsibilities and concurrency rules. Dashed lines show conditional work. Only a request to read in Chinese triggers translation.','点击节点查看职责、输入输出和并发保护规则。虚线表示条件分支，仅在选择中文阅读时翻译。')}</p>
+ <h3>${tr('Inspect a node','查看节点')}</h3><p>${tr('Click a node for its responsibilities and concurrency rules. Dashed lines show conditional work. Translation starts automatically after publication.','点击节点查看职责、输入输出和并发保护规则。虚线表示条件分支，英文卡可检索后自动翻译。')}</p>
  <h3>${tr('Database changes','数据库变化')}</h3><p>${tr('This step shows key fields from the first changed row of each table. Expand a table for all rows and fields, or show all 15 tables. READ means no write. ∅ means an absent row and NULL an empty field.','“本步”优先展示每张表首条变更记录的关键字段。展开可查看所有行和字段，切换到“全部”可查看 15 张表。READ 表示只读，∅ 表示行不存在，NULL 表示字段为空。')}</p>
  <h3>${tr('Payloads','数据快照')}</h3><p>${tr('Expand JSON to view requests, responses or stored snapshots. Multipart file values show filenames. Stored timestamps use UTC.','展开 JSON 查看请求、响应或存储快照。上传请求中的文件内容以文件名代替，时间戳使用 UTC。')}</p><h3>${tr('Formal rules vs. pending proposals','正式规则与待评审提案')}</h3><p>${tr('The sandbox illustrates the design. Manual intake decisions go directly to archiving. Administrators retract all versions via POST /api/v1/papers/{paper_id}/retract. Retention thresholds and model migration are still under review.','沙盘演示以正式文档为准。人工改判后直接归档，不再自动判重。管理员通过 POST /api/v1/papers/{paper_id}/retract 撤回该论文所有版本。回收保留阈值及模型迁移方式仍待评审。')}</p><h3>${tr('Example paper','示例文献')}</h3>${paperInfo()}`);
 document.querySelectorAll('.expand').forEach(button=>button.onclick=()=>{

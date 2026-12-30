@@ -1,10 +1,10 @@
-# 01 收件与入库接口设计
+# CLB 接口设计
 
-> 适用范围：只覆盖 01 收件与入库，不展开提取、卡片、校验、索引等后续模块接口。
+> 第 1 至 7 节说明 01 收件、归档和通用重试。第 8 至 10 节按阶段列出后续接口、后台交接与返回边界。
 >
 > 文档性质：拟议设计。本文中的接口路径、脚本名和函数名均为未来设计的逻辑命名，不代表后端已经实现，也不绑定具体源码。
 >
-> 配套流程：业务步骤与脚本映射见《01 收件与入库流程框架》。
+> [流程与分层](../流程梳理/00-目录与分层约定.md) · [数据与记录](data-design.md) · [项目提示词](card-generation-prompt.md)
 
 ## 1. 设计边界
 
@@ -221,7 +221,7 @@ Location: /api/v1/intakes/int_01J...
 
 修复是 03 到 02 的后台交接，不新增 HTTP 接口。`checks` 的 `ref_id=card_id:block_id` 只重试该段核验；`cards` 的 `repair:card_id:block_id` 只重试该段修复，`commit:card_id` 只重试整批提交。完整标识见[数据设计 §10](data-design.md#10)。人工复核不进入失败队列。
 
-`GET /api/v1/failures` 查询失败队列，本期主要查 `module=intake`。可选参数：`module`、`resolved`、`cursor`、`limit`。
+`GET /api/v1/failures` 查询失败队列，支持 `intake`、`extractions`、`cards`、`checks`、`indexing`。可选参数：`module`、`resolved`、`cursor`、`limit`。
 
 ```json
 {
@@ -303,3 +303,44 @@ DOI / 链接 / 订阅发现条目
 5. **获取能力（后续版本）**：DOI 请求找不到开放获取 PDF 时为 `needs_pdf`，不创建 `intake` 或 `paper`，也不写 `failures`；来源超时则为 `failed` 并写 `failures(module='acquisition')`。重试使用同一幂等键，成功后只交回一个 `intake`。
 6. **人工撤稿**：管理员提交任一版本的 `paper_id` 后返回 `204`，该论文所有版本立即退出列表、检索、阅读和新问答。重复请求不更改首次撤稿时间，历史问答仍可回看。
 7. **重复请求与迟到任务**：同一 `Idempotency-Key` 重试返回同一 `intake_id`；旧 worker 的尝试租约已失效时，其迟到结果不会覆盖新尝试写入的状态或 `paper_id`。
+
+## 8. 提炼与成卡
+
+归档提交后按 `paper_id` 调用 `enqueue_full_extraction`，提取成功后调用 `ensure_en_card`。只有当前未撤稿版本、可读且已登记的 PDF 才可处理。英文卡、原文快照和锚点一起保存后调用 `checks.reconcile_card(card_id)`。处理状态接口返回版本记录，阅读正文使用第 10 节的单数路径。
+
+03 收齐判定和裁决后一次调用 `repair_card(card_id, check_ids)`。逐段修复，全部成功后只提交一个新版，重建全卡锚点。技术失败只重试未完成操作。模型返回 `null` 表示不能安全单段修复，交回 03 处理。
+
+| 接口 | 用途 | 输入 | 输出 |
+|---|---|---|---|
+| `GET /api/v1/papers/{paper_id}/extractions` | 查看某篇的提取记录和当前状态 | `paper_id` | 当前提取：`extraction_id`、`status`、`source_file_id`、`text_file_id`、`layout_file_id`、`assets`、`keywords`、`at` |
+| `GET /api/v1/papers/{paper_id}/cards` | 查看英文卡处理状态 | `paper_id` | `items[]`：`card_id`、`version`、`status`、`source_extraction_id` |
+
+详见 [02 结构梳理](../流程梳理/02-提炼与成卡-结构梳理.md)。失败查询和人工重试沿用第 5.2 节。
+
+## 9. 校验与复核
+
+按完整段落和全部证据一次判定，段内锚点在同一事务更新。未变且已通过的输入可复用原结论。存疑时按段开单，收齐人工裁决后再汇总。每条修复链最多自动修两轮。无法继续时，自动判错转人工，人工已驳回则停止。全卡合格后才通知 04。技术异常不写结论，仅按 `card_id:block_id` 重试。
+
+| 接口 | 用途 | 输入 | 输出 |
+|---|---|---|---|
+| `GET /api/v1/reviews` | 按卡片查看段落工单 | 可选 `status`、`card_id`、`cursor` | `items[]`（含 `card_id` 和 `reviews[]`）、`next_cursor`。工单含 `review_id`、`card_id`、`block_id`、`check_id`、状态及裁决信息、`card_block_text`、`section_key`、`citations[]`、`evidence[]` 和 `checks[]` |
+| `POST /api/v1/reviews/{id}/decision` | 提交通过或驳回，并记录本次选择的 `reviewer` | `reviewer`、`decision`（`approved` / `rejected`）、可选 `comment` | `200 OK`；`review.status` 变为 `approved` / `rejected`，记录 `reviewer`、`closed_at`、`comment`，返回更新后的 `review` 和 `checks[]`（含触发工单的 AI 校验与新增的人工校验） |
+
+详见 [03 结构梳理](../流程梳理/03-校验与复核-结构梳理.md)。失败查询和人工重试沿用第 5.2 节。
+
+## 10. 索引与使用
+
+更新按卡片版本处理，复用未变分块的向量，全部准备好后一次提交映射。换版、撤稿或失效立即过滤。确认当前英文卡可检索后，后台按版本登记翻译。翻译与索引在 `indexing` 下独立去重和重试，无需新增翻译 HTTP 接口。
+
+- 空查询只筛选有效文献。非空查询检索有效英文片段。无可用证据时问答跳过回答模型，仍写入问答快照。证据不足或冲突时说明原因并返回空引用。
+- 中文阅读只读本版译文。译文未就绪且英文仍可用时，返回实际 `lang=en` 和 `note`。旧卡无效时不返回正文，错误码待确认。中英文均沿英文锚点定位 PDF。
+- 补扫只补缺失任务，不绕过未解决失败或重置三次尝试上限。翻译失败不触发重建索引。
+
+| 接口 | 用途 | 输入 | 输出 |
+|---|---|---|---|
+| `POST /api/v1/search` | 筛选、检索或问答 | `query`、`filters`、`mode`（默认 `search`）、`top_k`（默认 8）；仅问答用 `session_id`、`answer_lang`（`zh` 默认 / `en`）；列表分页拟增 `cursor`、`limit` | 列表 `items[]`；检索 `hits[]`、`note?`；问答另含 `session_id`、`answer_lang`、`answer`、`citations[]` |
+| `GET /api/v1/papers/{paper_id}/card` | 阅读当前已发布卡片 | `paper_id`、`lang`（`en` 默认 / `zh`） | `paper`、`card_id`、实际 `lang`、`version`、`tldr`、`body_json`、`anchors[]`、`note?` |
+| `GET /api/v1/files/{file_id}/content` | 只读流式读取原件 PDF | `file_id`；HTTP `Range` 请求头 | `application/pdf` 字节流（`200` / `206`） |
+| `GET /api/v1/chat-logs` | 按会话回放历史问答不可变快照 | `session_id`（可选）、`cursor`、`limit` | `items[]`（含 `id`、`session_id`、`question`、`answer_lang`、`answer`、`citations[]`、`retrieval`、`model`、`at`）、`next_cursor` |
+
+详见 [04 结构梳理](../流程梳理/04-索引与使用-结构梳理.md)。失败查询和人工重试沿用第 5.2 节。
