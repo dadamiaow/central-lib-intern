@@ -4,7 +4,9 @@
 
 ## 项目流转专题
 
-打开[交互式架构沙盘](project-flow.md#workbench)，在流程图、业务拓扑和数据拓扑之间切换，逐步查看文献处理中的数据变化。点击节点或表名可[讨论设计、修订提案和合并评审意见](project-flow.md#design-review)。
+快速浏览静态架构图：[汇报与评审版 FSM](project-flow.md#fsm-overview)、[核心对象状态机](project-flow.md#state-machines)、[工程对照版 FSM（27 节点）](project-flow.md#fsm-engineering)与[工作流 × 数据存储 CRUD 依赖矩阵与外键血缘](project-flow.md#data-lineage)（对齐 15 张表单写权、A5 跨库发布边界与 A6 共享向量 GC 守卫）。
+
+需要逐步观察字段变化时，打开[交互式架构沙盘](project-flow.md#workbench)，在流程图、业务拓扑和数据拓扑之间切换；点击节点或表名可[讨论设计、修订提案和合并评审意见](project-flow.md#design-review)。
 
 ## 一页看懂
 
