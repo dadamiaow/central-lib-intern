@@ -385,13 +385,13 @@ def build_overview_fsm() -> str:
     # Stage 01 nodes (cx=264)
     s.start_beacon(212, 198, "PDF 投递", label_dx=-18, label_dy=4.5, anchor="end")
     s.edge([(223, 198), (264, 198), (264, 224)], DARK)
-    s.node(84, 224, 360, 78, "上传校验与暂存", ["魔数 · 大小 · SHA-256 · 创建 intake", "异步入队后立即返回受理结果"], badge="HTTP 202", code_id="POST /api/v1/intakes")
+    s.node(84, 224, 360, 78, "文件校验与收件", ["文件格式、大小、文件头 · 创建 intake", "202 仅表示受理，尚未入库"], badge="HTTP 202", code_id="POST /api/v1/intakes")
     s.edge([(264, 302), (264, 344)], DARK)
-    s.pill(264, 323, "异步预解析", bg=CANVAS, border=DARK, size=10)
-    s.node(84, 344, 360, 86, "预解析与元数据门禁", ["XMP/Info/首页 · 缺 DOI 仍可继续", "title · kind · year 三项必填"], kind="gate", badge="GATE", code_id="metadata_service")
+    s.pill(264, 323, "转后台处理", bg=CANVAS, border=DARK, size=10)
+    s.node(84, 344, 360, 86, "元数据提取、补全与校验", ["PDF 属性与前几页 · 可选外部补全", "标题、类型、年份必填 · DOI 可缺"], kind="gate", badge="GATE", code_id="metadata_service")
     s.edge([(264, 430), (264, 476)], DARK)
     s.pill(264, 453, "metadata_status='ok'", bg=LIME_TINT, border=DARK, size=10, mono=True)
-    s.node(84, 476, 360, 94, "判重与文献归档", ["哈希 → 强标识 → 显式版本关系", "项目关联族根 · stage → archived"], kind="key", badge="KEY", code_id="paper_service")
+    s.node(84, 476, 360, 94, "判重与入库归档", ["哈希 → 强标识 → 显式版本关系", "项目关联族根 · stage → archived"], kind="key", badge="KEY", code_id="paper_service")
     s.node(84, 622, 360, 88, "人工改判 needs_review", ["仅弱线索命中，不进 failures", "按人工结论直接归档，不再自动判重"], kind="human", badge="HUMAN", code_id="POST .../decision")
     # needs_review loop
     s.edge([(126, 570), (126, 622)], ORANGE, dashed=True)
@@ -401,7 +401,7 @@ def build_overview_fsm() -> str:
     # stage 01 footer note
     s.add(f'<rect x="69" y="726" width="390" height="28" rx="4" fill="{CANVAS}" stroke="{OLIVE}" stroke-width="1"/>')
     s.add(f'<circle cx="84" cy="740" r="4" fill="{ORANGE}"/>')
-    s.add(f'<text x="95" y="744" font-family="{FONT_SANS}" font-size="11" fill="{DARK}">门禁未过 → 失败重试总线  |  换版/撤稿 → 01→04 总线</text>')
+    s.add(f'<text x="95" y="744" font-family="{FONT_SANS}" font-size="11" fill="{DARK}">元数据校验失败 → 重试总线  |  换版/撤稿 → 01→04 总线</text>')
 
     # Stage 02 nodes (cx=728)
     s.node(548, 224, 360, 90, "MinerU 全文提取", ["正文 · 版式 · 图表 + 原序作者关键词", "仅处理未撤稿完整归档当前版"], badge="WORKER", code_id="stage → extracted")
@@ -582,14 +582,14 @@ def build_engineering_fsm() -> str:
 
     meta: dict[str, tuple[str, str, str, str]] = {
         # id: (Chinese title, entry/route, badge, kind_override)
-        "upload":    ("上传 PDF", "`POST /api/v1/intakes`", "HTTP", "normal"),
-        "evidence":  ("读取 PDF 证据", "`pdf_service.read_evidence()`", "ASYNC", "normal"),
-        "gate":      ("元数据门禁", "`metadata_service.build_and_gate()`", "GATE", "gate"),
-        "archive":   ("判重与归档", "`paper_service.persist_and_archive()`", "KEY", "key"),
+        "upload":    ("文件校验与收件", "`POST /api/v1/intakes`", "HTTP", "normal"),
+        "evidence":  ("元数据提取与补全", "`pdf_service.read_evidence()`", "ASYNC", "normal"),
+        "gate":      ("元数据校验", "`metadata_service.build_and_gate()`", "GATE", "gate"),
+        "archive":   ("判重与入库归档", "`paper_service.persist_and_archive()`", "KEY", "key"),
         "decide":    ("人工改判", "`POST /api/v1/intakes/{id}/decision`", "HTTP", "human"),
         "lifecycle": ("换版与撤稿协调", "`apply_paper_lifecycle_change()`", "KEY", "key"),
         "retract":   ("管理员撤稿（所有版本）", "`POST /api/v1/papers/{paper_id}/retract`", "HTTP", "alert"),
-        "extract":   ("提取全文", "`MinerU · extract_paper()`", "ASYNC", "normal"),
+        "extract":   ("全文提取", "`MinerU · extract_paper()`", "ASYNC", "normal"),
         "generate":  ("生成英文主卡", "`DeepSeek · ensure_en_card()`", "KEY", "key"),
         "bind":      ("定位引用锚点", "`anchors.py · persist_card()`", "ASYNC", "normal"),
         "translate": ("按需翻译与缓存", "`get_reading_card() · lang=zh`", "HTTP", "dashed"),

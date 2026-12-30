@@ -11,11 +11,11 @@
   <rect x="42" y="151" width="347" height="70" rx="6" fill="#365f67"/>
   <text x="62" y="195" class="index">01</text>
   <text x="112" y="195" class="heading">收件与入库</text>
-  <text x="62" y="262" class="sub">接收 PDF</text>
-  <text x="62" y="296" class="note">校验后创建 intake</text>
-  <text x="62" y="325" class="note">预解析题录，检查必填项</text>
+  <text x="62" y="262" class="sub">文件校验与收件</text>
+  <text x="62" y="296" class="note">登记收件，202 仅表示已受理</text>
+  <text x="62" y="325" class="note">后台提取、补全并校验元数据</text>
   <rect x="62" y="348" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="62" y="395" class="sub">判重与归档</text>
+  <text x="62" y="395" class="sub">判重与入库归档</text>
   <text x="62" y="429" class="note">比对哈希、强标识与版本关系</text>
   <text x="62" y="458" class="note">保存文献与原件，项目关联族根</text>
   <rect x="62" y="481" width="305" height="1" rx="6" fill="#cedad6"/>

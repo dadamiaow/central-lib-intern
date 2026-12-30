@@ -1,78 +1,78 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
   <title id="title">收件、判重与归档</title>
-  <desc id="desc">本期唯一投递入口为 POST /api/v1/intakes，接收 multipart/form-data 格式的 PDF 文件。</desc>
+  <desc id="desc">POST /api/v1/intakes 同步校验并接收 PDF，后三步由后台处理。</desc>
   <style>text{font-family:"Microsoft YaHei","PingFang SC",sans-serif;fill:#1e393e;font-size:19px} .headline{font-size:36px;font-weight:700} .heading{font-size:24px;font-weight:600;fill:white}.sub{font-size:21px;font-weight:700}.note{fill:#486568}.index{font-family:Consolas,monospace;fill:#ffc6b1;font-size:22px}</style>
   <rect x="0" y="0" width="1600" height="900" rx="6" fill="#f5f3ee"/>
   <rect x="43" y="44" width="7" height="40" rx="6" fill="#e57656"/>
   <text x="70" y="76" class="headline">收件、判重与归档</text>
-  <text x="70" y="113" class="note">本期唯一投递入口为 POST /api/v1/intakes，接收 multipart/form-data 格式的 PDF 文件。</text>
+  <text x="70" y="113" class="note">POST /api/v1/intakes 同步校验并接收 PDF，后三步由后台处理。</text>
   <text x="1333" y="74" class="sub">CLB   /   INTAKE</text>
   <rect x="42" y="151" width="347" height="485" rx="6" fill="#fffefa"/>
   <rect x="42" y="151" width="347" height="70" rx="6" fill="#365f67"/>
   <text x="62" y="195" class="index">01</text>
-  <text x="112" y="195" class="heading">请求校验</text>
-  <text x="62" y="262" class="sub">文件与项目</text>
-  <text x="62" y="296" class="note">检查类型、文件名、大小和魔数</text>
+  <text x="112" y="195" class="heading">文件校验与收件</text>
+  <text x="62" y="262" class="sub">同步检查 PDF</text>
+  <text x="62" y="296" class="note">检查格式、文件名、大小和文件头</text>
   <text x="62" y="325" class="note">指定项目时须存在且可用</text>
   <rect x="62" y="348" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="62" y="395" class="sub">安全暂存</text>
-  <text x="62" y="429" class="note">写入暂存文件并计算 SHA-256</text>
-  <text x="62" y="458" class="note">校验通过后原子移入收件目录</text>
+  <text x="62" y="395" class="sub">暂存并登记收件</text>
+  <text x="62" y="429" class="note">暂存 PDF 并计算 SHA-256</text>
+  <text x="62" y="458" class="note">校验失败则拒绝，不写 intake</text>
   <rect x="62" y="481" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="62" y="528" class="sub">校验失败</text>
-  <text x="62" y="562" class="note">拒绝请求，清理暂存</text>
-  <text x="62" y="591" class="note">不写 intake，不创建论文</text>
+  <text x="62" y="528" class="sub">提交后调度后台任务</text>
+  <text x="62" y="562" class="note">返回 202 和 intake_id</text>
+  <text x="62" y="591" class="note">仅表示已受理，尚未入库</text>
   <path d="M392 186h32m-8-8 8 8-8 8" fill="none" stroke="#365f67" stroke-width="2.5"/>
   <rect x="432" y="151" width="347" height="485" rx="6" fill="#fffefa"/>
   <rect x="432" y="151" width="347" height="70" rx="6" fill="#365f67"/>
   <text x="452" y="195" class="index">02</text>
-  <text x="502" y="195" class="heading">收件登记</text>
-  <text x="452" y="262" class="sub">短事务写入 intake</text>
-  <text x="452" y="296" class="note">channel = by_file</text>
-  <text x="452" y="325" class="note">保留原文件名与文件哈希</text>
+  <text x="502" y="195" class="heading">元数据提取与补全</text>
+  <text x="452" y="262" class="sub">读取暂存的 PDF</text>
+  <text x="452" y="296" class="note">读取文件属性（XMP、Info）</text>
+  <text x="452" y="325" class="note">查看前几页，必要时限页 OCR</text>
   <rect x="452" y="348" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="452" y="395" class="sub">提交后调度后台任务</text>
-  <text x="452" y="429" class="note">返回 202 与 intake_id</text>
-  <text x="452" y="458" class="note">附带 file_sha256 和 Location</text>
+  <text x="452" y="395" class="sub">提取文献信息</text>
+  <text x="452" y="429" class="note">提取标题、作者、年份等信息</text>
+  <text x="452" y="458" class="note">识别 DOI、PMID 等标识</text>
   <rect x="452" y="481" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="452" y="528" class="sub">查询本次投递</text>
-  <text x="452" y="562" class="note">GET /api/v1/intakes/{id}</text>
-  <text x="452" y="591" class="note">同一幂等键短期复用原结果</text>
+  <text x="452" y="528" class="sub">按需补全</text>
+  <text x="452" y="562" class="note">配置外部来源后可补全信息</text>
+  <text x="452" y="591" class="note">本次沙盘离线，不调用外部服务</text>
   <path d="M782 186h32m-8-8 8 8-8 8" fill="none" stroke="#365f67" stroke-width="2.5"/>
   <rect x="822" y="151" width="347" height="485" rx="6" fill="#fffefa"/>
   <rect x="822" y="151" width="347" height="70" rx="6" fill="#365f67"/>
   <text x="842" y="195" class="index">03</text>
-  <text x="892" y="195" class="heading">异步预解析</text>
-  <text x="842" y="262" class="sub">读取 PDF 题录</text>
-  <text x="842" y="296" class="note">读取元数据和前几页文本</text>
-  <text x="842" y="325" class="note">缺文本时可用 MinerU 限页 OCR</text>
+  <text x="892" y="195" class="heading">元数据校验</text>
+  <text x="842" y="262" class="sub">检查必填项</text>
+  <text x="842" y="296" class="note">标题、文献类型、年份必须齐全</text>
+  <text x="842" y="325" class="note">缺少 DOI 也可以继续</text>
   <rect x="842" y="348" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="842" y="395" class="sub">元数据门禁</text>
-  <text x="842" y="429" class="note">检查 title、kind、year</text>
-  <text x="842" y="458" class="note">缺 DOI 仍可继续，失败转重试</text>
+  <text x="842" y="395" class="sub">检查信息冲突</text>
+  <text x="842" y="429" class="note">信息不全或冲突时记录失败</text>
+  <text x="842" y="458" class="note">不判重，也不创建文献</text>
   <rect x="842" y="481" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="842" y="528" class="sub">判重与识别</text>
-  <text x="842" y="562" class="note">先查文件哈希与强标识</text>
-  <text x="842" y="591" class="note">再核对明确版本关系</text>
+  <text x="842" y="528" class="sub">校验通过</text>
+  <text x="842" y="562" class="note">将元数据写回 intake</text>
+  <text x="842" y="591" class="note">此时尚未作出判重决定</text>
   <path d="M1172 186h32m-8-8 8 8-8 8" fill="none" stroke="#365f67" stroke-width="2.5"/>
   <rect x="1212" y="151" width="347" height="485" rx="6" fill="#fffefa"/>
   <rect x="1212" y="151" width="347" height="70" rx="6" fill="#365f67"/>
   <text x="1232" y="195" class="index">04</text>
-  <text x="1282" y="195" class="heading">入库与交接</text>
-  <text x="1232" y="262" class="sub">按判重结论处理</text>
-  <text x="1232" y="296" class="note">复用已有文献、创建文献或版本</text>
-  <text x="1232" y="325" class="note">仅有弱线索时转人工确认</text>
+  <text x="1282" y="195" class="heading">判重与入库归档</text>
+  <text x="1232" y="262" class="sub">依次判重</text>
+  <text x="1232" y="296" class="note">先查文件哈希，再查强标识</text>
+  <text x="1232" y="325" class="note">再核对显式版本关系</text>
   <rect x="1232" y="348" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="1232" y="395" class="sub">归档 PDF</text>
-  <text x="1232" y="429" class="note">写 papers 与 files</text>
-  <text x="1232" y="458" class="note">项目关联指向文献族根行</text>
+  <text x="1232" y="395" class="sub">按结论入库归档</text>
+  <text x="1232" y="429" class="note">复用文献、新建文献或创建版本</text>
+  <text x="1232" y="458" class="note">登记文献，归档或复用 PDF</text>
   <rect x="1232" y="481" width="305" height="1" rx="6" fill="#cedad6"/>
   <text x="1232" y="528" class="sub">提交后交给 02</text>
-  <text x="1232" y="562" class="note">只提取归档完整的当前版本</text>
+  <text x="1232" y="562" class="note">仅提取已完整归档的当前版本</text>
   <text x="1232" y="591" class="note">已撤稿文献不再投递</text>
   <rect x="42" y="669" width="1517" height="193" rx="6" fill="#e4ece9"/>
   <text x="66" y="712" class="sub">后台失败   ↺ 原收件记录</text>
-  <text x="396" y="712" class="note">门禁失败时 decision 为空，记录 failures。按原 intake 恢复最早未完成步骤，复用已完成产物。</text>
+  <text x="396" y="712" class="note">元数据校验失败时 decision 为空，记录 failures。按原 intake 恢复最早未完成步骤，复用已完成产物。</text>
   <text x="66" y="768" class="sub">人工确认   → 落库归档</text>
   <text x="396" y="768" class="note">needs_review 不进入失败队列。提交人工结论后直接落库归档，不再自动判重。</text>
   <text x="66" y="824" class="sub">换版或撤稿   → 04</text>

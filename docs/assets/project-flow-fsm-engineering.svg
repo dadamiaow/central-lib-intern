@@ -61,27 +61,27 @@
 <text x="131" y="192" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">upload</text>
 <rect x="395.6" y="181" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
 <text x="416.3" y="193" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
-<text x="131" y="221.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">上传 PDF</text>
+<text x="131" y="221.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">文件校验与收件</text>
 <text x="131" y="238.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">POST /api/v1/intakes</text>
 <rect x="118" y="314" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <text x="131" y="334" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">evidence</text>
 <rect x="388.7" y="323" width="48.3" height="16.5" rx="2.5" fill="#62685C"/>
 <text x="412.8" y="335" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">ASYNC</text>
-<text x="131" y="363.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">读取 PDF 证据</text>
+<text x="131" y="363.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">元数据提取与补全</text>
 <text x="131" y="380.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">pdf_service.read_evidence()</text>
 <rect x="118" y="456" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#FF5C00" stroke-width="2.2"/>
 <path d="M118 461Q118 456 123 456H443Q448 456 448 461V462H118Z" fill="#FF5C00"/>
 <text x="131" y="476" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">gate</text>
 <rect x="395.6" y="466" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
 <text x="416.3" y="478" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">GATE</text>
-<text x="131" y="507.2" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">元数据门禁</text>
+<text x="131" y="507.2" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">元数据校验</text>
 <text x="131" y="523.6" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">metadata_service.build_and_gate()</text>
 <rect x="118" y="598" width="330" height="82" rx="5" fill="#212320" stroke="#212320" stroke-width="2.0"/>
 <rect x="118" y="608" width="5" height="62" rx="1.5" fill="#D1F514"/>
 <text x="131" y="618" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#D1F514">archive</text>
 <rect x="402.4" y="607" width="34.6" height="16.5" rx="2.5" fill="#D1F514"/>
 <text x="419.7" y="619" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#212320" text-anchor="middle">KEY</text>
-<text x="133" y="647.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">判重与归档</text>
+<text x="133" y="647.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">判重与入库归档</text>
 <text x="133" y="664.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#D1F514">paper_service.persist_and_archive()</text>
 <rect x="118" y="748" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#FF5C00" stroke-width="2.2"/>
 <path d="M118 753Q118 748 123 748H443Q448 748 448 753V754H118Z" fill="#FF5C00"/>
@@ -108,7 +108,7 @@
 <text x="637" y="218" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">extract</text>
 <rect x="894.7" y="207" width="48.3" height="16.5" rx="2.5" fill="#62685C"/>
 <text x="918.9" y="219" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">ASYNC</text>
-<text x="637" y="247.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">提取全文</text>
+<text x="637" y="247.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">全文提取</text>
 <text x="637" y="264.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">MinerU · extract_paper()</text>
 <rect x="624" y="354" width="330" height="82" rx="5" fill="#212320" stroke="#212320" stroke-width="2.0"/>
 <rect x="624" y="364" width="5" height="62" rx="1.5" fill="#D1F514"/>

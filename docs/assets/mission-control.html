@@ -650,7 +650,7 @@ const schema = {
   "chat_log": "id session_id question answer_lang answer retrieval citations model at",
   "failures": "id module ref_id error first_seen_at attempts next_retry_at resolved_at"
 };
-const scenarios=['Happy Path','Gate Blocked','Uncertain Review','Check Fail & Batch Repair','Stale Worker Guard','Family Retraction','Published Card Revision'];
+const scenarios=['Happy Path','Metadata Check Failed','Uncertain Review','Check Fail & Batch Repair','Stale Worker Guard','Family Retraction','Published Card Revision'];
 const stages=[
  ['Intake','upload','evidence','gate','archive'],
  ['Extraction & Carding','extract','generate','bind'],
@@ -659,25 +659,25 @@ const stages=[
 ];
 // Label, icon, signal, logical unit, input/output contract, guard, optional HTTP route.
 const nodes={
- upload:['Upload PDF','Upload','multipart/form-data','services/intake/intake_service.py → submit_upload()',
+ upload:['Validate & receive PDF','Upload','Type, size, header','services/intake/intake_service.py → submit_upload()',
  'api/routes/intakes.py → create_intake_upload() accepts file, actor, role=pdf and an optional active project. Validate type, filename, size and %PDF-, stage .upload.part, fsync, rename and hash before writing intake. Move source.pdf into incoming_root/<intake_id>/ and enqueue after commit.',
  'An actor, Idempotency-Key and matching digest reuse one intake. A different digest returns 409 IDEMPOTENCY_CONFLICT. No business table stores the key.','POST /api/v1/intakes'],
- evidence:['Read evidence','ScanText','XMP / Info / text','services/intake/pdf_service.py → read_evidence()',
+ evidence:['Extract metadata','ScanText','Optional enrichment','services/intake/pdf_service.py → read_evidence()',
  'workers/intake_worker.py reads metadata and early pages of the staged PDF. The optional integrations/metadata_resolver.py → resolve_metadata() adapter stays offline in this run.',
  'Reuse the staged file and hash. No extraction, derived files, papers or anchors belong to this pass.'],
- gate:['Metadata gate','ListChecks','title · kind · year','services/intake/metadata_service.py → build_and_gate()',
+ gate:['Validate metadata','ListChecks','Title, type, year','services/intake/metadata_service.py → build_and_gate()',
  'Normalize identifiers and kind into exactly eight metadata keys. Only metadata_status=ok with doi_status=found or not_found reaches deduplication.',
  'incomplete, conflict or failed keeps decision=NULL and records one unresolved intake failure. A missing DOI alone is allowed.'],
- archive:['Dedup & archive','Archive','papers + files','services/intake/dedup_service.py → deduplicate_and_decide()',
+ archive:['Dedup & archive','Archive','Paper and PDF','services/intake/dedup_service.py → deduplicate_and_decide()',
  'Match file hash, DOI/PMID/arXiv, then explicit version relation. Weak matches without strong IDs go to needs_review. services/intake/paper_service.py → persist_and_archive() reuses or creates the paper, freezes the slug and registers a complete PDF.',
  'Reuse final decisions on retry. Rename before the short database transaction, clear staging after commit. Link the project once at the family root. If the current version changes, paper_service.apply_paper_lifecycle_change() retires the old English card and calls reviews.cancel_pending_for_card(card_id) in that transaction before notifying 04 on commit.'],
- extract:['Extract PDF','FileScan','MinerU','workers/extraction_worker.py → run_extraction(paper_id)',
+ extract:['Extract full text','FileScan','Archived PDF · MinerU','workers/extraction_worker.py → run_extraction(paper_id)',
  'enqueue_full_extraction(paper_id) schedules a current version with a complete PDF. services/extraction/extractions.py → extract_paper() calls MinerU via integrations/mineru_client.py. save_outputs() registers files and copies the original author keywords in order.',
  'Commit running before MinerU. Each attempt has a new extraction ID. Reuse the latest ok extraction with nonempty text.'],
  generate:['Generate card','FilePenLine','English primary','services/cards/cards.py → ensure_en_card(paper_id)',
  'integrations/llm_client.py → generate_card() consumes current extracted text, prompt templates and configured domains (system fills bibliographic metadata, never in the prompt). services/cards/card_schema.py → validate_card_output() checks five ordered sections, block IDs, unique after, exact quotes, numbers and domains.',
  'Commit generating before calling the model. Reuse a valid current card unless a dispute requires localized repair. Use the text hash, never the PDF hash.'],
- bind:['Bind anchors','Link2','body_json · v2','services/cards/anchors.py → build_card_body_and_anchors()',
+ bind:['Bind anchors','Link2','Quote and location','services/cards/anchors.py → build_card_body_and_anchors()',
  'Locate evidence against the PDF layout. services/cards/cards.py → persist_card() stores schema=2 blocks with refs, English anchors (with immutable source_text), domains and the carded milestone. Every non-empty block requires at least one valid anchor, and refs union must equal the block anchor set.',
  'Supersede the previous English card and call idempotent reviews.cancel_pending_for_card(card_id) before publishing the replacement in one transaction. Trigger reconcile_card(card_id) on commit.'],
  translate:['View Chinese','Languages','On demand','services/search/reading.py → get_reading_card()',
@@ -928,19 +928,19 @@ function trace(scenario){
  }
  const input={file:filename,actor:'lin',role:'pdf',project_id:project};
  const receipt=add('intake',{id:intake,project_id:project,channel:'by_file',actor:input.actor,input_value:filename,at:at(),file_sha256:hash(0),doi_status:'pending'});
- step('upload','Upload PDF','Validate and stage the PDF, then create one intake and enqueue the worker.','The same actor, key and request digest reuse this intake.','projects',
+ step('upload','Validate & receive PDF','Validate and stage the PDF, create an intake and queue the worker. HTTP 202 means accepted, not archived.','The same actor, key and request digest reuse this intake.','projects',
  {Response:{intake_id:intake,file_sha256:hash(0),state:'processing',location:'/api/v1/intakes/'+intake},Request:input},{result:'202 Accepted'});
  const meta={...metadata,year:blocked?null:2025};
  const evidence={...meta,doi_source:'from_pdf_text'};
- step('evidence','Read PDF evidence','Read XMP, Info and the opening pages for bibliographic evidence. External resolution is off.','Reuse the staged PDF. Full extraction waits for archive.','intake',{Evidence:evidence});
+ step('evidence','Extract metadata','Read the title, authors and year from PDF properties and opening pages. External enrichment is off in this demo.','Reuse the staged PDF. Full extraction waits for archive.','intake',{Evidence:evidence});
  update('intake',intake,{doi:meta.doi,doi_source:evidence.doi_source,doi_status:'found',metadata_json:meta,metadata_status:blocked?'incomplete':'ok',version_relation_json:family?{target_paper_id:root}:null});
  if(blocked){
   const failure=add('failures',{id:uid(40),module:'intake',ref_id:intake,error:'Missing required field year',first_seen_at:at(),attempts:1,next_retry_at:at(30)});
-  step('gate','Block missing year','The PDF lacks year. Keep decision and paper_id NULL and record the intake failure.','Do not deduplicate or create a paper before the gate passes.','intake failures',
+  step('gate','Block missing year','The PDF lacks year. Keep decision and paper_id NULL and record the intake failure.','Do not deduplicate or create a paper until metadata is valid.','intake failures',
   {Intake:receipt,Failure:failure},{block:'gate',result:'incomplete',seconds:30});
   for(let attempts=2;attempts<=3;attempts++){
    update('failures',failure.id,{attempts,next_retry_at:attempts===2?at(120):null});
-   step('retry','Retry metadata gate','The worker rereads the staged PDF. The year is still missing. '+(attempts===2?'Retry again in two minutes.':'Automatic retries are exhausted.'),
+   step('retry','Retry metadata check','The worker rereads the staged PDF. The year is still missing. '+(attempts===2?'Retry again in two minutes.':'Automatic retries are exhausted.'),
    'Reuse the same unresolved failure and intake. No new upload.','failures intake',{Failure:failure,Metadata:meta},
    {unit:nodes.gate[3],route:null,block:'gate',result:'attempt '+attempts+' / 3',seconds:attempts===2?120:4});
   }
@@ -948,9 +948,9 @@ function trace(scenario){
   {Response:{items:[failure],next_cursor:null}},{unit:'api/routes/failures.py → list_failures()',route:'GET /api/v1/failures?module=intake&resolved=false',block:'gate',result:'failed'});
   return frames;
  }
- step('gate','Pass metadata gate','Normalize eight metadata keys. Title, kind and year are present and the DOI was found.','The gate writes metadata only. decision remains NULL.','intake',{Metadata:meta,Intake:receipt},{result:'ok'});
+ step('gate','Metadata validated','Normalize eight metadata keys. Title, kind and year are present and the DOI was found.','Only metadata is saved. decision remains NULL.','intake',{Metadata:meta,Intake:receipt},{result:'ok'});
  update('intake',intake,{decision:family?'create_version':'create_paper',dedup_by:family?'by_version_relation':null});
- step('archive','Decide identity',family?'An explicit relation links the new paper to an existing preprint.':'Neither the file hash nor a strong identifier matches. Create a new paper.',
+ step('archive','Detect duplicates',family?'An explicit relation links the new paper to an existing preprint.':'Neither the file hash nor a strong identifier matches. Create a new paper.',
  'Never infer a version from title, year or kind.','intake files papers',{Decision:pick(receipt,'decision dedup_by paper_id version_relation_json')});
  const p=add('papers',{...paperData,paper_id:paper,parent_id:family?root:null,stage:'identified',added_at:at(),updated_at:at()});
  const identified=copy(p);
@@ -1299,18 +1299,18 @@ function trace(scenario){
 let zh=true;
 try{zh=localStorage.getItem('clb.mission.language')!=='en'}catch{}
 const tr=(en,cn)=>zh?cn:en;
-const cnScenarios=['正常流程','元数据门禁拦截','存疑转人工复核','按段校验与批量修复','迟到结果保护','文献族撤稿','已发布卡片换版'];
+const cnScenarios=['正常流程','元数据校验未通过','存疑转人工复核','按段校验与批量修复','迟到结果保护','文献族撤稿','已发布卡片换版'];
 const cnStages=['收件与入库','提炼与成卡','校验与复核','索引与使用'];
-const cnTabs={Notification:'通知',Repair:'修复',Calls:'逐段调用',RepairBatch:'汇总退回',Reused:'复用记录',PreviousCard:'上一版卡片',Blocks:'段落状态',Lifecycle:'版本变更',Response:'响应',Request:'请求',Evidence:'证据',Metadata:'元数据',Intake:'收件',Decision:'判重',Identified:'建档',Archived:'归档',Extraction:'提取',Files:'文件',Output:'输出',Card:'卡片',Anchors:'锚点',Reviews:'工单',Input:'输入',Check:'校验',Checks:'校验记录',Anchor:'锚点',Stats:'向量统计',Eligible:'可索引卡片',Chunks:'分块',Vectors:'向量',Cache:'阅读缓存',Paper:'文献',Log:'问答记录',Failure:'失败记录',Incoming:'迟到结果',Current:'当前锚点',Accepted:'已接受结果',Family:'文献族',Cards:'卡片'};
+const cnTabs={Notification:'通知',Repair:'修复',Calls:'逐段调用',RepairBatch:'汇总退回',Reused:'复用记录',PreviousCard:'上一版卡片',Blocks:'段落状态',Lifecycle:'版本变更',Response:'响应',Request:'请求',Evidence:'提取的元数据',Metadata:'元数据',Intake:'收件',Decision:'判重',Identified:'建档',Archived:'归档',Extraction:'提取',Files:'文件',Output:'输出',Card:'卡片',Anchors:'锚点',Reviews:'工单',Input:'输入',Check:'校验',Checks:'校验记录',Anchor:'锚点',Stats:'向量统计',Eligible:'可索引卡片',Chunks:'分块',Vectors:'向量',Cache:'阅读缓存',Paper:'文献',Log:'问答记录',Failure:'失败记录',Incoming:'迟到结果',Current:'当前锚点',Accepted:'已接受结果',Family:'文献族',Cards:'卡片'};
 const cnResults={'1 citation':'1 条引用','0 writes':'0 行写入','0 hits':'0 条命中','attempt 2 / 3':'第 2 / 3 次','attempt 3 / 3':'第 3 / 3 次'};
 const cnNodes={
- upload:['上传 PDF','multipart/form-data','api/routes/intakes.py → create_intake_upload() 接收文件、提交人和可选项目。校验文件名、类型、大小及 %PDF- 文件头，暂存并计算哈希。将文件移入收件目录，写入 intake，提交后入队。','同一 actor 和 Idempotency-Key 在请求摘要相同时复用收件记录。摘要不同则返回 409 IDEMPOTENCY_CONFLICT。幂等键不写入业务表。'],
- evidence:['读取 PDF 证据','XMP / Info / 首页','workers/intake_worker.py 从 PDF 元数据和前几页提取题录线索。本次离线运行跳过 integrations/metadata_resolver.py → resolve_metadata()。','复用暂存文件和哈希。预解析不写 extractions、files、papers 或 anchors。'],
- gate:['元数据门禁','title · kind · year','规范化强标识与文献类型，写入固定八键的 metadata_json。仅当 metadata_status=ok 且 doi_status 为 found 或 not_found 时进入判重。','缺少 DOI 可以继续。元数据为 incomplete、conflict 或 failed 时保留 decision=NULL，同一收件只保留一条未解决的失败记录。'],
- archive:['判重与归档','papers + files','依次检查文件哈希、DOI 等强标识和显式版本关系。无强标识的疑似重复项进入 needs_review。services/intake/paper_service.py → persist_and_archive() 创建或复用文献，固定 slug 并登记 PDF。','重试复用已有判重结论。先完成文件重命名，再提交短事务，最后清理暂存区。项目只关联文献族根行。当前版本改变时调用 paper_service.apply_paper_lifecycle_change()，同事务停用旧英文卡并调用 reviews.cancel_pending_for_card(card_id) 取消工单，提交后通知 04。'],
- extract:['提取全文','MinerU','enqueue_full_extraction(paper_id) 只调度已有完整 PDF 的当前版本。services/extraction/extractions.py → extract_paper() 经 integrations/mineru_client.py 调用 MinerU。save_outputs() 登记派生文件，按原顺序保存作者关键词。','先提交 running，再调用 MinerU。每次尝试使用新提取编号。优先复用最新且正文非空的 ok 提取结果。'],
+ upload:['文件校验与收件','文件格式、大小、文件头','api/routes/intakes.py → create_intake_upload() 接收文件、提交人和可选项目。校验文件名、类型、大小及 %PDF- 文件头，暂存并计算哈希。将文件移入收件目录，写入 intake，提交后入队。202 只表示已受理，尚未入库。','同一 actor 和 Idempotency-Key 在请求摘要相同时复用收件记录。摘要不同则返回 409 IDEMPOTENCY_CONFLICT。幂等键不写入业务表。'],
+ evidence:['元数据提取与补全','PDF 属性与前几页','workers/intake_worker.py 读取 PDF 属性（XMP、Info）和前几页，提取标题、作者、年份等信息。可选外部补全，本次离线演示跳过 integrations/metadata_resolver.py → resolve_metadata()。','复用暂存文件和哈希。此时不提取全文，也不写 extractions、files、papers 或 anchors。'],
+ gate:['元数据校验','标题、类型、年份','检查必填项是否齐全、信息是否冲突。规范化强标识与文献类型，写入固定八键的 metadata_json。仅当 metadata_status=ok 且 doi_status 为 found 或 not_found 时进入判重。','缺少 DOI 可以继续。元数据为 incomplete、conflict 或 failed 时保留 decision=NULL，同一收件只保留一条未解决的失败记录。'],
+ archive:['判重与入库归档','文献记录与 PDF 原件','依次检查文件哈希、DOI 等强标识和显式版本关系。无强标识的疑似重复项进入 needs_review。services/intake/paper_service.py → persist_and_archive() 创建或复用文献，固定 slug 并登记 PDF。','重试复用已有判重结论。先完成文件重命名，再提交短事务，最后清理暂存区。项目只关联文献族根行。当前版本改变时调用 paper_service.apply_paper_lifecycle_change()，同事务停用旧英文卡并调用 reviews.cancel_pending_for_card(card_id) 取消工单，提交后通知 04。'],
+ extract:['全文提取','归档 PDF · MinerU','enqueue_full_extraction(paper_id) 只调度未撤稿且已完整归档的当前版本。services/extraction/extractions.py → extract_paper() 经 integrations/mineru_client.py 调用 MinerU。save_outputs() 登记派生文件，按原顺序保存作者关键词。','先提交 running，再调用 MinerU。每次尝试使用新提取编号。优先复用最新且正文非空的 ok 提取结果。'],
  generate:['生成英文主卡','五节正文','integrations/llm_client.py → generate_card() 读取当前提取正文、提示词模板及配置领域（文献元数据由系统填入，不入提示词）。services/cards/card_schema.py → validate_card_output() 校验五节顺序、段落编号、引用位置、证据、数字和领域。','调用模型前先提交 generating。除争议修复外，复用当前有效卡片。source_hash 取正文文件的哈希。'],
- bind:['定位引用锚点','body_json · v2','按版式定位证据原文。services/cards/cards.py → persist_card() 保存 schema=2 正文、refs、不可变 anchors.source_text 与英文锚点，回写领域并推进至 carded。每个非空段均须至少一个有效锚点，且 refs 并集等于本段锚点集合。','同一事务内先将旧英文卡置为 superseded 并调用幂等 reviews.cancel_pending_for_card(card_id)，再发布新卡。提交后调用 reconcile_card(card_id)。'],
+ bind:['定位引用锚点','原文证据与位置','按版式定位证据原文。services/cards/cards.py → persist_card() 保存 schema=2 正文、refs、不可变 anchors.source_text 与英文锚点，回写领域并推进至 carded。每个非空段均须至少一个有效锚点，且 refs 并集等于本段锚点集合。','同一事务内先将旧英文卡置为 superseded 并调用幂等 reviews.cancel_pending_for_card(card_id)，再发布新卡。提交后调用 reconcile_card(card_id)。'],
  translate:['查看中文','按需翻译','仅在读者选择中文时，按英文 after 位置插入唯一编号标记翻译已发布英文卡，按标记恢复中文引用并按英文卡编号缓存。','缓存命中、翻译返回与写回前复查版本；标记错漏或翻译失败保留英文。不新建卡片、校验或向量。'],
  reconcile:['协调校验','按段汇总资格','英文卡提交、段落校验结束、人工裁决、失败重试或补扫后，汇总全部非空段结论。新版中对输入未变且上一版已通过的未改段写 source=reuse；所有段有初核结果后按存疑段开单；裁决收齐后一次收集失败编号调用 cards.repair_card(card_id, check_ids)。','全部非空段有证据且通过（含复用）、无 pending 工单才推进 checked，调用 is_indexable(card_id) 后通知 04。判错不中断其他段，驳回不取消其他待办。'],
  check:['按段联合校验','模型判定','一次读取完整英文段（section_key、heading、text、citations[]）及本段全部锚点原文证据（source_text、页码、引文、坐标、数值/单位），调用 DeepSeek 写一条 checks 并同步更新段内全部锚点指针。','写入前核对当前卡、block_id、锚点集合与 round_no。超时或格式非法不写 checks，记 failures(checks, card_id:block_id) 并仅重试该段。fail/uncertain 不打断其他段。'],
@@ -1327,11 +1327,11 @@ const cnNodes={
 const scenarioName=i=>tr(scenarios[i],cnScenarios[i]);
 const boundaryName=s=>tr(s,({'HTTP SYNC':'HTTP 同步','WORKER ASYNC':'后台异步'})[s]);
 const cnSteps={
- 'Upload PDF':['上传 PDF','校验并暂存 PDF，创建收件记录后交给后台处理。'],
- 'Read PDF evidence':['读取题录线索','从元数据和前几页读取题录，本次不访问外部服务。'],
- 'Pass metadata gate':['通过元数据门禁','八项元数据已规范化，标题、类型和年份齐全。'],
- 'Decide identity':['判定文献身份','文件哈希和强标识均未命中，准备新建文献。'],
- 'Archive PDF':['归档原件','在同一事务登记文献、PDF 和项目关联，阶段从 identified 推进至 archived。'],
+ 'Validate & receive PDF':['文件校验与收件','校验并暂存 PDF，登记收件。202 表示已受理，尚未入库。'],
+ 'Extract metadata':['元数据提取与补全','从 PDF 属性和前几页提取标题、作者、年份等信息。本次演示不调用外部服务补全。'],
+ 'Metadata validated':['元数据校验通过','标题、文献类型和年份齐全，信息无冲突。缺少 DOI 也可继续判重。'],
+ 'Detect duplicates':['文献判重','文件哈希和强标识均未命中，准备新建文献。'],
+ 'Archive PDF':['入库归档','在同一事务登记文献、PDF 和项目关联，阶段从 identified 推进至 archived。'],
  'Start MinerU':['启动全文提取','将当前版本的已归档 PDF 交给 MinerU。'],
  'Save extraction':['保存提取结果','登记正文、版式和图表，按原顺序回写作者关键词。'],
  'Generate English card':['生成英文主卡','从正文生成摘要、五节内容和领域，校验结构与证据。'],
@@ -1347,7 +1347,7 @@ const cnSteps={
  'View in Chinese':['首次查看中文','读者选择中文。插入编号标记翻译本版英文卡并恢复引用，不新增卡片和向量。'],
  'Reuse reading cache':['再次查看中文','复查版本后命中阅读缓存，不再调用翻译模型。'],
  'Block missing year':['缺少年份，暂停入库','记录收件失败，decision 和 paper_id 保持 NULL。'],
- 'Retry metadata gate':['重试元数据门禁',''],
+ 'Retry metadata check':['重试元数据校验',''],
  'Inspect unresolved failure':['等待人工处理','尚未创建文献。可手动重试或重新投递更正后的 PDF。'],
  'Wait for review':['等待人工复核','所有段落初核完成，按存疑段各开一张工单，收齐裁决前不退回、不索引。'],
  'List reviews':['查看复核队列','按卡片分组返回整段、citations、全部证据和不可变 checks[]，可直开归档 PDF。'],
@@ -1393,8 +1393,8 @@ const signal=f=>f.tone||((f.block==='gate')?'bad':routeFor(f)?'sync':tone(f.resu
 // Topology is design metadata, separate from the simulated business database.
 const extraUnits={
  decide:['Resolve match','人工改判','api/routes/intakes.py → decide_intake()','POST /api/v1/intakes/{id}/decision',
- 'After the metadata gate, resolve needs_review and proceed directly to persist_and_archive() without automatic deduplication. A duplicate requires a target. A new version requires explicit evidence.',
- '仅在门禁通过且判重为 needs_review 时人工改判，按人工结论直接落库归档，不再自动判重。duplicate 需要目标文献，create_version 需要显式版本证据。'],
+ 'After metadata validation, resolve needs_review and proceed directly to persist_and_archive() without automatic deduplication. A duplicate requires a target. A new version requires explicit evidence.',
+ '仅在元数据校验通过且判重为 needs_review 时人工改判，按人工结论直接落库归档，不再自动判重。duplicate 需要目标文献，create_version 需要显式版本证据。'],
  lifecycle:['Version / retraction','换版与撤稿','services/intake/paper_service.py → apply_paper_lifecycle_change()','',
  'Retire affected English cards and cancel pending reviews. Hide content immediately. Notify 04 with the old paper ID or the family root for a retraction.',
  '01 更新文献，02 停用旧英文卡，03 取消未结工单。立即过滤，换版传旧版编号，撤稿传族根编号。'],
@@ -1405,8 +1405,8 @@ const extraUnits={
   'Persist per-card work. Only 03 requests publication. Invalidation events do not compute vectors.',
   '持久化单卡任务。仅 03 请求发布，02 通知旧卡失效，01 通知换版或撤稿。巡检跳过排队、执行中和未解决失败的同一操作。'],
  rewrite:['Batch repair','批量局部修复','services/cards/cards.py → repair_card(card_id, check_ids)','',
- '03 sends all ordered fail check_ids once. 02 records progress in cards.repair_json on the original card, repairs each target block independently (block + its evidence only, no full section), and swaps one new card version (previous_card_id) renumbering all anchors. Limit 2 rounds per chain.',
- '03 收齐失败编号后一次传 check_ids 列表。02 在原卡 cards.repair_json 记录进度，逐段独立修复（仅传目标段与本段证据，不读整节），全部修好后一次生成新版（previous_card_id）并全卡锚点换新号。跨版本最多两轮。'],
+ '03 sends all ordered fail check_ids once. 02 records progress in cards.repair_json on the original card, repairs each target block independently (target block, its evidence and failure reason; no full section or new PDF extraction), and swaps one new card version (previous_card_id) renumbering all anchors. Limit 2 rounds per chain.',
+ '03 收齐失败编号后一次传 check_ids 列表。02 在原卡 cards.repair_json 记录进度，逐段独立修复（只传目标段、本段证据和失败原因，不读整节，不重新提取全文），全部修好后一次生成新版（previous_card_id）并全卡锚点换新号。跨版本最多两轮。'],
  eligible:['Index eligibility','索引资格','services/indexing/indexing.py → is_indexable(card_id)','',
  'Check the current English card, extraction, text hash, verified anchors, open reviews and family status. Check each candidate again at retrieval.',
  '核对当前英文卡、提取及正文哈希、全锚点验证、未结工单与撤稿状态。检索后逐个复查候选。'],
@@ -2226,10 +2226,10 @@ function inspect(id){
 function guardCN(f){
  if(f.label.startsWith('Check '))return '仅允许当前有效卡片、block_id、锚点集合与轮次匹配的结果写入。';
  return ({
-  'Upload PDF':'提交人、幂等键和请求摘要一致时复用本次收件。',
-  'Read PDF evidence':'复用暂存 PDF，归档后才开始全文提取。',
-  'Pass metadata gate':'门禁只写元数据，decision 保持 NULL。',
-  'Decide identity':'不得根据标题、年份或类型推断版本关系。',
+  'Validate & receive PDF':'提交人、幂等键和请求摘要一致时复用本次收件。',
+  'Extract metadata':'复用暂存 PDF，归档后才开始全文提取。',
+  'Metadata validated':'此步只写元数据，decision 保持 NULL。',
+  'Detect duplicates':'不得根据标题、年份或类型推断版本关系。',
   'Archive PDF':'提交后再清理暂存区，重试复用路径和哈希。',
   'Start MinerU':'先提交 running，再在事务外调用 MinerU。',
   'Save extraction':'只采用最新且正文非空的成功提取。',
@@ -2245,8 +2245,8 @@ function guardCN(f){
   'View in Chinese':'插入编号标记翻译并恢复引用；失败保留英文，译文不入索引。',
   'Reuse reading cache':'只复用当前已发布英文卡的缓存。',
   'Answer with citations':'程序核对引用编号及其对应的卡片、分块和锚点，不再调用模型。',
-  'Block missing year':'门禁通过前不得判重或创建文献。',
-  'Retry metadata gate':'复用原收件和未解决的失败记录，无需重新上传。',
+  'Block missing year':'元数据校验通过前不得判重或创建文献。',
+  'Retry metadata check':'复用原收件和未解决的失败记录，无需重新上传。',
   'Inspect unresolved failure':'只有未解决的失败记录才能手动重试。',
   'List reviews':'查看队列不修改工单；原件 PDF 可在未发布时直接查看。',
   'Approve review':'原子匹配 review_id 和 pending，并发提交落败返回 409 REVIEW_NOT_PENDING。',

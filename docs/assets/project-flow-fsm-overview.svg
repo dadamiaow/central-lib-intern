@@ -59,25 +59,25 @@
 <text x="97" y="244" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">POST /api/v1/intakes</text>
 <rect x="371.0" y="233" width="62.0" height="16.5" rx="2.5" fill="#FF5C00"/>
 <text x="402.0" y="245" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP 202</text>
-<text x="97" y="263.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">上传校验与暂存</text>
-<text x="97" y="280.6" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">魔数 · 大小 · SHA-256 · 创建 intake</text>
-<text x="97" y="296.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">异步入队后立即返回受理结果</text>
+<text x="97" y="263.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">文件校验与收件</text>
+<text x="97" y="280.6" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">文件格式、大小、文件头 · 创建 intake</text>
+<text x="97" y="296.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">202 仅表示受理，尚未入库</text>
 <path d="M264.0 302.0L264.0 344.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <rect x="84" y="344" width="360" height="86" rx="5" fill="#FFFFFF" stroke="#FF5C00" stroke-width="2.2"/>
 <path d="M84 349Q84 344 89 344H439Q444 344 444 349V350H84Z" fill="#FF5C00"/>
 <text x="97" y="364" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">metadata_service</text>
 <rect x="391.6" y="354" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
 <text x="412.3" y="366" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">GATE</text>
-<text x="97" y="388.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">预解析与元数据门禁</text>
-<text x="97" y="406.1" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">XMP/Info/首页 · 缺 DOI 仍可继续</text>
-<text x="97" y="422.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">title · kind · year 三项必填</text>
+<text x="97" y="388.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">元数据提取、补全与校验</text>
+<text x="97" y="406.1" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">PDF 属性与前几页 · 可选外部补全</text>
+<text x="97" y="422.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">标题、类型、年份必填 · DOI 可缺</text>
 <path d="M264.0 430.0L264.0 476.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <rect x="84" y="476" width="360" height="94" rx="5" fill="#212320" stroke="#212320" stroke-width="2.0"/>
 <rect x="84" y="486" width="5" height="74" rx="1.5" fill="#D1F514"/>
 <text x="97" y="496" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#D1F514">paper_service</text>
 <rect x="398.4" y="485" width="34.6" height="16.5" rx="2.5" fill="#D1F514"/>
 <text x="415.7" y="497" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#212320" text-anchor="middle">KEY</text>
-<text x="99" y="523.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#FFFFFF">判重与文献归档</text>
+<text x="99" y="523.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#FFFFFF">判重与入库归档</text>
 <text x="99" y="540.6" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">哈希 → 强标识 → 显式版本关系</text>
 <text x="99" y="556.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">项目关联族根 · stage → archived</text>
 <rect x="84" y="622" width="360" height="88" rx="5" fill="#FFFFFF" stroke="#FF5C00" stroke-width="2.2"/>
@@ -92,7 +92,7 @@
 <path d="M402.0 622.0L402.0 570.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-dark)"/>
 <rect x="69" y="726" width="390" height="28" rx="4" fill="#E6EAE1" stroke="#62685C" stroke-width="1"/>
 <circle cx="84" cy="740" r="4" fill="#FF5C00"/>
-<text x="95" y="744" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11" fill="#212320">门禁未过 → 失败重试总线  |  换版/撤稿 → 01→04 总线</text>
+<text x="95" y="744" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11" fill="#212320">元数据校验失败 → 重试总线  |  换版/撤稿 → 01→04 总线</text>
 <rect x="548" y="224" width="360" height="90" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <text x="561" y="244" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">stage → extracted</text>
 <rect x="841.8" y="233" width="55.2" height="16.5" rx="2.5" fill="#62685C"/>
@@ -311,7 +311,7 @@
 <text x="891.5" y="1110.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.5" fill="#C2C9BB">异常 / 复核 / 回退</text>
 <text x="1892" y="1110.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" fill="#C2C9BB" text-anchor="end">沙盘与静图不等于正式规则 · 以 KDL_需求接口 流程文档为准</text>
 <rect x="229.0" y="313.5" width="70.0" height="19.0" rx="3.5" fill="#E6EAE1" stroke="#212320" stroke-width="1.15"/>
-<text x="264.0" y="326.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10" font-weight="700" fill="#212320" text-anchor="middle">异步预解析</text>
+<text x="264.0" y="326.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10" font-weight="700" fill="#212320" text-anchor="middle">转后台处理</text>
 <rect x="190.0" y="443.5" width="148.0" height="19.0" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
 <text x="264.0" y="456.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10" font-weight="700" fill="#212320" text-anchor="middle">metadata_status=&#x27;ok&#x27;</text>
 <rect x="125.5" y="586.6" width="69.0" height="18.8" rx="3.5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.15"/>
