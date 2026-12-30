@@ -106,8 +106,8 @@
 <rect x="862.4" y="385" width="34.6" height="16.5" rx="2.5" fill="#D1F514"/>
 <text x="879.7" y="397" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#212320" text-anchor="middle">KEY</text>
 <text x="563" y="422.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#FFFFFF">英文主卡与证据锚点</text>
-<text x="563" y="439.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">schema=2 固定五节 · 证据覆盖检查</text>
-<text x="563" y="455.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">零锚点 / 关键段缺证据禁止写 ok</text>
+<text x="563" y="439.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">schema=2 固定五节 · 每非空段须有锚点</text>
+<text x="563" y="455.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">保存不可变 anchors.source_text 证据</text>
 <text x="563" y="471.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">stage → carded · 提交后交 03 核验</text>
 <path d="M728.0 314.0L728.0 376.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <rect x="548" y="558" width="360" height="104" rx="5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.8" stroke-dasharray="6 4"/>
@@ -119,26 +119,26 @@
 <text x="561" y="635.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">只停用失效版本，不重新计算向量</text>
 <text x="561" y="651.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">旧版中文视图同时失效</text>
 <path d="M728.0 484.0L728.0 558.0" fill="none" stroke="#62685C" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-olive)"/>
-<rect x="533" y="688" width="390" height="58" rx="4" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.2" stroke-dasharray="5 3"/>
-<rect x="545" y="698" width="54" height="17" rx="2.5" fill="#FF5C00"/>
-<text x="572" y="710" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">待评审</text>
-<text x="607" y="711" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.5" font-weight="700" fill="#212320">anchors.card_text / source_text</text>
-<text x="545" y="733" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11" fill="#62685C">不可变双侧快照列、修复链持久化计数及人工接管</text>
+<rect x="533" y="688" width="390" height="58" rx="4" fill="#F1F8CC" stroke="#212320" stroke-width="1.2"/>
+<rect x="545" y="698" width="54" height="17" rx="2.5" fill="#212320"/>
+<text x="572" y="710" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#D1F514" text-anchor="middle">REPAIR</text>
+<text x="607" y="711" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.5" font-weight="700" fill="#212320">cards.repair_json / prev_id</text>
+<text x="545" y="733" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.8" fill="#62685C">原卡记录批次数与分段进度，修齐后一次换版</text>
 <rect x="1002" y="224" width="344" height="84" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <text x="1015" y="244" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">checks.reconcile_card()</text>
 <rect x="1252.4" y="233" width="82.6" height="16.5" rx="2.5" fill="#D1F514"/>
 <text x="1293.7" y="245" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#212320" text-anchor="middle">IDEMPOTENT</text>
 <text x="1015" y="266.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">校验协调 reconcile</text>
-<text x="1015" y="283.6" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">唯一幂等入口 · 不以 stage 作条件</text>
-<text x="1015" y="299.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">驱动待校验锚点 / 复核 / 交接 04</text>
+<text x="1015" y="283.6" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">汇总全卡段落结论 · 不以 stage 作条件</text>
+<text x="1015" y="299.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">复用未改段 / 开单 / 批量退回 / 交 04</text>
 <rect x="1002" y="364" width="344" height="102" rx="5" fill="#212320" stroke="#212320" stroke-width="2.0"/>
 <rect x="1002" y="374" width="5" height="82" rx="1.5" fill="#D1F514"/>
-<text x="1015" y="384" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#D1F514">check_next_anchor()</text>
+<text x="1015" y="384" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#D1F514">check_next_block()</text>
 <rect x="1300.4" y="373" width="34.6" height="16.5" rx="2.5" fill="#D1F514"/>
 <text x="1317.7" y="385" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#212320" text-anchor="middle">KEY</text>
-<text x="1017" y="415.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#FFFFFF">逐锚点 LLM 自动校验</text>
-<text x="1017" y="432.6" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">完整句 vs 原文 · round_no 轮次保护</text>
-<text x="1017" y="448.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">丢弃迟到旧轮次 · 超时写 failures</text>
+<text x="1017" y="415.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#FFFFFF">按段联合 LLM 校验</text>
+<text x="1017" y="432.6" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">整段+引用+全部证据一次核验</text>
+<text x="1017" y="448.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#C2C9BB">错段不中断 · 超时记 card_id:block_id</text>
 <path d="M1082.0 308.0L1082.0 364.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M1278.0 364.0L1278.0 308.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-dark)"/>
 <rect x="1002" y="524" width="344" height="96" rx="5" fill="#FFFFFF" stroke="#FF5C00" stroke-width="2.2"/>
@@ -146,10 +146,10 @@
 <text x="1015" y="544" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">GET/POST /reviews</text>
 <rect x="1286.7" y="534" width="48.3" height="16.5" rx="2.5" fill="#FF5C00"/>
 <text x="1310.9" y="546" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HUMAN</text>
-<text x="1015" y="565.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">人工复核工单 pending</text>
-<text x="1015" y="583.0" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">uncertain 同事务写 check + 建单</text>
-<text x="1015" y="599.2" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">pending 期间暂停索引 · 原子裁决</text>
-<text x="1015" y="615.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">rejected 取消其余待办并触发修复</text>
+<text x="1015" y="565.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">按段人工复核 pending</text>
+<text x="1015" y="583.0" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">初核后每存疑段开 1 单 · 原子裁决</text>
+<text x="1015" y="599.2" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">驳回不消他单 · 收齐裁决再汇总</text>
+<text x="1015" y="615.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">可直开归档 PDF，无需等索引发布</text>
 <path d="M1174.0 466.0L1174.0 524.0" fill="none" stroke="#FF5C00" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
 <path d="M1346.0 572.0L1372.0 572.0Q1380.0 572.0 1380.0 564.0L1380.0 294.0Q1380.0 286.0 1372.0 286.0L1346.0 286.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-dark)"/>
 <rect x="1002" y="658" width="344" height="82" rx="5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="2.2"/>
@@ -157,9 +157,9 @@
 <text x="1015" y="678" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">02 → 03 handoff</text>
 <rect x="1293.6" y="668" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
 <text x="1314.3" y="680" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">TERM</text>
-<text x="1015" y="700.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">转人工接管（终态）</text>
-<text x="1015" y="718.1" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">V3 仍失败保留 disputed · 禁入索引</text>
-<text x="1015" y="734.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">不自动生成 V4 · 接管方式待评审</text>
+<text x="1015" y="700.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">超限或无依据（接管/停止）</text>
+<text x="1015" y="718.1" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">两轮耗尽或 null：自动判错交人工</text>
+<text x="1015" y="734.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">人工已驳回则停止不发布 · 无 V4</text>
 <rect x="1476" y="224" width="360" height="86" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <text x="1489" y="244" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">request_update()</text>
 <rect x="1759.5" y="233" width="65.5" height="16.5" rx="2.5" fill="#62685C"/>
@@ -172,9 +172,9 @@
 <rect x="1776.7" y="363" width="48.3" height="16.5" rx="2.5" fill="#62685C"/>
 <text x="1800.9" y="375" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">REUSE</text>
 <text x="1489" y="394.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">准备英文分块与向量</text>
-<text x="1489" y="411.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">只切分本卡英文正文</text>
+<text x="1489" y="411.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">按陈述切块并绑 anchor_ids</text>
 <text x="1489" y="427.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">相同输入和模型配置复用向量</text>
-<text x="1489" y="443.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">只补缺失，出处指向当前版本</text>
+<text x="1489" y="443.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">过渡文字不单建向量，出处指向新版</text>
 <path d="M1656.0 310.0L1656.0 354.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <rect x="1476" y="494" width="360" height="100" rx="5" fill="#212320" stroke="#212320" stroke-width="2.2"/>
 <rect x="1480" y="498" width="352" height="92" rx="3" fill="none" stroke="#D1F514" stroke-width="1.3"/>
@@ -195,9 +195,9 @@
 <rect x="1743.3" y="645" width="65.7" height="16.5" rx="2.5" fill="#62685C"/>
 <text x="1776.1" y="657" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">READ / QA</text>
 <text x="1489" y="681.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">跨语言检索与阅读</text>
-<text x="1489" y="698.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">中英文问题都检索英文证据</text>
-<text x="1489" y="714.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">默认中文回答，可切换英文</text>
-<text x="1489" y="730.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">中文阅读按需翻译并缓存，引用不变</text>
+<text x="1489" y="698.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">中英文检索英文证据 · 预算内作答</text>
+<text x="1489" y="714.7" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">证据不足明示 · session_id 单轮分组</text>
+<text x="1489" y="730.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">中文阅读按编号标记恢复引用并缓存</text>
 <path d="M1656.0 594.0L1656.0 636.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M444.0 523.0L488.0 523.0Q496.0 523.0 496.0 515.0L496.0 277.0Q496.0 269.0 504.0 269.0L548.0 269.0" fill="none" stroke="#212320" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <path d="M908.0 424.0L947.0 424.0Q955.0 424.0 955.0 416.0L955.0 270.0Q955.0 262.0 963.0 262.0L1002.0 262.0" fill="none" stroke="#212320" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
@@ -228,36 +228,36 @@
 <text x="503" y="916.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.4" font-weight="700" fill="#212320">转人工 retry</text>
 <text x="503" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">回最早未完步</text>
 <rect x="67" y="972" width="552" height="48" rx="4" fill="#E6EAE1" stroke="#62685C" stroke-width="1"/>
-<text x="79" y="993" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320">覆盖：intake / extractions / cards / checks / indexing（按 ref_id 幂等合并）</text>
-<text x="79" y="1011" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11" fill="#62685C">不包含：needs_review、人工复核工单 reviews、同步问答失败</text>
+<text x="79" y="993" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.0" font-weight="700" fill="#212320">覆盖：intake / extractions / cards(含 repair·commit) / checks(card:block) / indexing</text>
+<text x="79" y="1011" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.8" fill="#62685C">不包含：needs_review、人工复核工单 reviews、同步问答与阅读翻译失败</text>
 <path d="M264.0 822.0L264.0 768.0" fill="none" stroke="#FF5C00" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
 <rect x="666" y="822" width="588" height="214" rx="6" fill="#F4F6F1" stroke="#212320" stroke-width="1.8" filter="url(#softshadow)"/>
 <path d="M666 828Q666 822 672 822H1248Q1254 822 1254 828V866H666Z" fill="#212320"/>
 <rect x="678" y="832" width="60" height="24" rx="3" fill="#D1F514"/>
 <text x="708.0" y="848.5" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="13" font-weight="700" fill="#212320" text-anchor="middle">BUS-B</text>
-<text x="745.9" y="849.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="16" font-weight="700" fill="#FFFFFF">局部修复回路 (03 → 02 → 03)</text>
+<text x="745.9" y="849.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="16" font-weight="700" fill="#FFFFFF">批量局部修复与增量复校 (03 → 02 → 03)</text>
 <rect x="1147.6" y="834" width="94.4" height="20" rx="3" fill="#FF5C00"/>
 <text x="1194.8" y="847.8" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">≤ 2 ROUNDS</text>
 <rect x="684" y="886" width="124" height="68" rx="5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="2.2"/>
 <path d="M684 891Q684 886 689 886H803Q808 886 808 891V892H684Z" fill="#FF5C00"/>
-<text x="697" y="916.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.4" font-weight="700" fill="#212320">fail / 驳回</text>
-<text x="697" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">取消同卡待办</text>
+<text x="697" y="916.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.4" font-weight="700" fill="#212320">收齐汇总退回</text>
+<text x="697" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">传 check_ids 列表</text>
 <path d="M808.0 920.0L825.0 920.0" fill="none" stroke="#212320" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <rect x="825" y="886" width="124" height="68" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
-<text x="838" y="916.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.4" font-weight="700" fill="#212320">核对原文</text>
-<text x="838" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">纯定位仅修引</text>
+<text x="838" y="916.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.4" font-weight="700" fill="#212320">逐段独立修复</text>
+<text x="838" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">只传本段与证据</text>
 <path d="M949.0 920.0L966.0 920.0" fill="none" stroke="#212320" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <rect x="966" y="886" width="124" height="68" rx="5" fill="#212320" stroke="#212320" stroke-width="2.0"/>
 <rect x="966" y="896" width="5" height="48" rx="1.5" fill="#D1F514"/>
-<text x="981" y="916.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.4" font-weight="700" fill="#FFFFFF">读整节改单段</text>
-<text x="981" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#C2C9BB">只返回目标段</text>
+<text x="981" y="916.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.4" font-weight="700" fill="#FFFFFF">一次合并换版</text>
+<text x="981" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#C2C9BB">全卡锚点换新号</text>
 <path d="M1090.0 920.0L1107.0 920.0" fill="none" stroke="#212320" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-dark)"/>
 <rect x="1107" y="886" width="124" height="68" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
-<text x="1120" y="916.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.4" font-weight="700" fill="#212320">替旧卡复校</text>
-<text x="1120" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">重建全部锚点</text>
-<rect x="684" y="972" width="552" height="48" rx="4" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.1"/>
-<text x="696" y="993" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320">跨版本累计两轮：V1 → V2 → V3 仍失败则转人工，禁止自动生成 V4</text>
-<text x="696" y="1011" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11" fill="#62685C">技术重试不扣修复轮次  ·  待评审：修复链计数持久化与 03 补扫防重启</text>
+<text x="1120" y="916.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.4" font-weight="700" fill="#212320">新版增量校验</text>
+<text x="1120" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">未改通过段 reuse</text>
+<rect x="684" y="972" width="552" height="48" rx="4" fill="#F1F8CC" stroke="#212320" stroke-width="1.1"/>
+<text x="696" y="993" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" font-weight="700" fill="#212320">原卡 cards.repair_json 跟踪批次数（≤2 轮）：超限或 null 按规则复核或停止</text>
+<text x="696" y="1011" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.8" fill="#62685C">技术重试按段续跑不扣轮次  ·  驳回一段不消他单  ·  禁止自动生成 V4</text>
 <path d="M1192.0 768.0L1192.0 822.0" fill="none" stroke="#FF5C00" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
 <rect x="1283" y="822" width="588" height="214" rx="6" fill="#F4F6F1" stroke="#212320" stroke-width="1.8" filter="url(#softshadow)"/>
 <path d="M1283 828Q1283 822 1289 822H1865Q1871 822 1871 828V866H1283Z" fill="#212320"/>
@@ -326,13 +326,13 @@
 <rect x="687.8" y="511.5" width="80.4" height="19.0" rx="3.5" fill="#F4F6F1" stroke="#62685C" stroke-width="1.15"/>
 <text x="728.0" y="524.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10" font-weight="700" fill="#62685C" text-anchor="middle">若有旧卡失效</text>
 <rect x="1008.9" y="326.7" width="74.2" height="18.6" rx="3.5" fill="#E6EAE1" stroke="#212320" stroke-width="1.15"/>
-<text x="1046.0" y="339.4" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#212320" text-anchor="middle">extracted</text>
-<rect x="1255.3" y="326.8" width="113.3" height="18.4" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
-<text x="1312.0" y="339.3" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.4" font-weight="700" fill="#212320" text-anchor="middle">pass → verified</text>
-<rect x="1113.3" y="485.6" width="121.5" height="18.8" rx="3.5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.15"/>
-<text x="1174.0" y="498.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.8" font-weight="700" fill="#FF5C00" text-anchor="middle">uncertain 同事务建单</text>
-<rect x="1340.1" y="420.1" width="63.8" height="17.8" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
-<text x="1372.0" y="432.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="8.8" font-weight="700" fill="#212320" text-anchor="middle">approved</text>
+<text x="1046.0" y="339.4" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#212320" text-anchor="middle">unchecked</text>
+<rect x="1265.0" y="327.0" width="94.0" height="18.0" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
+<text x="1312.0" y="339.1" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.0" font-weight="700" fill="#212320" text-anchor="middle">block verdict</text>
+<rect x="1120.1" y="485.7" width="107.9" height="18.6" rx="3.5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="1.15"/>
+<text x="1174.0" y="498.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.6" font-weight="700" fill="#FF5C00" text-anchor="middle">初核收齐后按段开单</text>
+<rect x="1345.1" y="420.2" width="53.8" height="17.6" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>
+<text x="1372.0" y="432.0" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="8.6" font-weight="700" fill="#212320" text-anchor="middle">裁决汇总</text>
 <rect x="1616.4" y="322.6" width="79.2" height="18.8" rx="3.5" fill="#E6EAE1" stroke="#212320" stroke-width="1.15"/>
 <text x="1656.0" y="335.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9.8" font-weight="700" fill="#212320" text-anchor="middle">仅更新合格卡</text>
 <rect x="1626.6" y="462.6" width="58.8" height="18.8" rx="3.5" fill="#F1F8CC" stroke="#212320" stroke-width="1.15"/>

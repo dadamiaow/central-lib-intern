@@ -32,8 +32,8 @@
   <text x="452" y="325" class="note">保留作者关键词</text>
   <rect x="452" y="348" width="305" height="1" rx="6" fill="#cedad6"/>
   <text x="452" y="395" class="sub">英文主卡与证据</text>
-  <text x="452" y="429" class="note">关键段缺证据、引文歧义</text>
-  <text x="452" y="458" class="note">或零锚点时禁止发布</text>
+  <text x="452" y="429" class="note">任一非空段缺证据、引文歧义</text>
+  <text x="452" y="458" class="note">或全卡无正文时禁止保存</text>
   <rect x="452" y="481" width="305" height="1" rx="6" fill="#cedad6"/>
   <text x="452" y="528" class="sub">成卡后交接</text>
   <text x="452" y="562" class="note">英文卡与锚点交 03</text>
@@ -43,16 +43,16 @@
   <rect x="822" y="151" width="347" height="70" rx="6" fill="#365f67"/>
   <text x="842" y="195" class="index">03</text>
   <text x="892" y="195" class="heading">校验与复核</text>
-  <text x="842" y="262" class="sub">逐锚点校验</text>
-  <text x="842" y="296" class="note">比较完整陈述与原文</text>
-  <text x="842" y="325" class="note">校验快照留痕，超时单独重试</text>
+  <text x="842" y="262" class="sub">按段联合校验</text>
+  <text x="842" y="296" class="note">整段与全部证据一次核验</text>
+  <text x="842" y="325" class="note">错段不中断，超时按段重试</text>
   <rect x="842" y="348" width="305" height="1" rx="6" fill="#cedad6"/>
-  <text x="842" y="395" class="sub">存疑时人工复核</text>
-  <text x="842" y="429" class="note">对照快照、完整段落和来源 PDF</text>
-  <text x="842" y="458" class="note">驳回或自动失败时退回 02</text>
+  <text x="842" y="395" class="sub">收齐后按段复核</text>
+  <text x="842" y="429" class="note">初核完按存疑段开单，直看原件</text>
+  <text x="842" y="458" class="note">收齐裁决后一次批量退回 02</text>
   <rect x="842" y="481" width="305" height="1" rx="6" fill="#cedad6"/>
   <text x="842" y="528" class="sub">核对索引资格</text>
-  <text x="842" y="562" class="note">至少一个锚点，且全部核实</text>
+  <text x="842" y="562" class="note">全部非空段有证据且通过</text>
   <text x="842" y="591" class="note">无未结工单才通知 04</text>
   <path d="M1172 186h32m-8-8 8 8-8 8" fill="none" stroke="#365f67" stroke-width="2.5"/>
   <rect x="1212" y="151" width="347" height="485" rx="6" fill="#fffefa"/>
@@ -72,7 +72,7 @@
   <text x="1232" y="591" class="note">按需翻译，共用原文引用</text>
   <rect x="42" y="669" width="1517" height="193" rx="6" fill="#e4ece9"/>
   <text x="66" y="712" class="sub">修复回路   03 → 02 → 03</text>
-  <text x="396" y="712" class="note">读整节，只改目标段或修正引文。整卡重新校验，同一链自动修复两轮后仍失败转人工。</text>
+  <text x="396" y="712" class="note">一次传失败编号列表，逐段独立修复后统一换版。新版未改通过段 reuse，两轮仍失败按规则复核或停止。</text>
   <text x="66" y="768" class="sub">换版与撤稿   01 → 04</text>
   <text x="396" y="768" class="note">停用失效英文卡、取消待办，立即隐藏旧版与缓存译文。提交后通知 04，按保留规则回收。</text>
   <text x="66" y="824" class="sub">数据落点</text>
