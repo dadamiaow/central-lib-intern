@@ -25,13 +25,13 @@
 | 2 识别与去重 | `papers` | `paper_id` | `parent_id` → `papers` | 一篇文献一行，同作品多版本归族 |
 | 3 归档原件 | `files` | `file_id` | `paper_id` → `papers`；`extraction_id` → `extractions` | 原件与派生文件的唯一登记处 |
 | 4 提取全文与图表 | `extractions` | `id` | `paper_id`；`source_file_id` / `text_file_id` / `layout_file_id` → `files` | 每次提取尝试；当前结果取最新 `ok` |
-| 5 英文卡片与索引 | `cards` | `card_id` | `paper_id`；`source_extraction_id` → `extractions` | 英文主卡片及版本 |
-|  | `anchors` | `anchor_id` | `card_id` → `cards`；`source_file_id` → `files` | 文字与数字锚点，点到原文位置 |
+| 5 英文卡片与索引 | `cards` | `card_id` | `paper_id`；`source_extraction_id` → `extractions`；`previous_card_id` → `cards` | 英文卡版本与本轮修复进度 |
+|  | `anchors` | `anchor_id` | `card_id` → `cards`；`source_file_id` → `files`；`current_check_id` → `checks` | 原文证据和所在段当前结论 |
 |  | `card_chunks` | `chunk_id` | `card_id` → `cards`；`vector_id` → `card_vectors` | 已发布卡片的分块与向量映射 |
 |  | `card_vectors` | `vector_id` | `vec_ref` → `card_embeddings`（逻辑引用） | 可复用向量及其输入、模型和配置指纹 |
 |  | `card_embeddings` | `rowid` | — | sqlite-vec 向量本体，可被多个分块复用 |
-| 6 自动校验 | `checks` | `id` | `anchor_id` → `anchors`；`review_id` → `reviews`（人工结论） | 锚点校验结论与双快照 |
-| 7 人工复核 | `reviews` | `review_id` | `card_id` → `cards`；`anchor_id` → `anchors`；`check_id` → `checks` | 校验存疑的复核工单 |
+| 6 自动校验 | `checks` | `id` | `card_id` → `cards`；`review_id` → `reviews`；`reused_from_check_id` → `checks` | 整段快照、结论和复用来源 |
+| 7 人工复核 | `reviews` | `review_id` | `card_id` → `cards`；`check_id` → `checks` | 按段复核工单 |
 | 8 项目关联 | `projects` | `project_id` | — | 项目 |
 |  | `project_papers` | (`project_id`, `paper_id`) | `project_id` → `projects`；`paper_id` → `papers` 根行 | 项目↔文献族，取消只置 `active=0` |
 | 9 检索、阅读与问答 | `chat_log` | `id` | —（快照不引用索引表） | 问答与检索不可变快照 |
@@ -48,18 +48,21 @@ erDiagram
     papers ||--o{ cards : "paper_id"
     papers ||--o{ project_papers : "paper_id"
     projects ||--o{ project_papers : "project_id"
-    projects ||--o{ intake : "project_id"
+    projects |o--o{ intake : "project_id"
     extractions |o--o{ files : "extraction_id（派生）"
     extractions ||--o{ cards : "source_extraction_id"
     files ||--o{ anchors : "source_file_id"
     cards ||--o{ anchors : "card_id"
-    anchors ||--o{ checks : "anchor_id"
+    cards |o--o| cards : "previous_card_id"
+    cards ||--o{ checks : "card_id"
+    checks |o--o{ anchors : "current_check_id"
+    checks |o--o{ checks : "reused_from_check_id"
     cards ||--o{ card_chunks : "card_id"
     card_vectors ||--o{ card_chunks : "vector_id"
     card_vectors ||--|| card_embeddings : "vec_ref（向量库）"
     cards ||--o{ reviews : "card_id"
-    anchors ||--o{ reviews : "anchor_id"
-    checks |o--o{ reviews : "check_id"
+    checks ||--o{ reviews : "check_id"
+    reviews |o--o| checks : "review_id"
     failures {
         string id PK
     }
@@ -224,6 +227,8 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `paper_id` | 所属文献｜指向 `papers` |
 | `source_extraction_id` | 依据的提取｜指向 `extractions` 中 `status='ok'` 的行 |
 | `version` | 同篇卡片版本，重写时取该 `paper_id` 已有最大版本 +1 |
+| `previous_card_id` | 仅修复生成的新版填写，指向直接上一版 `cards.card_id`；首次成卡或重新提取后为 NULL |
+| `repair_json` | 本版作为退回原卡时的修复任务；未退回为 NULL，不属于卡片正文 |
 | `tldr` | 英文一句话摘要 |
 | `body_json` | 英文正文 JSON（`schema=2`）｜固定五节与段落，见[卡片内容规范](card-content-standard.md) |
 | `source_hash` | 生成时依据正文的哈希｜**等于** `source_extraction_id` 对应 `text_file_id` 的 `files.sha256`；`source_extraction_id` 不是当前提取或哈希不一致即卡片过期 |
@@ -238,6 +243,19 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 
 **关键词与领域**：`papers.keywords` 来自提取正文的作者关键词，不使用模型补写；`papers.domains` 由英文主卡片按配置命中生成。两者分开存储、分别返回，中文翻译不重新生成。
 
+### 一批错误段如何生成一个新版
+
+一版原卡只接收一批汇总结果。02 在原卡的 `repair_json` 登记和续跑任务，不另建段落表，也不把业务修复放进 `failures`。原卡正文和证据不变。
+
+| 任务内容 | 记录与约束 |
+|---|---|
+| 身份与额度 | 所在行 `card_id` 是原卡。`root_card_id` 是首次退回的卡；`repair_no` 是链内第 1 或 2 轮。新一轮沿 `previous_card_id` 读取上轮计数，不用版本号推算 |
+| 退回清单 | `check_ids` 按正文顺序去重，每段一条当前失败记录。登记后固定；先按原卡查已有任务，重复通知或人工放行部分段落都不另起一轮 |
+| 分段进度 | `blocks` 按 `block_id` 保存对应 `check_id`、进度（待修、已修、待人工、保留原段）和已校验格式的暂存结果或原因。每段完成即保存，技术重试只续跑未完成项 |
+| 批次结果 | `replaced_block_ids` 只列实际替换段；`new_card_id` 记录成功生成的新版；无需换版或停止时记录 `stop_reason`，不得重开已结束的任务 |
+
+首次登记时原子核对原卡、来源、额度及每段当前失败指针。提交时复查原卡和各段当前裁决，获人工放行的原段不再替换。全部结果齐备后，写新版及其锚点、停用旧卡、取消旧待办和登记批次结果同事务完成。提交后可清除暂存正文，保留进度和结果。若全部保留原段，只重判原卡资格，不生成空版本。
+
 ### 表 `anchors`（引用锚点）
 
 | 字段 | 含义 |
@@ -250,13 +268,14 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `unit` | 单位（字符串）｜仅 `kind=number` 时填 |
 | `source_file_id` | 原文文件｜指向 `files` 中 `role=pdf` 的行 |
 | `source_page` | 原文页码｜从 `layout.json` 取得 |
-| `source_quote` | 证据原文连续摘录｜必填；生成时来自 `evidence[].quote`，无坐标时用于重新定位原文 |
+| `source_quote` | 当前提取正文中的连续摘录，来自 `evidence[].quote` |
+| `source_text` | 02 定位时保存的不可变原文片段，含上述摘录及核对所需的原文上下文 |
 | `source_rect` | PDF 坐标矩形 `[x0,y0,x1,y1]`｜无坐标时为 NULL；跳转后有坐标则高亮 |
-| `round_no` | 当前校验轮次｜新锚点为 1，开始新一轮校验时递增 |
+| `round_no` | 本段校验轮次，初始为 1；技术重试时该段全部锚点同步递增，与内容修复的 `repair_no` 无关 |
 | `current_check_id` | 当前已接受校验｜指向 `checks.id`；只有当前轮次的有效结论才会被接受 |
 | `state` | 状态：extracted / uncertain / verified / disputed｜未校验为 extracted；存疑待人工为 uncertain；校验/裁决后回写 verified 或 disputed |
 
-**规则**：只给有出处价值的内容建锚点：具体数字、引用性结论等；不必逐句建立。创建锚点时同时保存 `source_quote`；`source_rect` 可空，无坐标时仍用 `source_file_id + source_page + source_quote` 定位原文。一个引用位置可以指向多个锚点，锚点写入 `citations[].refs`。中文视图不另建锚点，必须沿用英文主卡片的 `anchor_id`、`block_id`、`citations` 和 `refs` 顺序。
+**证据归属**：每个非空段至少有一个有效锚点。该段 `citations[].refs` 的并集必须恰好等于本卡本段的锚点集合。一处引用可用多条证据，同一锚点可在段内重复引用。02 保存位置与原文，段落正文只在本版 `body_json` 保留一份。新锚点从 `extracted`、空指针开始；03 按段统一更新状态和指针。中文阅读不另建锚点。
 
 ### 表 `card_chunks`（已发布卡片分块）
 
@@ -266,6 +285,7 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `card_id` | 所属卡片｜指向 `cards`；一张卡的所有分块在同一发布事务写入 |
 | `vector_id` | 该分块引用的可复用向量｜指向 `card_vectors`；同一向量可被多个分块引用 |
 | `block_id` | 对应段落｜指向 `cards.body_json` 的 block；段落过长时拆成多块 |
+| `anchor_ids` | 本分块所含完整陈述的 `refs` 去重列表，仅指向本版、本段证据；不从旧向量继承 |
 | `seq` | 卡片内顺序号｜从 1 开始 |
 | `text` | 片段文本｜卡片正文中切出的内容，送入 embedding |
 | `tokens` | token 数｜打包上下文时控制长度 |
@@ -310,30 +330,33 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 
 ## 6 自动校验
 
-### 表 `checks`（校验结果）
+### 表 `checks`（段落校验结果）
 
 | 字段 | 含义 |
 |---|---|
-| `id` | 校验编号｜系统生成 |
-| `anchor_id` | 被校验的锚点｜指向 `anchors`；一次校验一个锚点 |
-| `round_no` | 校验轮次｜与本次 `anchors.round_no` 相同；迟到旧轮次不得回写 |
-| `card_text` | 校验时的英文主卡片原文｜取 `citations[].after` 所在的完整句子（不是只取句尾片段），存快照 |
-| `source_text` | 校验时的 PDF 原文｜按锚点的 `source_page`、`source_quote`（有坐标时结合 rect）从 `layout.json` 取出，存快照 |
-| `verdict` | 结果：pass（一致）/ fail（不一致）/ uncertain（证据不足） |
-| `source` | 判定来源：llm（模型判定）/ human（人工裁决） |
-| `review_id` | 人工结论来源工单｜仅 `source='human'` 时必填，指向 `reviews`；一个工单最多一条人工结论 |
-| `reason` | 判定理由｜写清差异，如「卡片写 2.5 nM，原文为 2.3 nM」 |
-| `at` | 校验时间｜写入时刻 |
+| `id` | 校验编号，对外交接称 `check_id` |
+| `card_id` | 本版英文卡，指向 `cards` |
+| `block_id` | 本版 `body_json` 中的段落编号，不能脱离 `card_id` 单独使用 |
+| `round_no` | 与该段全部锚点的当前轮次一致；人工裁决沿用触发轮次 |
+| `card_text` | 完整英文段落快照，不截取单句 |
+| `evidence_json` | 所属节标识和标题、原始 `citations[]`（含 `after → refs`）及按引用顺序去重的 `evidence[]` |
+| `verdict` | `pass` 通过、`fail` 判错、`uncertain` 存疑 |
+| `reason` | 整段判定理由或人工意见 |
+| `issues` | 问题数组：原段片段 `quote`、相关 `anchor_ids`、原因 `reason`；片段重复时用从 0 开始的 `start` 区分。不得虚构锚点 |
+| `source` | `llm` 自动判定、`human` 人工裁决、`reuse` 复用通过结论 |
+| `review_id` | 仅人工记录必填，指向 `reviews.review_id`，同一工单只追加一次 |
+| `reused_from_check_id` | 仅复用记录必填，指向直接上一版同段的有效通过记录 `checks.id` |
+| `at` | 写入时间 |
 
-**规则**：英文主卡片须至少有一个有效锚点，逐条校验。中文视图共享锚点，不单独校验。新增锚点双侧快照的建议待评审。每次校验把完整陈述和原文快照写入 `checks`。worker 在开始新一轮时递增 `anchors.round_no`，写 checks 与状态时以 `anchor_id + round_no + 当前有效卡/状态` 条件更新；只有当前轮次、当前锚点仍有效时才接受结论并更新 `anchors.current_check_id`。`anchors.state` 只取 `current_check_id` 指向的已接受结论，不按 `at` 取最新；迟到旧轮次和旧 worker 的结果直接丢弃，历史不删。模型调用失败（超时、限流等）不写 `checks`，写 `failures(module='checks')` 重试该锚点。
+**一次核验，一条结论。** 每条证据包含 `anchor_id`、`source_quote`、`source_text`、文件、页码、可选坐标、类型及适用的数值和单位。03 读取整段与全部证据，一次调用联合判断。取得有效结果后，同事务核对当前版本、来源、锚点集合、轮次和任务有效性，写一条记录并更新本段所有 `current_check_id`。迟到结果丢弃，技术失败不写结论。状态代表整段能否使用，具体错处看 `issues`。
 
-**结论与后续**：
-
-| verdict | `anchors.state` | 后续 |
+| 结论 | 段内全部锚点 | 汇总时处理 |
 |---|---|---|
-| `pass` | `verified` | 该锚点完成 |
-| `fail` | `disputed` | 回 02 局部修复，保存新版后整卡复校 |
-| `uncertain` | `uncertain` | 每个存疑锚点开一张 `reviews` 工单，暂停该锚点自动校验 |
+| `pass` | `verified` | 计入本版通过段 |
+| `uncertain` | `uncertain` | 全部段有结果后，按段开单 |
+| `fail` | `disputed` | 继续其他段，收齐裁决后汇总失败编号交 02 |
+
+**增量校验。** 仅考虑同一修复链、同一提取来源、相同 `block_id`、未被替换且上一版已通过的段。按首次出现顺序临时归一化锚点编号，比较整段、节信息、引用位置与对应关系及全部证据。仅编号变化可复用；有差异、无法确认或未通过则重新核验。复用时写新版快照和新编号，`source=reuse`、`verdict=pass`、`issues=[]`、`review_id=NULL`，不复制旧工单。沿来源可追溯到原自动或人工结论。
 
 ---
 
@@ -345,15 +368,19 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 |---|---|
 | `review_id` | 工单编号｜系统生成 |
 | `card_id` | 送审英文主卡片｜指向 `cards` 中的英文卡 |
-| `anchor_id` | 被复核锚点｜指向 `anchors`；同一锚点同时最多一张未结工单 |
-| `check_id` | 触发本工单的校验｜指向 `checks.id`；每个 uncertain 锚点一张工单 |
+| `block_id` | 本卡待复核段；同一版本、同一段同时最多一张未结工单 |
+| `check_id` | 触发工单的自动记录 `checks.id`，必须属于同卡同段，裁决后仍指向原记录 |
 | `status` | 状态：pending / approved / rejected / cancelled |
 | `reviewer` | 复核人｜提交决策时记录调用方传入的名字；pending 时为空 |
 | `opened_at` | 开单时间｜写入时刻 |
 | `closed_at` | 结单时间｜状态变为 approved / rejected / cancelled 时写入 |
 | `comment` | 结论说明｜人工填写 |
 
-**规则**：`checks.verdict='uncertain'` 时，为每个存疑锚点建一张 `pending` 工单，`check_id` 指向本次校验，`card_id` 指向英文主卡片，`anchor_id` 指向锚点；同一锚点同时最多一张未结工单。复核者在提交决策时传入所选的 `reviewer`，工单从 `pending` 直接变为 `approved` 或 `rejected`，同时写入 `reviewer`、`closed_at`、`comment`；无登录用户，`reviewer` 原样记录、不校验身份。决策以 `review_id + status='pending'` 为条件原子提交，并发时只有一个成功，完成后的 `reviewer`、结论和 `comment` 不能修改。通过则补写 `source='human'`、`verdict='pass'`、`review_id=<工单>` 的 `checks` 并置 `anchors.state='verified'`，事务提交后调用 `checks.py → reconcile_card(card_id)` 重新判断是否全部验证并交索引；驳回则补写 `source='human'`、`verdict='fail'`、`review_id=<工单>` 的 `checks` 并置 `anchors.state='disputed'`，同一事务把该旧卡其他未结工单置 `cancelled`，提交后用新增人工失败记录触发局部修复。旧卡被重写替代、换版或撤稿时，其所有 `pending` 工单置 `cancelled`。已取消或已替代旧卡的工单不能再提交决策。未结单的卡片不能索引；没有工单不代表未复核；`reviews` 不进入失败队列。
+**开单**：本轮自动结果齐备后，每个存疑段只开一张 `pending` 工单。自动判错但证据不足以修复或已用完两轮时，也由人工接管。工单展示该段全部证据、引用及问题，不靠单个锚点代表整段。
+
+**裁决**：同事务核对当前有效卡、段内指针和待办状态；关闭工单，记录提交的 `reviewer` 和意见，追加同轮人工 `checks` 并更新整段指针和状态。通过记 `pass`，驳回记 `fail`。每次裁决后重新协调，等全部裁决结束再汇总，不因某一段判错就取消其他段的待办。
+
+**停止**：人工驳回且无法再修复时保留争议，停止整卡处理。整卡终止、卡片被替换、文献换版或撤稿时，取消失效卡剩余待办；已结单或已失效的工单不能再裁决。
 
 ---
 
@@ -396,13 +423,13 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `session_id` | 会话编号｜由会话建立时生成 |
 | `question` | 提问｜用户输入 |
 | `answer_lang` | 请求的回答语言｜`zh`（默认）或 `en`，独立于提问语言和证据语言 |
-| `answer` | 回答｜模型调用或引用校验失败时为 NULL；无命中时不调模型，按回答语言写固定提示 |
+| `answer` | 回答或证据不足提示｜模型调用或引用校验失败时为 NULL |
 | `retrieval` | 不可变命中快照 JSON｜含 `filters`、本次查询模型/版本和 `hits[]`；每个 hit 至少 `chunk_id`、`card_id`、`block_id`、`lang`（固定 `en`）、英文 `text`、`content_hash`、`score`、`anchors[]`；锚点快照含 `anchor_id`、`block_id`、`source_file_id`、`source_page`、`source_rect`、`source_quote` |
-| `citations` | 答案实际使用的引用 JSON｜`chunk_id`、`card_id`、`anchor_ids`；必须来自本次有效 hits；无答案为 `[]` |
+| `citations` | 答案实际使用的引用 JSON｜`chunk_id`、`card_id`、`anchor_ids`；必须来自本次实际选入模型的 hits；无答案为 `[]` |
 | `model` | 生成答案的模型｜无命中未调模型时为 NULL |
 | `at` | 时间｜写入时刻 |
 
-**调用**：问答按会话生成/沿用 `session_id`，记录不删除；没有匹配模型空间的已发布向量或没有有效命中时，`hits=[]`、`answer` 为固定提示、`model=NULL`、`citations=[]`，仍写 `chat_log`。模型调用或引用校验失败时 `answer=NULL`、`citations=[]`，同步问答失败不进入 `failures`。卡片被替代、分块映射或向量回收不删除 `chat_log` 快照，历史问答仍可查看当时的命中文本、语言和引用。
+**调用**：问答按会话生成/沿用 `session_id`，记录不删除；没有匹配模型空间的已发布向量、没有有效命中或预算内未选入任何证据时，`hits=[]`、`answer` 为固定提示、`model=NULL`、`citations=[]`，仍写 `chat_log`。有输入但不足以作答时保留选入的 `hits` 和模型名，记录证据不足提示及空引用。模型调用或引用校验失败时 `answer=NULL`、`citations=[]`，同步问答失败不进入 `failures`。卡片被替代、分块映射或向量回收不删除 `chat_log` 快照，历史问答仍可查看当时的命中文本、语言和引用。
 
 ---
 
@@ -423,7 +450,16 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 
 **规则**：后台任务失败或超时写 `failures`。按 `module + ref_id` 合并未解决失败，默认自动重试两次（总尝试 3 次），之后转人工。成功或任务过期时仅关闭本操作的记录，写 `resolved_at`。同步问答、阅读翻译、人工复核及 `needs_review` 不进入失败队列。
 
-**重试单元**：`intake` 一次投递、`extractions` 一篇、`cards` 一张卡、`checks` 一个锚点。索引通知先按范围解析成单卡操作，`failures.ref_id` 区分更新、失效和回收，不等同于上游通知的编号。同一卡的更新与失效仍串行。重试从最早未完成步骤继续，不能恢复已失效的卡。
+**重试单元**：`intake` 按投递、`extractions` 按文献。下表区分段落核验与内容修复，`ref_id` 是逻辑标识，不要求是单列外键。
+
+| `module` | `ref_id` | 恢复范围 |
+|---|---|---|
+| `checks` | `card_id:block_id` | 只重试该版该段的联合校验 |
+| `cards` | `card_id` | 首次成卡尝试 |
+| `cards` | `repair:card_id:block_id` | 原卡修复任务中未完成的指定段 |
+| `cards` | `commit:card_id` | 原卡整批换版提交，不重调已成功的模型 |
+
+重试前核对任务、版本和来源，不能重启已停止的修复或恢复旧卡。索引通知先按范围解析为单卡操作，更新与失效分别记账，同一卡仍串行。
 
 ---
 
@@ -435,13 +471,13 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `papers` | 唯一：`slug`、`doi`、`pmid`、`arxiv_id`；索引：`title_key`、`stage`、`year`、`journal`、`parent_id` |
 | `files` | 唯一：`path`；索引：`sha256`、`paper_id`、`extraction_id` |
 | `extractions` | 索引：`paper_id`、`status` |
-| `cards` | 唯一：`(paper_id, version)`；部分唯一：`paper_id WHERE status='ok'`；索引：`paper_id`、`status` |
+| `cards` | 唯一：`(paper_id, version)`、`previous_card_id`（非空时唯一，每张原卡最多一个直接后继）；部分唯一：`paper_id WHERE status='ok'`；索引：`paper_id`、`status` |
 | `anchors` | 索引：`card_id`、`block_id`、`kind`、`state`、`round_no`；外键 `current_check_id` |
 | `card_chunks` | 唯一：`(card_id, seq)`；索引：`card_id`、`vector_id`、`(card_id, block_id)` |
 | `card_vectors` | 唯一：`(input_hash, embed_model, embed_version, embed_dim, embed_config_hash)`、`vec_ref`；索引：`vec_ref`、`embed_model` |
 | `card_embeddings` | `vec0` 虚拟表；主键 `rowid`，由 `card_vectors.vec_ref` 一对一引用 |
-| `checks` | 索引：`anchor_id`、`verdict`、`round_no`；部分唯一：`review_id WHERE review_id IS NOT NULL` |
-| `reviews` | 索引：`card_id`、`status`、`anchor_id`；部分唯一：`anchor_id WHERE status='pending'` |
+| `checks` | 部分唯一：`(card_id, block_id, round_no) WHERE source IN ('llm','reuse')`、`review_id WHERE review_id IS NOT NULL`；索引：`reused_from_check_id` |
+| `reviews` | 索引：`card_id`、`status`、`check_id`；部分唯一：`(card_id, block_id) WHERE status='pending'` |
 | `projects` | 唯一：`name` |
 | `project_papers` | 唯一：`(project_id, paper_id)`；索引：`paper_id` |
 | `chat_log` | 索引：`session_id`、`at` |

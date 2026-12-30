@@ -1,4 +1,4 @@
 请对照原文，按本节要求修复指定段落。只返回修复后的单个 Block；不能安全修复时只返回 null。
 
-以下 JSON 包含 section（完整一节）、section_requirements（本节写作要求）、target_block_id（唯一可改的段落编号）、reason（退回原因）、source_passages（覆盖目标段各项陈述的原文及上下文，字符串数组）：
+以下 JSON 只含一个目标段 block（id、text、citations）、节标识 section_key 与标题 heading、该段全部原文证据 evidence、退回原因 reason 和问题位置 issues。逐项核实，不要假设未提供的内容。
 {{repair_input_json}}

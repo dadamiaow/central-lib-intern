@@ -188,7 +188,7 @@ Location: /api/v1/intakes/int_01J...
 | `metadata_service.py → build_and_gate()` | `intake_worker.py` 异步调用 | 规范化元数据、映射 `kind`、写 `metadata_json` / `metadata_status` / `doi_status` / `doi_source`，并检查 `title`、`kind`、`year` 门禁 |
 | `dedup_service.py → deduplicate_and_decide()` | `intake_worker.py` 异步调用 | 按强标识和显式版本关系判重；模糊情况只写 `needs_review` |
 | `paper_service.py → persist_and_archive()` | `intake_worker.py` 异步调用 | 按 `decision` 写入或复用 `papers`、按需写 `files`、归档 PDF，并清理暂存区；`duplicate` 时已有 PDF 不新增，缺 PDF 才补挂 |
-| `extraction_worker.py → enqueue_full_extraction()` | `intake_worker.py` 成功收尾时调用 | 把已归档的文献交给完整 MinerU 提取流程；本文件不定义后续模块接口 |
+| `extraction_worker.py → enqueue_full_extraction(paper_id)` | 01 归档提交后调用 | 当前版本未撤稿、原件登记完整且可读时交给 02。重复投递复用已有成果，不用 `stage` 判断是否还要提取 |
 
 元数据门禁通过后才调用判重脚本。门禁标题、kind、year 缺失或非法时写 `metadata_status='incomplete'`；冲突写 `conflict`；读取或获取失败写 `failed`，三种情况都写 `failures(module='intake', ref_id=intake_id)` 按统一规则重试，不写 `decision`；`needs_review` 不进失败队列。
 
@@ -211,6 +211,8 @@ Location: /api/v1/intakes/int_01J...
 - 人工改判已写入的 `decision` 不得被自动判重覆盖；`needs_review` 不写入 `failures`。
 
 ### 5.2 失败队列接口
+
+修复是 03 到 02 的后台交接，不新增 HTTP 接口。`checks` 的 `ref_id=card_id:block_id` 只重试该段核验；`cards` 的 `repair:card_id:block_id` 只重试该段修复，`commit:card_id` 只重试整批提交。完整标识见[数据设计 §10](data-design.md#10)。人工复核不进入失败队列。
 
 `GET /api/v1/failures` 查询失败队列，本期主要查 `module=intake`。可选参数：`module`、`resolved`、`cursor`、`limit`。
 
