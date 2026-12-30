@@ -4,9 +4,12 @@ cd /d "%~dp0"
 
 set "URL=http://127.0.0.1:8010/"
 set "VENV_PY=%~dp0.venv\Scripts\python.exe"
+set "VENV_DOCS_PY=%~dp0.venv-docs\Scripts\python.exe"
 
 if exist "%VENV_PY%" (
   set "PY=%VENV_PY%"
+) else if exist "%VENV_DOCS_PY%" (
+  set "PY=%VENV_DOCS_PY%"
 ) else (
   where py >nul 2>nul
   if not errorlevel 1 (
@@ -19,6 +22,17 @@ if exist "%VENV_PY%" (
       exit /b 1
     )
     set "PY=python"
+  )
+)
+
+if not exist "%~dp0site\index.html" (
+  echo Building documentation site into site\ ...
+  "%PY%" -m mkdocs build --strict
+  if errorlevel 1 (
+    echo Failed to build documentation site. Ensure dependencies are installed:
+    echo   "%PY%" -m pip install -r requirements-docs.txt
+    pause
+    exit /b 1
   )
 )
 

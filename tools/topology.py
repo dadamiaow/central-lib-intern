@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 
-SOURCE = Path(__file__).resolve().parents[1] / "design-demos" / "01-spacex-mission-control.html"
+SOURCE = Path(__file__).resolve().parents[1] / "docs" / "assets" / "mission-control.html"
 
 
 def read_graph(text):
