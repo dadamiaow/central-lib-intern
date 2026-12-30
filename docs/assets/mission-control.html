@@ -713,9 +713,9 @@ const nodes={
  retry:['Retry task','RefreshCcw','retry','api/routes/failures.py → retry_failure()',
  'Resume the earliest unfinished step. Increment attempts on restart, reuse finished outputs and set resolved_at on success. Automatic intake retries run after 30 seconds and 2 minutes. After three attempts only manual retry remains.',
  'Return 202 for an unresolved item. Already resolved returns 409 FAILURE_ALREADY_RESOLVED. Missing returns 404 FAILURE_NOT_FOUND.','POST /api/v1/failures/{id}/retry'],
- retract:['Retract family','FileX2','Manual action','services/intake/paper_service.py → apply_paper_lifecycle_change()',
- 'paper_service.apply_paper_lifecycle_change() marks the family retracted, supersedes the English cards and calls reviews.cancel_pending_for_card(card_id) atomically. Notify 04 after commit. Defer garbage collection. Manual retraction trigger entrypoint (HTTP API vs ops command) is pending review.',
- 'Exclude immediately on reads. Preserve papers, milestones, checks and chat history. Remove projections asynchronously after retention and reference checks.']
+ retract:['Retract family','FileX2','Admin action','api/routes/papers.py → paper_service.apply_paper_lifecycle_change()',
+ 'An administrator supplies any version’s paper_id via the restricted management endpoint. Mark all versions retracted, supersede cards, stop checks and cancel pending reviews in one transaction. Notify 04 after commit.',
+ 'Return 204 even on repeat requests; keep the original retraction time. A missing paper returns 404. Hide the family immediately, preserve history and defer cleanup.','POST /api/v1/papers/{paper_id}/retract']
 };
 const $=id=>document.getElementById(id);
 const icon=name=>`<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -897,8 +897,13 @@ function trace(scenario){
  }
  function lifecycle(reason){
   const retract=reason==='retraction';
-  if(retract)for(const x of rows('papers'))update('papers',x.paper_id,{retracted_at:at(),updated_at:at()});
-  const affected=rows('cards').filter(c=>c.status==='ok'&&(retract||c.paper_id===root));
+  const affectedIds=new Set([root]);
+  if(retract)for(const x of rows('papers')){
+   if((x.parent_id??x.paper_id)!==root)continue;
+   affectedIds.add(x.paper_id);
+   if(!x.retracted_at)update('papers',x.paper_id,{retracted_at:at(),updated_at:at()});
+  }
+  const affected=rows('cards').filter(c=>c.status==='ok'&&affectedIds.has(c.paper_id));
   for(const c of affected)update('cards',c.card_id,{status:'superseded'});
   for(const r of rows('reviews'))if(r.status==='pending'&&affected.some(c=>c.card_id===r.card_id))
    update('reviews',r.review_id,{status:'cancelled',closed_at:at()});
@@ -1254,10 +1259,10 @@ function trace(scenario){
  qa();
  if(family){
   const withdrawal=lifecycle('retraction');
-  step('retract','Withdraw entire family','Retire all versions and hide the family immediately. No vectors are computed.',
+  step('retract','Withdraw entire family','An administrator retracts the paper. Immediately hide all versions without recomputing vectors.',
    'Keep the historical milestone and project link.','papers cards reviews',
-   {Lifecycle:withdrawal,Family:rows('papers').map(x=>pick(x,'paper_id parent_id stage retracted_at')),Cards:rows('cards').map(c=>pick(c,'card_id paper_id status'))},
-   {result:'superseded',tone:'bad'});
+   {Request:{paper_id:paper},Lifecycle:withdrawal,Family:rows('papers').map(x=>pick(x,'paper_id parent_id stage retracted_at')),Cards:rows('cards').map(c=>pick(c,'card_id paper_id status'))},
+   {result:'204 No Content',pathId:paper,tone:'bad'});
   qa();
  }else if(scenario===0||review){
   const view={paper:pick(p,'paper_id title kind stage domains keywords authors year journal doi retracted_at'),...pick(en,'card_id version tldr body_json'),lang:'en',anchors:anchors.map(location)};
@@ -1317,10 +1322,10 @@ const cnNodes={
  read:['阅读英文卡','定位 PDF 原文','默认返回已发布的英文卡片、文献和锚点，按引用定位到原始 PDF。','不展示旧版、未发布或撤稿内容。查看中文不改变引用。'],
  failure:['失败队列','failures','GET /api/v1/failures 查询失败记录。重试按投递、文献、cards（card_id / repair:card_id:block_id / commit:card_id）、checks（card_id:block_id）及具体索引操作定位。','同一 module + ref_id 最多一条未解决记录。needs_review、人工裁决、同步问答和阅读翻译不进入失败队列。'],
  retry:['重试任务','retry','从最早未完成步骤恢复，开始重试时增加 attempts，成功后写入 resolved_at。收件失败后依次等待 30 秒、2 分钟，累计三次尝试后需手动重试。','手动重试未解决项返回 202，已解决返回 409 FAILURE_ALREADY_RESOLVED，记录不存在返回 404 FAILURE_NOT_FOUND。'],
- retract:['文献族撤稿','人工标记','paper_service.apply_paper_lifecycle_change() 在同一事务中标记全族撤稿、停用英文卡、停止校验并调用 reviews.cancel_pending_for_card(card_id) 取消未结工单。提交后通知 04，不立即删除分块或向量。人工撤稿触发入口（HTTP 接口或运维命令）待评审。','查询立即排除该族。保留文献、历史最高阶段、校验和问答记录，到期再清理失效映射和无引用向量。']
+ retract:['文献族撤稿','管理员撤稿','管理员从受控管理端提交任一版本的 paper_id。在同一事务中标记所有版本撤稿、停用英文卡、停止校验并取消未结工单。提交后通知 04。','成功或重复提交都返回 204，保留首次撤稿时间；文献不存在返回 404。查询立即排除该论文，保留历史记录，延迟清理无引用向量。']
 };
 const scenarioName=i=>tr(scenarios[i],cnScenarios[i]);
-const boundaryName=s=>tr(s,({'HTTP SYNC':'HTTP 同步','WORKER ASYNC':'后台异步',MANUAL:'人工操作'})[s]);
+const boundaryName=s=>tr(s,({'HTTP SYNC':'HTTP 同步','WORKER ASYNC':'后台异步'})[s]);
 const cnSteps={
  'Upload PDF':['上传 PDF','校验并暂存 PDF，创建收件记录后交给后台处理。'],
  'Read PDF evidence':['读取题录线索','从元数据和前几页读取题录，本次不访问外部服务。'],
@@ -1354,7 +1359,7 @@ const cnSteps={
  'Round 1 timeout':['首轮校验超时','按 card_id:block_id 记录 b3 校验超时，不写入 checks 结论。'],
  'Start round 2':['启动第 2 轮校验','重新检查当前卡片，本段全部锚点同步递增 round_no 后重试 b3。'],
  'Discard stale worker':['丢弃迟到结果','第 2 轮已通过，第 1 轮返回时未匹配任何可更新的行。'],
- 'Withdraw entire family':['文献族撤稿','立即隐藏所有版本，不重算向量。下一步先验证过滤，再清理。'],
+ 'Withdraw entire family':['文献族撤稿','管理员确认撤稿，立即隐藏所有版本，不重算向量。下一步先验证过滤，再清理。'],
  'Remove retired projections':['到期后回收','模拟保留期已过、无在途任务。先删失效映射，再清理无引用向量，保留历史问答。'],
  'Confirm no valid hits':['确认无有效命中','返回固定提示并记录空结果，跳过 DeepSeek 调用。']
 };
@@ -1383,13 +1388,13 @@ const tone=v=>['ok','active','approved','verified','pass','checked','indexed','a
  ['pending','uncertain','processing','incomplete','generating','running'].includes(v)?'wait':
  ['failed','fail','disputed','rejected','conflict'].includes(v)?'bad':'';
 const routeFor=f=>Object.hasOwn(f,'route')?f.route:nodes[f.node][6];
-const boundaryFor=f=>routeFor(f)?'HTTP SYNC':f.node==='retract'?'MANUAL':'WORKER ASYNC';
+const boundaryFor=f=>routeFor(f)?'HTTP SYNC':'WORKER ASYNC';
 const signal=f=>f.tone||((f.block==='gate')?'bad':routeFor(f)?'sync':tone(f.result)||'wait');
 // Topology is design metadata, separate from the simulated business database.
 const extraUnits={
  decide:['Resolve match','人工改判','api/routes/intakes.py → decide_intake()','POST /api/v1/intakes/{id}/decision',
- 'Resolve needs_review after the gate and resume persistence. A duplicate requires a target. A new version requires explicit evidence. Resume-point alignment with PRD FR-106 is pending review.',
- '仅在门禁通过且判重为 needs_review 时人工改判，从 persist_and_archive() 继续（与 PRD FR-106 重跑范围对齐待评审）。duplicate 需要目标文献，create_version 需要显式版本证据。'],
+ 'After the metadata gate, resolve needs_review and proceed directly to persist_and_archive() without automatic deduplication. A duplicate requires a target. A new version requires explicit evidence.',
+ '仅在门禁通过且判重为 needs_review 时人工改判，按人工结论直接落库归档，不再自动判重。duplicate 需要目标文献，create_version 需要显式版本证据。'],
  lifecycle:['Version / retraction','换版与撤稿','services/intake/paper_service.py → apply_paper_lifecycle_change()','',
  'Retire affected English cards and cancel pending reviews. Hide content immediately. Notify 04 with the old paper ID or the family root for a retraction.',
  '01 更新文献，02 停用旧英文卡，03 取消未结工单。立即过滤，换版传旧版编号，撤稿传族根编号。'],
@@ -2040,7 +2045,7 @@ function renderUnit(){
  const route=routeFor(frame),unit=frame.unit||nodes[frame.node][3];
  const [label,summary]=stepCopy(frame);
  $('stepName').textContent=label;
- $('boundary').style.setProperty('--signal','var(--'+(route?'sync':frame.node==='retract'?'bad':'muted')+')');
+ $('boundary').style.setProperty('--signal','var(--'+(route?'sync':'muted')+')');
  $('boundary').textContent=boundaryName(boundaryFor(frame));
  $('unit').innerHTML=`<p>${escapeText(summary)}</p>`+(route?`<div class="route">${escapeText(route)}</div>`:`<code>${escapeText(unit)}</code>`);
 }
@@ -2210,7 +2215,7 @@ function inspect(id){
  const route=id===frame.node?routeFor(frame):baseRoute;
  const matches=frames.flatMap((f,i)=>graphNode(f)===id?[i]:[]);
  const steps=matches.map(i=>`<button data-jump="${i}" class="ctl">${icon('CornerDownRight')} ${pad(i+1)} · ${stepName(frames[i])}</button>`).join('');
- present(name,reviewAction(id)+`<h3>${boundaryName(route?'HTTP SYNC':id==='retract'?'MANUAL':'WORKER ASYNC')}</h3>
+ present(name,reviewAction(id)+`<h3>${boundaryName(route?'HTTP SYNC':'WORKER ASYNC')}</h3>
  <p>${route?'<span class="route">'+escapeText(route)+'</span><br>':''}<code>${escapeText(unit)}</code></p>
  ${unit!==baseUnit?'<p><code>'+escapeText(baseUnit)+'</code></p>':''}
  <h3>${tr('Responsibility and data flow','职责与数据流')}</h3><p>${escapeText(contract)}</p><h3>${tr('Guards and reuse','并发保护与复用')}</h3><p>${escapeText(guard)}</p>
@@ -2393,7 +2398,7 @@ $('help').onclick=()=>present(tr('Guide and source','操作指南'),`<h3>${tr('P
  <h3>${tr('Node colors and edits','节点配色与修改')}</h3><p>${tr('In light mode, matte charcoal with a fluorescent-lime bar marks key nodes, fluorescent lime marks the current step or touched tables, and vivid orange marks blocked gates or pending alerts. Choose Edit topology to change outgoing links and preview the result. Share individual node JSON files with an agent. Load edited files under Design review before proposing changes.','浅色模式下，深炭灰配荧光黄绿条标出关键节点，荧光黄绿标出当前步骤或涉及的表，亮橙色标出阻塞门禁与异常警示。点击节点进入“编辑拓扑”，可调整出向连线并预览。导出单个节点 JSON 交给 Agent，修改后在“方案评审”里载入，核对差异再发起提案。')}</p>
  <h3>${tr('Inspect a node','查看节点')}</h3><p>${tr('Click a node for its responsibilities and concurrency rules. Dashed lines show conditional work. Only a request to read in Chinese triggers translation.','点击节点查看职责、输入输出和并发保护规则。虚线表示条件分支，仅在选择中文阅读时翻译。')}</p>
  <h3>${tr('Database changes','数据库变化')}</h3><p>${tr('This step shows key fields from the first changed row of each table. Expand a table for all rows and fields, or show all 15 tables. READ means no write. ∅ means an absent row and NULL an empty field.','“本步”优先展示每张表首条变更记录的关键字段。展开可查看所有行和字段，切换到“全部”可查看 15 张表。READ 表示只读，∅ 表示行不存在，NULL 表示字段为空。')}</p>
- <h3>${tr('Payloads','数据快照')}</h3><p>${tr('Expand JSON to view requests, responses or stored snapshots. Multipart file values show filenames. Stored timestamps use UTC.','展开 JSON 查看请求、响应或存储快照。上传请求中的文件内容以文件名代替，时间戳使用 UTC。')}</p><h3>${tr('Formal rules vs. pending proposals','正式规则与待评审提案')}</h3><p>${tr('Sandbox demonstrations do not equal formal rules. Block-level verification, anchors.source_text, cards.repair_json / previous_card_id, PDF content viewing and v1 single-turn session_id follow KDL_需求接口 @ 65ff883. Remaining items (manual retraction trigger, FR-106 resume point, GC retention parameters and model migration) stay pending team sign-off.','沙盘演示不等于正式规则。按段联合校验、anchors.source_text、cards.repair_json / previous_card_id、原件 PDF 查看与第一版单轮 session_id 已对齐 KDL_需求接口 @ 65ff883；人工撤稿触发入口、FR-106 重跑起点、回收保留阈值及模型迁移等仍待团队拍板。')}</p><h3>${tr('Example paper','示例文献')}</h3>${paperInfo()}`);
+ <h3>${tr('Payloads','数据快照')}</h3><p>${tr('Expand JSON to view requests, responses or stored snapshots. Multipart file values show filenames. Stored timestamps use UTC.','展开 JSON 查看请求、响应或存储快照。上传请求中的文件内容以文件名代替，时间戳使用 UTC。')}</p><h3>${tr('Formal rules vs. pending proposals','正式规则与待评审提案')}</h3><p>${tr('The sandbox illustrates the design. Manual intake decisions go directly to archiving. Administrators retract all versions via POST /api/v1/papers/{paper_id}/retract. Retention thresholds and model migration are still under review.','沙盘演示以正式文档为准。人工改判后直接归档，不再自动判重。管理员通过 POST /api/v1/papers/{paper_id}/retract 撤回该论文所有版本。回收保留阈值及模型迁移方式仍待评审。')}</p><h3>${tr('Example paper','示例文献')}</h3>${paperInfo()}`);
 document.querySelectorAll('.expand').forEach(button=>button.onclick=()=>{
  stop();
  expandedPanel=button.closest('.panel');

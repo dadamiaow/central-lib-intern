@@ -368,7 +368,7 @@ def build_overview_fsm() -> str:
     )
     s.frame(
         "CLB 全链路业务拓扑 · 有限状态机视图",
-        "01–04 主链状态流转、人工干预节点与三大跨阶段回路  ·  正式基线与待评审提案已显著标注",
+        "01–04 主流程、人工处理节点与三条跨阶段路径：失败重试、局部修复、换版与撤稿",
         "CLB // FSM-01 OVERVIEW",
         "汇报与评审版",
     )
@@ -392,7 +392,7 @@ def build_overview_fsm() -> str:
     s.edge([(264, 430), (264, 476)], DARK)
     s.pill(264, 453, "metadata_status='ok'", bg=LIME_TINT, border=DARK, size=10, mono=True)
     s.node(84, 476, 360, 94, "判重与文献归档", ["哈希 → 强标识 → 显式版本关系", "项目关联族根 · stage → archived"], kind="key", badge="KEY", code_id="paper_service")
-    s.node(84, 622, 360, 88, "人工改判 needs_review", ["仅弱线索命中，不进 failures", "FR-106 重跑起点待评审"], kind="human", badge="HUMAN", code_id="POST .../decision")
+    s.node(84, 622, 360, 88, "人工改判 needs_review", ["仅弱线索命中，不进 failures", "按人工结论直接归档，不再自动判重"], kind="human", badge="HUMAN", code_id="POST .../decision")
     # needs_review loop
     s.edge([(126, 570), (126, 622)], ORANGE, dashed=True)
     s.pill(160, 596, "弱线索命中", fg=ORANGE, bg=ORANGE_TINT, border=ORANGE, size=9.8)
@@ -502,7 +502,7 @@ def build_overview_fsm() -> str:
             s.edge([(nx + 124, by + 98), (nx + 141, by + 98)], DARK, width=1.6, r=2)
     s.add(f'<rect x="{bx[2]+18}" y="{by+150}" width="{bw-36}" height="48" rx="4" fill="{CANVAS}" stroke="{OLIVE}" stroke-width="1"/>')
     s.add(f'<text x="{bx[2]+30}" y="{by+171}" font-family="{FONT_SANS}" font-size="11.5" font-weight="700" fill="{DARK}">换版只停旧版；撤稿覆盖全族。共享向量不能随旧映射删除。</text>')
-    s.add(f'<text x="{bx[2]+30}" y="{by+189}" font-family="{FONT_SANS}" font-size="11" fill="{OLIVE}">协调入口：apply_paper_lifecycle_change()  ·  待评审：人工撤稿触发入口</text>')
+    s.add(f'<text x="{bx[2]+30}" y="{by+189}" font-family="{FONT_SANS}" font-size="11" fill="{OLIVE}">管理员撤稿：POST /api/v1/papers/{{paper_id}}/retract  ·  重复请求保留首次撤稿时间</text>')
     s.edge([(1656, 822), (1656, 768)], DARK, dashed=True, width=1.6)
 
     # Footer legend
@@ -517,7 +517,6 @@ def build_overview_fsm() -> str:
         ("solid", "主链交接"),
         ("dash", "异步 / 条件分支"),
         ("orange_dash", "异常 / 复核 / 回退"),
-        ("pending", "待评审提案"),
     ]:
         lx = s.legend_item_swatch(lx, fy, kind, lbl)
     s.add(
@@ -589,7 +588,7 @@ def build_engineering_fsm() -> str:
         "archive":   ("判重与归档", "`paper_service.persist_and_archive()`", "KEY", "key"),
         "decide":    ("人工改判", "`POST /api/v1/intakes/{id}/decision`", "HTTP", "human"),
         "lifecycle": ("换版与撤稿协调", "`apply_paper_lifecycle_change()`", "KEY", "key"),
-        "retract":   ("文献族撤稿（入口待评审）", "`retracted_at · 人工标记`", "MANUAL", "alert"),
+        "retract":   ("管理员撤稿（所有版本）", "`POST /api/v1/papers/{paper_id}/retract`", "HTTP", "alert"),
         "extract":   ("提取全文", "`MinerU · extract_paper()`", "ASYNC", "normal"),
         "generate":  ("生成英文主卡", "`DeepSeek · ensure_en_card()`", "KEY", "key"),
         "bind":      ("定位引用锚点", "`anchors.py · persist_card()`", "ASYNC", "normal"),
@@ -811,7 +810,7 @@ def build_state_machines() -> str:
     s.pill(481, 214, "decision + paper_id", bg=LIME_TINT, border=DARK, size=9.2, mono=True)
     s.node(558, 190, 338, 84, "completed（稳态）", ["duplicate / create_version / create_paper", "且 paper_id 非空 · 已交接归档"], kind="stable", badge="DONE", code_id="state")
 
-    s.node(144, 326, 330, 80, "needs_review", ["弱线索命中 · 不进入 failures", "人工改判后回落库 (FR-106 待评审)"], kind="human", badge="HUMAN", code_id="decision='needs_review'")
+    s.node(144, 326, 330, 80, "needs_review", ["弱线索命中 · 不进入 failures", "按人工结论归档，不再自动判重"], kind="human", badge="HUMAN", code_id="decision='needs_review'")
     s.node(558, 326, 338, 80, "failed", ["门禁未过/读取或补全失败 · decision=NULL", "自动重试 2 次 · 共尝试 3 次"], kind="alert", badge="RETRY", code_id="failures(intake)")
     # Transitions (route processing->failed cleanly through the open channel below processing, never across completed!)
     s.edge([(224, 272), (224, 326)], ORANGE, dashed=True)
@@ -842,7 +841,7 @@ def build_state_machines() -> str:
             s.edge([(nx + 118, 270), (nx + 138, 270)], DARK, width=1.8, r=2)
     # Retraction sub-band
     s.add(f'<rect x="996" y="330" width="860" height="146" rx="5" fill="{ORANGE_TINT}" stroke="{ORANGE}" stroke-width="1.5" stroke-dasharray="6 4"/>')
-    s.add(f'<text x="1012" y="354" font-family="{FONT_MONO}" font-size="11.5" font-weight="700" fill="{ORANGE}">正交生命周期：文献族撤稿标记（retracted_at · 人工触发入口待评审）</text>')
+    s.add(f'<text x="1012" y="354" font-family="{FONT_MONO}" font-size="11.5" font-weight="700" fill="{ORANGE}">管理员撤稿：POST /api/v1/papers/{{paper_id}}/retract  ·  所有版本写入 retracted_at，历史进度不变</text>')
     s.node(1018, 372, 240, 74, "正常有效", ["`retracted_at IS NULL`", "当前版可提取/核验/检索"], kind="normal", title_size=13.5, sub_size=10.2)
     s.edge([(1258, 409), (1446, 409)], ORANGE, width=2.2)
     s.pill(1352, 391, "人工撤稿（全族生效）", fg=ORANGE, bg=WHITE, border=ORANGE, size=9.8)

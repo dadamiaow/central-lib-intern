@@ -100,10 +100,10 @@
 <rect x="118" y="1044" width="330" height="82" rx="5" fill="#FFEFE6" stroke="#FF5C00" stroke-width="2.2"/>
 <path d="M118 1049Q118 1044 123 1044H443Q448 1044 448 1049V1050H118Z" fill="#FF5C00"/>
 <text x="131" y="1064" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">retract</text>
-<rect x="381.8" y="1054" width="55.2" height="16.5" rx="2.5" fill="#FF5C00"/>
-<text x="409.4" y="1066" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">MANUAL</text>
-<text x="131" y="1095.2" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">文献族撤稿（入口待评审）</text>
-<text x="131" y="1111.6" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">retracted_at · 人工标记</text>
+<rect x="395.6" y="1054" width="41.4" height="16.5" rx="2.5" fill="#FF5C00"/>
+<text x="416.3" y="1066" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HTTP</text>
+<text x="131" y="1095.2" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14" font-weight="700" fill="#212320">管理员撤稿（所有版本）</text>
+<text x="131" y="1111.6" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.4" fill="#62685C">POST /api/v1/papers/{paper_id}/retract</text>
 <rect x="624" y="198" width="330" height="82" rx="5" fill="#FFFFFF" stroke="#212320" stroke-width="1.6"/>
 <text x="637" y="218" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="10.8" font-weight="700" fill="#62685C">extract</text>
 <rect x="894.7" y="207" width="48.3" height="16.5" rx="2.5" fill="#62685C"/>

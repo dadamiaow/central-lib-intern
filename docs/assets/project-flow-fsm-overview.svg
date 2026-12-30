@@ -14,7 +14,7 @@
 <text x="48" y="47" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="27" font-weight="700" fill="#FFFFFF" letter-spacing="0.4">CLB 全链路业务拓扑 · 有限状态机视图</text>
 <rect x="577" y="26" width="112" height="26" rx="4" fill="#FF5C00"/>
 <text x="633.1" y="43.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle" letter-spacing="0.5">汇报与评审版</text>
-<text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="13.5" fill="#C2C9BB">01–04 主链状态流转、人工干预节点与三大跨阶段回路  ·  正式基线与待评审提案已显著标注</text>
+<text x="48" y="72" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="13.5" fill="#C2C9BB">01–04 主流程、人工处理节点与三条跨阶段路径：失败重试、局部修复、换版与撤稿</text>
 <rect x="1634" y="22" width="258" height="44" rx="5" fill="#171916" stroke="#62685C" stroke-width="1.2"/>
 <circle cx="1652" cy="44" r="5" fill="#D1F514"/>
 <circle cx="1668" cy="44" r="5" fill="#FF5C00"/>
@@ -87,7 +87,7 @@
 <text x="408.8" y="644" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">HUMAN</text>
 <text x="97" y="667.9" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">人工改判 needs_review</text>
 <text x="97" y="685.1" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">仅弱线索命中，不进 failures</text>
-<text x="97" y="701.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">FR-106 重跑起点待评审</text>
+<text x="97" y="701.3" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">按人工结论直接归档，不再自动判重</text>
 <path d="M126.0 570.0L126.0 622.0" fill="none" stroke="#FF5C00" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
 <path d="M402.0 622.0L402.0 570.0" fill="none" stroke="#212320" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-dark)"/>
 <rect x="69" y="726" width="390" height="28" rx="4" fill="#E6EAE1" stroke="#62685C" stroke-width="1"/>
@@ -287,7 +287,7 @@
 <text x="1739" y="932.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#C2C9BB">无引用才回收</text>
 <rect x="1301" y="972" width="552" height="48" rx="4" fill="#E6EAE1" stroke="#62685C" stroke-width="1"/>
 <text x="1313" y="993" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.5" font-weight="700" fill="#212320">换版只停旧版；撤稿覆盖全族。共享向量不能随旧映射删除。</text>
-<text x="1313" y="1011" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11" fill="#62685C">协调入口：apply_paper_lifecycle_change()  ·  待评审：人工撤稿触发入口</text>
+<text x="1313" y="1011" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11" fill="#62685C">管理员撤稿：POST /api/v1/papers/{paper_id}/retract  ·  重复请求保留首次撤稿时间</text>
 <path d="M1656.0 822.0L1656.0 768.0" fill="none" stroke="#212320" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-dark)"/>
 <circle cx="40" cy="1106" r="7.5" fill="#D1F514" stroke="#212320" stroke-width="1.6"/>
 <circle cx="40" cy="1106" r="3.2" fill="#212320"/>
@@ -309,9 +309,6 @@
 <text x="746.0" y="1110.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.5" fill="#C2C9BB">异步 / 条件分支</text>
 <line x1="859.5" y1="1106" x2="883.5" y2="1106" stroke="#FF5C00" stroke-width="1.9" stroke-dasharray="5 3" marker-end="url(#arr-orange)"/>
 <text x="891.5" y="1110.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.5" fill="#C2C9BB">异常 / 复核 / 回退</text>
-<rect x="1018.5" y="1098.5" width="20" height="15" rx="3" fill="#FF5C00"/>
-<text x="1028.5" y="1109.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="9" font-weight="700" fill="#FFFFFF" text-anchor="middle">?</text>
-<text x="1046.5" y="1110.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12.5" fill="#C2C9BB">待评审提案</text>
 <text x="1892" y="1110.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="12" fill="#C2C9BB" text-anchor="end">沙盘与静图不等于正式规则 · 以 KDL_需求接口 流程文档为准</text>
 <rect x="229.0" y="313.5" width="70.0" height="19.0" rx="3.5" fill="#E6EAE1" stroke="#212320" stroke-width="1.15"/>
 <text x="264.0" y="326.5" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10" font-weight="700" fill="#212320" text-anchor="middle">异步预解析</text>
