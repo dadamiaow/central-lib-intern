@@ -1,11 +1,8 @@
 .venv/
-.venv-docs/
-.docs-deps/
 .tmp/
 __pycache__/
 *.py[cod]
 .pytest_cache/
-site/
 data/
 backups/
 .env

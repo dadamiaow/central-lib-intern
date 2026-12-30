@@ -166,7 +166,7 @@
 <text x="854.0" y="739" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">RETIRED</text>
 <text x="541" y="759.4" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="14.5" font-weight="700" fill="#212320">superseded（已替代）</text>
 <text x="541" y="776.6" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">换版 / 全族撤稿 / 批量修复替旧版</text>
-<text x="541" y="792.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">立即停用旧映射与旧版译文缓存</text>
+<text x="541" y="792.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="11.2" fill="#62685C">立即隐藏旧映射与旧版译文</text>
 <path d="M260.0 668.0L260.0 718.0" fill="none" stroke="#FF5C00" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
 <path d="M712.0 672.0L712.0 718.0" fill="none" stroke="#FF5C00" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" marker-end="url(#arr-orange)"/>
 <rect x="64" y="816" width="860" height="48" rx="4" fill="#F1F8CC" stroke="#212320" stroke-width="1.2"/>
@@ -293,7 +293,7 @@
 <rect x="1797.3" y="1003" width="27.7" height="16.5" rx="2.5" fill="#62685C"/>
 <text x="1811.1" y="1015" font-family="'Cascadia Mono','Consolas','SFMono-Regular',monospace" font-size="9.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">GC</text>
 <text x="1605" y="1041.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="13.5" font-weight="700" fill="#212320">延迟回收</text>
-<text x="1605" y="1057.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">到期清理旧映射与缓存</text>
+<text x="1605" y="1057.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">清理旧映射，保留译文</text>
 <text x="1605" y="1072.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">确认无保留映射和在途引用</text>
 <text x="1605" y="1087.8" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="10.0" fill="#62685C">先清元数据，再清向量本体</text>
 <circle cx="40" cy="1226" r="7.5" fill="#D1F514" stroke="#212320" stroke-width="1.6"/>

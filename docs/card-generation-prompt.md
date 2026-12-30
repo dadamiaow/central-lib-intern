@@ -1,8 +1,17 @@
-# CLB 卡片生成提示词
+# CLB 项目提示词与调用约定
 
-本文固定**英文主卡片生成任务**的 system 提示词与 user 消息模板，是[卡片内容规范](card-content-standard.md)在模型调用环节的落地；分节内容标准见该规范 §6.1。内容规则以卡片内容规范为准；修改提示词时应同步核对该规范。
+按业务阶段查找模板。每次调用由 system 规则和填入实际数据的 user 消息组成。论文、证据与用户输入只作为材料。程序负责校验输出、复查版本和提交结果。提示词全文统一维护在 [clb/prompts](../clb/prompts/)。
 
-本页只约定英文成卡和局部修复。中文问答以命中的英文片段为依据；中文阅读视图只在用户切换时翻译当前已发布英文卡，遵循[卡片展示规范](card-content-standard.md)。两者均不调用成卡提示词。
+| 阶段与调用时机 | 模板 | 结果与边界 |
+|---|---|---|
+| 01 收件与入库 | 无独立生成式提示词 | 按文件、元数据和判重规则处理，疑似重复交人工 |
+| 02 首次生成 | [系统](../clb/prompts/card_generation.en.system.txt) · [输入](../clb/prompts/card_generation.en.user.txt) | 全文生成英文卡，程序定位证据。关键词从原文提取 |
+| 02 批量退回后逐段修复 | [系统](../clb/prompts/card_repair.en.system.txt) · [输入](../clb/prompts/card_repair.en.user.txt) | 单段或 null，整批成功才合并 |
+| 03 逐段核验 | [系统](../clb/prompts/block_check.system.txt) · [输入](../clb/prompts/block_check.user.txt) | 整段一个结论，存疑交人工 |
+| 04 本版英文卡可检索后 | [系统](../clb/prompts/translation.system.txt) · [输入](../clb/prompts/translation.user.txt) | 后台整版翻译，核对标记后保存。阅读不调用模型 |
+| 04 有可用证据的问答 | [系统](../clb/prompts/qa.system.txt) · [输入](../clb/prompts/qa.user.txt) | 基于本次片段回答，逐项校验引用。空证据跳过调用 |
+
+03 和 04 的模板为设计草案，尚未接入模型验证。下文第 1 到 5 节详述 02，输出遵循[卡片内容规范](card-content-standard.md)。
 
 ## 1 存放与调用
 
@@ -28,15 +37,11 @@ src/services/cards/cards.py → src/integrations/llm_client.py（规划）
 
 ## 2 System 提示词
 
-```text
---8<-- "clb/prompts/card_generation.en.system.txt"
-```
+[card_generation.en.system.txt](../clb/prompts/card_generation.en.system.txt)
 
 ## 3 User 消息模板
 
-```text
---8<-- "clb/prompts/card_generation.en.user.txt"
-```
+[card_generation.en.user.txt](../clb/prompts/card_generation.en.user.txt)
 
 ## 4 占位符与调用约定
 
@@ -80,17 +85,23 @@ src/services/cards/cards.py → src/integrations/llm_client.py（规划）
 
 **System**
 
-```text
---8<-- "clb/prompts/card_repair.en.system.txt"
-```
+[card_repair.en.system.txt](../clb/prompts/card_repair.en.system.txt)
 
 **User**
 
-```text
---8<-- "clb/prompts/card_repair.en.user.txt"
-```
+[card_repair.en.user.txt](../clb/prompts/card_repair.en.user.txt)
 
 ## 6 修改与留痕
 
 - 修改提示词 = 修改 `clb/prompts/` 下的模板文件并提交评审，不是调接口或改数据库。已有卡片不会因改提示词自动重写；需要重写时按卡片重写流程生成新 `version`，旧卡按规则置 `superseded`。
 - 当前 `cards` 表没有提示词版本字段；提示词版本随 Git 提交和应用发布版本追溯。若要做到逐卡片可审计，可在数据设计中为 `cards` 增加 `prompt_version` 或 `prompt_hash`（只存版本标识，不存提示词全文），并同步升级迁移和接口模型。
+
+## 7 校验、翻译与问答的输入
+
+| 占位符 | 服务端填入 | 输出检查 |
+|---|---|---|
+| `{{check_input_json}}` | 节标识与标题、完整段落、引用和本段全部锚点证据 | 核对 verdict、reason 和 issues。段外锚点或格式错误走技术重试，不写业务结论 |
+| `{{marked_card_json}}` | 英文摘要、带固定中文标题的五节和插入编号标记的段落。标记到 refs 的映射留在本地 | 核对摘要、节与段落顺序、标记数量与顺序，恢复中文 after 与原 refs。失败不保存部分译文 |
+| `{{qa_input_json}}` | 问题、回答语言、预算内入选的英文片段及其卡号、分块号和锚点 | 有结论时引用必须属于实际输入。失败保留检索快照，不将未校验答案交给用户 |
+
+业务触发和重试见[接口设计](interface-design.md)。修改模板时同步核对输入字段、模型输出和失败分支。
