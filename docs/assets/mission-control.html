@@ -702,8 +702,8 @@ const nodes={
   'Recheck eligibility and vector availability. Commit all mappings for this card at once, with current citations and anchor_ids.',
   'Ignore stale work. Retry only this operation. Retire invalid mappings before collecting unreferenced vectors.'],
  search:['Search & QA','Search','mode = qa','api/routes/search.py',
-  'An empty query lists current non-retracted papers without embeddings. Chinese and English questions search English chunks. Apply qa_context_max_tokens budget; 0 selected chunks skips the LLM with a fixed prompt. If evidence is insufficient to answer, return an explicit insufficient-evidence message keeping selected hits and model with citations=[]. Answers default to Chinese (v1 single-turn session_id grouping).',
- 'Citations may come only from chunks actually sent to the LLM. No hits skips the model and still writes a QA snapshot.','POST /api/v1/search'],
+  'Empty queries list current non-retracted papers. Search returns English hits. QA uses one model call if any evidence fits the input budget. Return a cited answer or a notice for insufficient or conflicting evidence. Notices keep the selected hits and model, with no citations.',
+ 'Check citation numbers, cards, chunks and anchors against the supplied evidence without another model call. Invalid citations return an error with no answer. Log non-empty QA questions even with no hits or errors.','POST /api/v1/search'],
  read:['Read card','BookOpen','PDF citation','services/search/reading.py → get_reading_card()',
   'Read the current published English card. Resolve citations through its anchors and open the PDF at the source page.',
   'Exclude stale or withdrawn cards, including cached views.','GET /api/v1/papers/{paper_id}/card'],
@@ -1253,7 +1253,7 @@ function trace(scenario){
   const retrieval={filters:request.filters,...model,hits:chunk?[{...pick(chunk,'card_id chunk_id block_id anchor_ids text content_hash'),lang:'en',score:hits[0].score,anchors:hits[0].anchors}]:[]};
   const log=add('chat_log',{id:uid(serial++),session_id:session,question:request.query,answer_lang:'zh',answer,retrieval,citations,model:chunk?'deepseek-chat':null,at:at()});
   step('search',chunk?'Answer with citations':'Confirm no valid hits',chunk?'A Chinese question retrieves English evidence within token budget. Answer in Chinese; citations come only from selected chunks.':'The family is already hidden before cleanup. Skip the answer model.',
-   'Accept citations only from chunks actually sent to the model.','projects project_papers card_chunks card_vectors card_embeddings '+currentReads,
+   'Check citation numbers and source links against the selected chunks.','projects project_papers card_chunks card_vectors card_embeddings '+currentReads,
    {Response:{session_id:session,answer_lang:'zh',answer,citations,hits,...(!chunk?{note:'无有效命中'}:{})},Request:request,Log:log},{result:chunk?'1 citation':'0 hits'});
  }
  qa();
@@ -1318,7 +1318,7 @@ const cnNodes={
  decision:['提交复核决定','原子更新','services/verification/reviews.py 记录 reviewer、decision 和 comment，追加人工 checks 记录（不改原工单 check_id 指针），同步更新本段全部锚点。提交后重新协调；驳回一段不取消其他段待办。','只允许当前有效英文卡上匹配 review_id 且仍为 pending 的工单提交一次。并发落败或重复提交返回 409 REVIEW_NOT_PENDING，不进入失败队列。'],
  build:['准备英文向量','复用或补算','复查本卡资格，按完整陈述切分英文正文并关联语句级 anchor_ids（无引用过渡文字不单独建向量）。实际输入和模型配置相同且向量可用时直接复用。','同卡串行，准备中的向量不能直接命中。'],
  activate:['整卡发布','一次提交','复查版本、资格和向量完整性，一次提交全部映射及语句级 anchor_ids，首次发布推进到 indexed。','失败只重试目标操作，过期任务停止。失效先过滤，到期再清理未引用向量。'],
- search:['检索与问答','mode = qa','空查询直接筛选当前未撤稿文献。中英文问题均检索英文证据，受 qa_context_max_tokens 预算约束；未选入证据不调模型，有命中但不足以作答时明确提示证据不足并保留命中与模型名。第一版 session_id 仅分组回看。','只引用本次实际送入模型的分块与锚点；无结果时不调用回答模型，仍记录问答快照。'],
+ search:['检索与问答','mode = qa','空查询只筛选当前未撤稿文献。中英文检索共用英文索引。问答未选入证据时不调回答模型；有证据时调用一次，返回带引用的答案，或说明证据不足、异常。后两种情况保留选入的片段和模型名，引用为空。','程序核对引用编号及本次选入的卡片、分块和锚点，校验失败不展示答案。仅问答模式下的非空提问写入记录，包括未命中和失败。'],
  read:['阅读英文卡','定位 PDF 原文','默认返回已发布的英文卡片、文献和锚点，按引用定位到原始 PDF。','不展示旧版、未发布或撤稿内容。查看中文不改变引用。'],
  failure:['失败队列','failures','GET /api/v1/failures 查询失败记录。重试按投递、文献、cards（card_id / repair:card_id:block_id / commit:card_id）、checks（card_id:block_id）及具体索引操作定位。','同一 module + ref_id 最多一条未解决记录。needs_review、人工裁决、同步问答和阅读翻译不进入失败队列。'],
  retry:['重试任务','retry','从最早未完成步骤恢复，开始重试时增加 attempts，成功后写入 resolved_at。收件失败后依次等待 30 秒、2 分钟，累计三次尝试后需手动重试。','手动重试未解决项返回 202，已解决返回 409 FAILURE_ALREADY_RESOLVED，记录不存在返回 404 FAILURE_NOT_FOUND。'],
@@ -2244,7 +2244,7 @@ function guardCN(f){
   'Publish English card':'复查当前资格与全部向量，不能发布半张卡。',
   'View in Chinese':'插入编号标记翻译并恢复引用；失败保留英文，译文不入索引。',
   'Reuse reading cache':'只复用当前已发布英文卡的缓存。',
-  'Answer with citations':'再次校验资格，引用只能来自本次实际送入模型的片段。',
+  'Answer with citations':'程序核对引用编号及其对应的卡片、分块和锚点，不再调用模型。',
   'Block missing year':'门禁通过前不得判重或创建文献。',
   'Retry metadata gate':'复用原收件和未解决的失败记录，无需重新上传。',
   'Inspect unresolved failure':'只有未解决的失败记录才能手动重试。',

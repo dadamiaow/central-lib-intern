@@ -423,13 +423,13 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `session_id` | 会话编号｜由会话建立时生成 |
 | `question` | 提问｜用户输入 |
 | `answer_lang` | 请求的回答语言｜`zh`（默认）或 `en`，独立于提问语言和证据语言 |
-| `answer` | 回答或证据不足提示｜模型调用或引用校验失败时为 NULL |
+| `answer` | 回答或提示（无结果、证据不足、证据异常）｜模型调用或引用校验失败时为 NULL |
 | `retrieval` | 不可变命中快照 JSON｜含 `filters`、本次查询模型/版本和 `hits[]`；每个 hit 至少 `chunk_id`、`card_id`、`block_id`、`lang`（固定 `en`）、英文 `text`、`content_hash`、`score`、`anchors[]`；锚点快照含 `anchor_id`、`block_id`、`source_file_id`、`source_page`、`source_rect`、`source_quote` |
 | `citations` | 答案实际使用的引用 JSON｜`chunk_id`、`card_id`、`anchor_ids`；必须来自本次实际选入模型的 hits；无答案为 `[]` |
 | `model` | 生成答案的模型｜无命中未调模型时为 NULL |
 | `at` | 时间｜写入时刻 |
 
-**调用**：问答按会话生成/沿用 `session_id`，记录不删除；没有匹配模型空间的已发布向量、没有有效命中或预算内未选入任何证据时，`hits=[]`、`answer` 为固定提示、`model=NULL`、`citations=[]`，仍写 `chat_log`。有输入但不足以作答时保留选入的 `hits` 和模型名，记录证据不足提示及空引用。模型调用或引用校验失败时 `answer=NULL`、`citations=[]`，同步问答失败不进入 `failures`。卡片被替代、分块映射或向量回收不删除 `chat_log` 快照，历史问答仍可查看当时的命中文本、语言和引用。
+**调用**：只记录问答模式下的非空提问，按会话生成或沿用 `session_id`，记录不删除。没有匹配模型空间的已发布向量、没有有效命中或预算内未选入任何证据时，`hits=[]`、`answer` 为固定提示、`model=NULL`、`citations=[]`，仍写 `chat_log`。证据不足或异常时，保留选入的 `hits` 和模型名，记录相应提示及空引用。模型调用或引用校验失败时 `answer=NULL`、`citations=[]`，同步问答失败不进入 `failures`。卡片被替代、分块映射或向量回收不删除 `chat_log` 快照，历史问答仍可查看当时的命中文本、语言和引用。
 
 ---
 
