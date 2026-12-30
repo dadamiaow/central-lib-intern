@@ -96,7 +96,7 @@ python tools/topology.py --export gate
 python tools/topology.py --check clb-node-gate.json
 ```
 
-采纳后，从对应修订稿的预览中导出节点文件，核对当前版本与提案的差异。运行 `python tools/topology.py --apply clb-node-gate.json` 更新 `design-demos/01-spacex-mission-control.html` 内的节点，再运行 `python -m mkdocs build --strict`。文档站会复制同一份沙盘。工具只校验节点格式和目标关系，业务规则、数据库字段、分阶段流程图的走线以及七种场景的回放逻辑仍需分别核对。
+采纳后，从对应修订稿的预览中导出节点文件，核对当前版本与提案的差异。运行 `python tools/topology.py --apply clb-node-gate.json` 更新 `docs/assets/mission-control.html` 内的节点，再运行 `python -m mkdocs build --strict`。文档站会复制同一份沙盘。工具只校验节点格式和目标关系，业务规则、数据库字段、分阶段流程图的走线以及七种场景的回放逻辑仍需分别核对。
 
 ## 1 全景图 { #overview }
 

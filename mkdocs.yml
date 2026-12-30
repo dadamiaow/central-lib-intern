@@ -4,9 +4,7 @@ docs_dir: docs
 site_dir: site
 use_directory_urls: false
 hooks:
-  - tools/mission_control_docs.py
-watch:
-  - design-demos/01-spacex-mission-control.html
+  - tools/mkdocs_hooks.py
 extra_css:
   - assets/project-flow.css
 
