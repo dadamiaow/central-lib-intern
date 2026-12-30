@@ -116,7 +116,7 @@ erDiagram
 
 **项目关联**：投递带 `project_id` 且判重得到 `paper_id` 后，按该 `paper_id` 所在文献族的**根行**建立或恢复 `(project_id, root_paper_id)` 关联；未带项目不自动关联。任何版本入库只找到根行写关联，不新增指向版本行的项目关联。
 
-**状态**：`decision` 为 `needs_review` 时，保留 `intake` 等待人工改判为 `create_paper`、`create_version` 或 `duplicate` 后重跑；改判不等于失败，也不进入 `failures`。
+**状态**：`decision` 为 `needs_review` 时，保留 `intake` 等待人工改判为 `create_paper`、`create_version` 或 `duplicate`。按人工结论继续落库和归档，不再自动判重。待确认不属于失败，不进入 `failures`。
 
 **PDF 预解析**：只读取 PDF 元数据和前几页文本，写 `intake` 的元数据字段，不写 `extractions`、`files`、`anchors`，也不创建 `papers`。预解析失败写 `failures(module='intake')`，经重试后再继续；没有 DOI 时走无 DOI 路径。
 

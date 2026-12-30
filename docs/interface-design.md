@@ -8,11 +8,11 @@
 
 ## 1. 设计边界
 
-本期主流程只有一条写入口：`POST /api/v1/intakes`，并且**必须先拿到 PDF**。不设计 `/api/v1/intakes/prepare`；如果以后确实需要上传前预览，只作为可选的只读 `POST /api/v1/metadata/preview`，不创建 `intake`，也不参与主流程。
+本期只有一个 PDF 投递入口：`POST /api/v1/intakes`，并且**必须先拿到 PDF**。不设计 `/api/v1/intakes/prepare`；如果以后确实需要上传前预览，只作为可选的只读 `POST /api/v1/metadata/preview`，不创建 `intake`，也不参与主流程。
 
 同步与异步的边界：
 
-- **同步 HTTP**：接收 `multipart/form-data`、校验 `actor` / `project_id` / `role`、完成文件前置准备、创建 `intake` 并返回受理结果；另外承担查询、人工改判和失败队列操作。
+- **同步 HTTP**：接收 `multipart/form-data`、校验 `actor` / `project_id` / `role`、完成文件前置准备、创建 `intake` 并返回受理结果；另外承担查询、人工改判、撤稿和失败队列操作。
 - **异步 worker**：`intake_worker.py` 串联 PDF 轻量解析、可选外部元数据补全、kind 映射、元数据门禁、判重、写入 `papers` / `files` 和归档 PDF。这些步骤没有独立 HTTP 接口。
 - **后续获取能力**：DOI / 链接 / 订阅自动获取 PDF 属于独立 `acquisition`，不在本期主流程，见第 6 节。
 
@@ -108,7 +108,7 @@ Location: /api/v1/intakes/int_01J...
 - 未带 key 时，每次上传都会创建新的 `intake`；同一文件后续由 `file_sha256` 判重为 `duplicate`。
 - 幂等 key 由接入层的短期幂等存储按保留期保存“actor、key、请求摘要、intake_id”，不进入 15 张业务表；映射过期或未启用时，重复提交仍由 `file_sha256` 判重兜底。
 
-## 3. 查询与人工改判
+## 3. 查询、人工改判与撤稿
 
 ### 3.1 `GET /api/v1/intakes/{id}`
 
@@ -150,7 +150,7 @@ Location: /api/v1/intakes/int_01J...
 1. `completed`：最终 `decision` 为 `duplicate`、`create_version` 或 `create_paper`，且 `paper_id` 非空。
 2. `needs_review`：`decision='needs_review'`。
 3. `failed`：存在未解决的 `intake` 失败记录（`module='intake'`、`ref_id=intake.id`），或 `metadata_status='failed'` / `doi_status='failed'`。
-4. `processing`：其他情况，包括已受理但尚未处理完、元数据尚未就绪，或改判后等待重跑。
+4. `processing`：其他情况，包括已受理但尚未处理完、元数据尚未就绪，或改判后等待归档。
 
 `decision` 在执行前可以为空；元数据门禁失败或执行失败不写 `decision`，只写 `doi_status`、`metadata_status` 和 `failures`。`needs_review` 不是失败，不进入 `failures`。查询不存在的 `intake` 返回 `404 INTAKE_NOT_FOUND`。
 
@@ -173,8 +173,15 @@ Location: /api/v1/intakes/int_01J...
 - `create_version`：必须已有显式版本关系 `version_relation_json` 且目标文献存在；缺少关系返回 `422 VERSION_RELATION_REQUIRED`，目标不存在返回 `404 TARGET_PAPER_NOT_FOUND`；不得凭 `kind` / `year` / 标题相似度手工建版本。
 - `actor`：人工操作标识，不覆盖 `intake.actor`。
 - 不提供 `attach_file` 作为 `decision`；`duplicate` 后是否需要补挂 PDF，由后续落库动作自行判断。
-- 改判成功后返回 `202 Accepted` 和 `Location: /api/v1/intakes/{id}`，从 `paper_service.py → persist_and_archive()` 开始重跑，不再重新执行自动判重，也不得覆盖人工 `decision`。
+- 改判成功后返回 `202 Accepted` 和 `Location: /api/v1/intakes/{id}`，后台按人工 `decision` 调用 `paper_service.persist_and_archive()` 落库归档，不再自动判重。
 - 无效取值返回 `422 INVALID_DECISION`；`duplicate` 缺少 `target_paper_id` 返回 `422 TARGET_PAPER_REQUIRED`；目标不存在返回 `404 TARGET_PAPER_NOT_FOUND`。
+
+### 3.3 `POST /api/v1/papers/{paper_id}/retract`
+
+管理员核实撤稿后，传入该论文任一版本的 `paper_id`，无需重新上传 PDF。MVP 不做账号鉴权，部署时仅向受控管理端开放此路由。
+
+- **处理**：调用 `paper_service.apply_paper_lifecycle_change()`，按 FR-205 屏蔽该论文所有版本。事务提交后立即生效，不等 04 清理索引。
+- **返回**：成功返回 `204`；重复撤稿仍返回 `204`，保留首次撤稿时间。文献不存在返回 `404`。
 
 ## 4. 异步 worker 与脚本职责
 
@@ -292,6 +299,7 @@ DOI / 链接 / 订阅发现条目
 1. **正常 PDF 投递**：`POST /api/v1/intakes` 返回 `202`、`intake_id`、`file_sha256`、`state=processing` 和 `Location`；请求返回前不出现 `papers`。后台完成后 `GET /api/v1/intakes/{id}` 返回 `state=completed`、`decision=create_paper` 和非空 `paper_id`，归档 PDF 已登记到 `files`，`incoming_root/<intake_id>/` 已清理。
 2. **非法文件**：魔数不是 `%PDF-` 时返回 `415 FILE_MAGIC_MISMATCH`，没有 `intake` 行，暂存目录已清理；文件过大返回 `413 FILE_TOO_LARGE`。
 3. **元数据门禁失败**：PDF 可读但缺少 `year` 时，`metadata_status='incomplete'`、`decision` 为空，写入 `failures(module='intake')`，`GET` 推导为 `state=failed`；重试从轻量解析/门禁步骤开始，不创建 `papers`。
-4. **待人工确认与改判**：门禁通过但没有强标识，标题族线索高度一致时 `decision='needs_review'`，不进入 `failures`；调用 `POST /api/v1/intakes/{id}/decision` 指定 `duplicate` 和 `target_paper_id` 后返回 `202`，最终 `paper_id` 指向目标文献，不出现 `attach_file` 决策。
+4. **待人工确认与改判**：门禁通过但没有强标识，标题族线索高度一致时 `decision='needs_review'`，不进入 `failures`；调用 `POST /api/v1/intakes/{id}/decision` 指定 `duplicate` 和 `target_paper_id` 后返回 `202`，不再自动判重，最终 `paper_id` 指向目标文献，不出现 `attach_file` 决策。
 5. **获取能力（后续版本）**：DOI 请求找不到开放获取 PDF 时为 `needs_pdf`，不创建 `intake` 或 `paper`，也不写 `failures`；来源超时则为 `failed` 并写 `failures(module='acquisition')`。重试使用同一幂等键，成功后只交回一个 `intake`。
-6. **重复请求与迟到任务**：同一 `Idempotency-Key` 重试返回同一 `intake_id`；旧 worker 的尝试租约已失效时，其迟到结果不会覆盖新尝试写入的状态或 `paper_id`。
+6. **人工撤稿**：管理员提交任一版本的 `paper_id` 后返回 `204`，该论文所有版本立即退出列表、检索、阅读和新问答。重复请求不更改首次撤稿时间，历史问答仍可回看。
+7. **重复请求与迟到任务**：同一 `Idempotency-Key` 重试返回同一 `intake_id`；旧 worker 的尝试租约已失效时，其迟到结果不会覆盖新尝试写入的状态或 `paper_id`。

@@ -172,7 +172,7 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-106 人工改判
 
-- **规则**：`needs_review` 改判为 `create_paper`、`create_version` 或 `duplicate` 后，重跑本次投递的判重和落库步骤，不重复创建行。改判 `duplicate` 时必须指定目标文献；目标缺 PDF 时补挂。
+- **规则**：`needs_review` 改判为 `create_paper`、`create_version` 或 `duplicate` 后，按人工结论继续落库、归档，不再自动判重，不重复创建记录。改判 `duplicate` 时必须指定目标文献；目标缺 PDF 时补挂。
 - **边界**：`needs_review` 不是失败，不进入 `failures`；不能绕过元数据门禁；不合并文献行，不提供元数据人工编辑。
 
 #### FR-107 PDF 投递预解析
@@ -201,6 +201,8 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 - **规则**：只对未撤稿的当前版本且有完整 PDF 的文献提取；已撤稿、非当前版本或没有 PDF 的文献不提取，也不视为异常。重复投递时复用同一原件的成功提取，继续未完成步骤，不要求历史进度恰好等于 `archived`。提取成功后进入英文主卡片生成。
 
 #### FR-205 撤稿
+
+- **入口**：管理员核实撤稿后，通过受控管理端调用 `POST /api/v1/papers/{paper_id}/retract`。本期不自动监测撤稿。
 
 - **规则**：人工撤稿对整个文献族生效。所有版本写入 `retracted_at`，英文卡置 `superseded`，未结工单置 `cancelled`。提交后立即从列表、阅读、检索和新问答中排除全族，不回退到旧版。01 通知 04 屏蔽相关映射，不计算向量；保留文献记录和历史问答。
 
