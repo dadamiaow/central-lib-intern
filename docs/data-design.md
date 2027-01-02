@@ -84,48 +84,35 @@ erDiagram
 | `actor` | 提交者｜调用方传入的名字 |
 | `input_value` | 投递值｜上传时为原始文件名，不是服务器路径 |
 | `at` | 收件时间｜写入时刻 |
-| `file_sha256` | 文件哈希｜前置准备阶段计算；命中已有 `files.sha256` 即同一文件 |
-| `doi` | 归一化 DOI｜从 PDF 元数据、首页文本或首页 URL 取得；没有则为空 |
+| `file_sha256` | 文件哈希｜前置准备阶段计算；只比对 `files` 中 `role='pdf'` 的原件哈希 |
+| `doi` | 本版本专属的归一化 DOI｜与 `metadata_json.doi` 一致，没有则为空；关联版本的 DOI 不填在这里 |
 | `doi_status` | `pending` / `found` / `not_found` / `failed`｜无 DOI 不拦截后续流程；`failed` 写 `failures` 重试 |
 | `doi_source` | DOI 来源｜如 `from_pdf_metadata`、`from_pdf_text`、`from_pdf_url` |
-| `raw_metadata_crossref` | CrossRef 返回原文 JSON｜仅启用外部补全时写；未调用时为空 |
+| `raw_metadata_crossref` | Crossref 返回原文 JSON｜仅启用外部补全时写；未调用时为空 |
 | `raw_metadata_pubmed` | PubMed 返回原文 JSON｜仅启用外部补全时写；未调用时为空 |
-| `metadata_json` | 规范化元数据｜固定 8 键：`title`、`kind`、`doi`、`year`、`authors`、`journal`、`pmid`、`arxiv_id` |
-| `metadata_status` | `ok` / `incomplete` / `conflict` / `failed`｜必填 `title`、`kind`、`year`；只有 `ok` 才可继续判重 |
+| `metadata_json` | 规范化元数据｜固定 8 键：`title`、`kind`、`doi`、`year`、`authors`、`journal`、`pmid`、`arxiv_id`；本版 arXiv 编号保留原有 `vN` 后缀 |
+| `metadata_status` | `ok` / `incomplete` / `conflict` / `failed`｜只在元数据校验后填写；必填 `title`、`kind`、`year` |
 | `metadata_conflict` | 元数据冲突说明（JSON 文本）｜仅 `conflict` 时填 |
-| `version_relation_json` | 显式版本关系 JSON，可空｜只记录元数据中明确声明的版本关系，用于 `create_version` |
-| `decision` | 判重结论｜`create_paper` / `create_version` / `duplicate` / `needs_review`；执行前或门禁未过为 NULL |
-| `dedup_by` | 自动判重依据｜`by_file_hash` / `by_doi` / `by_pmid` / `by_arxiv_id` / `by_version_relation`；`needs_review` 为空 |
+| `version_relation_json` | 版本依据，可空｜按来源记录查询标识、关系类型、两端标识和查询时间；OpenAlex Work ID 标为候选，不能当作显式关系 |
+| `decision` | 判重结论｜`create_paper` / `create_version` / `duplicate` / `needs_review`；尚未判断或校验失败时为 NULL |
+| `dedup_by` | 自动判重依据｜`by_file_hash` / `by_doi` / `by_pmid` / `by_arxiv_id` / `by_version_relation`；未命中、待确认及人工改判时为空 |
 | `paper_id` | 指向 `papers`｜`create_paper` / `create_version` 回填新建行；`duplicate` 回填已有文献；其他情况为 NULL |
 
 **收件**：先同步校验文件类型、大小、`%PDF-` 魔数、文件名、临时暂存和 `file_sha256`；全部通过才创建 `intake` 并入队。校验失败不写库，也不产生 `intake`。`input_value` 只记原始文件名，不信任客户端提供的路径。
 
-**门禁与判重**：解析 PDF 元数据和前几页文本，写 `metadata_json`、`metadata_status`、`doi`、`doi_status`、`doi_source`；可选外部补全可写 `raw_metadata_crossref` / `raw_metadata_pubmed`。只有 `metadata_status='ok'`（`title`、`kind`、`year` 均具备）且 `doi_status` 不是 `failed` 时，才写 `decision` 并创建或复用文献。门禁未过或解析失败时 `decision` 保持 NULL，写 `failures(module='intake', ref_id=intake.id)`，不创建 `papers`。
+**前置判重**：只查已归档原件，不查本次 `intake` 自身。哈希命中写 `decision='duplicate'`、`dedup_by='by_file_hash'`；未执行解析时 `metadata_json`、`metadata_status` 为空，`doi_status` 保留 `pending`，不影响归档后判为完成。
 
-**判重顺序**：
+**元数据与版本依据**：未命中时才解析、按需补全并校验。仅 `metadata_status='ok'` 且 `doi_status` 非 `failed` 才按元数据判重。无 DOI 不拦截。校验失败不写 `decision`，记录 `failures(module='intake')`，不创建 `papers`。
 
-| 顺序 | 命中条件 | decision | 后续动作 |
-|---|---|---|---|
-| 1 | `file_sha256` 相同 | `duplicate` | 目标为当前版本且缺 PDF 时才补挂本次文件；命中已 `superseded` 的旧版只记录重复，不改写/补挂旧版 |
-| 2 | DOI / PMID / arXiv_id 任一规范值命中 | `duplicate` | 同上：当前版本缺 PDF 可补挂，命中旧版只记录重复 |
-| 3 | 显式版本关系命中且目标文献已入库 | `create_version` | 建立新版本行，`parent_id` 指向同族根行 |
-| 4 | 无强标识，但标题、第一作者姓、年份高度一致 | `needs_review` | 保留 `intake`，等待人工改判 |
-| 5 | 以上都未命中 | `create_paper` | 新建文献 |
+`version_relation_json` 保留 arXiv 主编号与期刊 DOI 的关联、Crossref 声明的关系及 OpenAlex 候选，即使另一端尚未入库。后续可从任一端查已归档投递，通过 `intake.paper_id` 找到对应版本和族根。人工改判在此另记操作人、结论及指定的目标编号，供归档重试使用，与外部声明分开。
 
-`kind` 不参与判重；不从 `kind`、年份或标题相似度自动建版本。`attach_file` 不是 `decision`，同一文献缺 PDF 时仍判 `duplicate`，随后补挂文件；目标为已 `superseded` 的旧版本时只记录重复，不向旧版补挂。
+判重顺序见 [01 结构梳理第 5.1 节](../流程梳理/01-收件与入库-结构梳理.md#51-判重顺序mvp)。`attach_file` 不是 `decision`；仅当重复命中未撤稿的当前版本且缺 PDF 时，才补挂本次文件。
 
 **项目关联**：投递带 `project_id` 且判重得到 `paper_id` 后，按该 `paper_id` 所在文献族的**根行**建立或恢复 `(project_id, root_paper_id)` 关联；未带项目不自动关联。任何版本入库只找到根行写关联，不新增指向版本行的项目关联。
 
 **状态**：`decision` 为 `needs_review` 时，保留 `intake` 等待人工改判为 `create_paper`、`create_version` 或 `duplicate`。按人工结论继续落库和归档，不再自动判重。待确认不属于失败，不进入 `failures`。
 
-**PDF 预解析**：只读取 PDF 元数据和前几页文本，写 `intake` 的元数据字段，不写 `extractions`、`files`、`anchors`，也不创建 `papers`。预解析失败写 `failures(module='intake')`，经重试后再继续；没有 DOI 时走无 DOI 路径。
-
-### 无 DOI 与版本判定
-
-- DOI 不是必填；没有 DOI 也可凭 `title`、`kind`、`year` 通过门禁，再按文件哈希或强标识判重。
-- 只有显式声明版本关系且目标文献已入库时才 `create_version`，新版本挂到同一根行（`parent_id`）。
-- 第一版不做版本替换人工复核：正式版（`kind='paper'`）优先于预印本（`kind='preprint'`）作为当前版本，同优先级取最新入库；旧版本的卡片置 `superseded`，不再展示和索引。
-- 一篇文献的一级版本族为根行及其 `parent_id` 指向根行的行。
+**PDF 预解析**：文件哈希未命中时，只读取 PDF 元数据和前几页文本，写 `intake` 的元数据字段，不写 `extractions`、`files`、`anchors`，也不创建 `papers`。预解析失败写 `failures(module='intake')`，经重试后再继续；没有 DOI 时走无 DOI 路径。
 
 ---
 
@@ -140,9 +127,10 @@ erDiagram
 | `title` | 标题｜取自 `intake.metadata_json.title` |
 | `title_key` | 归一化标题｜转小写、统一标点并合并空白，用于生成 `needs_review` 候选 |
 | `kind` | 类型：paper / preprint / patent / dataset｜取自 `intake.metadata_json.kind` |
-| `doi` | DOI，唯一｜取自 `intake.metadata_json.doi` |
-| `pmid` | PubMed ID，唯一｜可为空 |
-| `arxiv_id` | arXiv 编号，唯一｜可为空 |
+| `doi` | 本版本专属 DOI，唯一，可为空｜取自 `intake.metadata_json.doi` |
+| `pmid` | 本版本专属 PubMed ID，唯一，可为空 |
+| `arxiv_id` | 本份预印本的 arXiv 主编号，可为空｜去掉末尾的版本后缀，同一主编号可有多行 |
+| `arxiv_version` | 版本号，可为空｜仅从收到的 PDF 中明确标注的 `vN` 取正整数 `N`；缺失时不猜测 |
 | `journal` | 期刊或会议，可空 |
 | `year` | 发表年份 |
 | `authors` | 作者 JSON 数组｜`[{"name":"Harris CR","orcid":"","order":1}]` |
@@ -150,11 +138,14 @@ erDiagram
 | `domains` | 研究领域 JSON 数组｜英文主卡片生成时按配置的 `domains` 命中写入，中文不重新生成 |
 | `stage` | 历史最高里程碑：identified / archived / extracted / carded / checked / indexed｜只前进不后退；不代表当前卡状态，也不再设 `reviewed` 阶段 |
 | `parent_id` | 同作品根行｜新版本指向首次入库行；根行为 NULL |
+| `is_current` | 是否为当前版本（0 / 1）｜归档事务中按文献族更新；补录历史版写 0，整族撤稿后均为 0 |
 | `retracted_at` | 撤稿时间｜人工设置；对该文献族所有版本生效，全部版本从展示和检索中排除，卡片置 `superseded`，查询立即过滤；旧映射待按保留规则回收，保留行与时间作为记录 |
 | `added_at` | 首次入库时间｜写入时刻 |
 | `updated_at` | 最后变更时间｜字段变更时刷新 |
 
-**作用**：一篇文献一行，其余模块全部指向它；同作品的多个版本按 `parent_id` 归族。
+**归族与切换**：每个版本一行。族根始终是首次入库行，不一定是当前版。换版时在同一事务内先清除旧版的 `is_current`，再标记新当前版；归档后未撤稿的族恰有一个当前版。新旧不明时不切换，选择规则见 [01 结构梳理第 5.2 节](../流程梳理/01-收件与入库-结构梳理.md#52-版本切换与撤稿)。
+
+**标识归属**：预印本引用的期刊 DOI / PMID、正式版提及的预印本编号及跨版本共用标识只作关联，不占用其他版本的唯一值。arXiv 主编号对应的 DOI 用于查主编号，不重复填入各版的 `doi`。
 
 ---
 
@@ -470,8 +461,8 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | 表 | 索引 / 唯一约束 |
 |---|---|
 | `intake` | 索引：`project_id`、`doi`、`file_sha256` |
-| `papers` | 唯一：`slug`、`doi`、`pmid`、`arxiv_id`；索引：`title_key`、`stage`、`year`、`journal`、`parent_id` |
-| `files` | 唯一：`path`；索引：`sha256`、`paper_id`、`extraction_id` |
+| `papers` | 唯一：`slug`、`doi`、`pmid`、`(arxiv_id, arxiv_version)`；部分唯一：`COALESCE(parent_id, paper_id) WHERE is_current=1`；索引：`title_key`、`stage`、`year`、`journal`、`parent_id` |
+| `files` | 唯一：`path`；部分唯一：`sha256 WHERE role='pdf' AND sha256 IS NOT NULL`；索引：`sha256`、`paper_id`、`extraction_id` |
 | `extractions` | 索引：`paper_id`、`status` |
 | `cards` | 唯一：`(paper_id, version)`、`previous_card_id`（非空时唯一，每张原卡最多一个直接后继）；部分唯一：`paper_id WHERE status='ok'`；索引：`paper_id`、`status` |
 | `anchors` | 索引：`card_id`、`block_id`、`kind`、`state`、`round_no`；外键 `current_check_id` |
@@ -485,4 +476,4 @@ vector_root/vectors.sqlite                    sqlite-vec 向量库；固定 vec0
 | `chat_log` | 索引：`session_id`、`at` |
 | `failures` | 索引：`(resolved_at, next_retry_at)`、`(module, ref_id)`；部分唯一：`(module, ref_id) WHERE resolved_at IS NULL` |
 
-判重路径使用索引：`intake.file_sha256` → `files.sha256`，`intake.doi` → `papers.doi`；`metadata_json.pmid` / `arxiv_id` 查 `papers.pmid` / `papers.arxiv_id` 唯一索引，`title_key` 候选查 `papers.title_key` 索引。
+原件查 `files.sha256`；本版 DOI / PMID 查对应唯一索引。先按 `arxiv_id` 找同主编号各版，再比对明确的 `arxiv_version`。版本号为空时不能靠联合唯一约束判重；有同族候选但无法区分版本时，交人工确认。标题候选查 `papers.title_key`。

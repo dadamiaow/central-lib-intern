@@ -6,3 +6,6 @@ __pycache__/
 data/
 backups/
 .env
+/变更方案/
+/src/
+/tests/

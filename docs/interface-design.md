@@ -2,7 +2,7 @@
 
 > 第 1 至 7 节说明 01 收件、归档和通用重试。第 8 至 10 节按阶段列出后续接口、后台交接与返回边界。
 >
-> 文档性质：拟议设计。本文中的接口路径、脚本名和函数名均为未来设计的逻辑命名，不代表后端已经实现，也不绑定具体源码。
+> 文档性质：拟议设计。第 4.1 节的外部题录查询已可独立调用，其余入口按目标设计说明，不代表后端已实现。
 >
 > [流程与分层](../流程梳理/00-目录与分层约定.md) · [数据与记录](data-design.md) · [项目提示词](card-generation-prompt.md)
 
@@ -13,7 +13,7 @@
 同步与异步的边界：
 
 - **同步 HTTP**：接收 `multipart/form-data`、校验 `actor` / `project_id` / `role`、完成文件前置准备、创建 `intake` 并返回受理结果；另外承担查询、人工改判、撤稿和失败队列操作。
-- **异步 worker**：`intake_worker.py` 串联 PDF 轻量解析、可选外部元数据补全、kind 映射、元数据门禁、判重、写入 `papers` / `files` 和归档 PDF。这些步骤没有独立 HTTP 接口。
+- **异步 worker**：`intake_worker.py` 先查原件哈希，未命中时串联 PDF 轻量解析、可选外部元数据补全、kind 映射、元数据门禁、判重、写入 `papers` / `files` 和归档 PDF。这些步骤没有独立 HTTP 接口。
 - **后续获取能力**：DOI / 链接 / 订阅自动获取 PDF 属于独立 `acquisition`，不在本期主流程，见第 6 节。
 
 调用链：
@@ -23,12 +23,13 @@ POST /api/v1/intakes
   → intake_service.py → submit_upload()              同步：前置准备 + 创建 intake
   → 202 Accepted，state=processing
   → intake_worker.py
+      → dedup_service.py → deduplicate_and_decide()  先查原件哈希，命中直接转 persist_and_archive()
       → pdf_service.py → read_evidence()
       → metadata_resolver.py → resolve_metadata()     可选，默认离线
       → metadata_service.py → build_and_gate()
-      → dedup_service.py → deduplicate_and_decide()
+      → dedup_service.py → deduplicate_and_decide()  元数据校验通过后判断版本归属
       → paper_service.py → persist_and_archive()
-      → extraction_worker.py → enqueue_full_extraction()
+      → extraction_worker.py → enqueue_full_extraction()  仅符合交接条件时
 ```
 
 ## 2. 文件投递：`POST /api/v1/intakes`
@@ -152,7 +153,9 @@ Location: /api/v1/intakes/int_01J...
 3. `failed`：存在未解决的 `intake` 失败记录（`module='intake'`、`ref_id=intake.id`），或 `metadata_status='failed'` / `doi_status='failed'`。
 4. `processing`：其他情况，包括已受理但尚未处理完、元数据尚未就绪，或改判后等待归档。
 
-`decision` 在执行前可以为空；元数据门禁失败或执行失败不写 `decision`，只写 `doi_status`、`metadata_status` 和 `failures`。`needs_review` 不是失败，不进入 `failures`。查询不存在的 `intake` 返回 `404 INTAKE_NOT_FOUND`。
+原件哈希命中时，`dedup_by=by_file_hash`，未解析的 `metadata_json`、`metadata_status` 为 `null`，`doi_status` 保留 `pending`。是否完成按上面的 `decision` 和 `paper_id` 判断。
+
+元数据校验失败时 `decision` 为空；已得到最终结论后归档失败则保留结论，按第 5.1 节重试。`needs_review` 不是失败，不进入 `failures`。查询不存在的 `intake` 返回 `404 INTAKE_NOT_FOUND`。
 
 ### 3.2 `POST /api/v1/intakes/{id}/decision`
 
@@ -169,12 +172,12 @@ Location: /api/v1/intakes/int_01J...
 ```
 
 - `decision` 可选值：`create_paper`、`create_version`、`duplicate`。
-- `target_paper_id`：只有 `duplicate` 必填，指定要复用的已有 `papers.paper_id`。
-- `create_version`：必须已有显式版本关系 `version_relation_json` 且目标文献存在；缺少关系返回 `422 VERSION_RELATION_REQUIRED`，目标不存在返回 `404 TARGET_PAPER_NOT_FOUND`；不得凭 `kind` / `year` / 标题相似度手工建版本。
+- `target_paper_id`：`duplicate` 必填，指向要复用的具体版本；`create_version` 也必填，可指定同族任一已有版本，由后台解析到族根。`create_paper` 不需要目标。
+- `create_version`：人工核对原件后可确认同族不同版本，不强制已有外部声明。只确认归属，不指定当前版，不合并已有文献族。目标已撤稿时不允许新建版本。任何改判与已有标识、版本唯一性约束冲突时均返回 `409`。
 - `actor`：人工操作标识，不覆盖 `intake.actor`。
-- 不提供 `attach_file` 作为 `decision`；`duplicate` 后是否需要补挂 PDF，由后续落库动作自行判断。
+- 不提供 `attach_file` 作为 `decision`；`duplicate` 后仅在未撤稿的当前版本缺 PDF 时补挂。
 - 改判成功后返回 `202 Accepted` 和 `Location: /api/v1/intakes/{id}`，后台按人工 `decision` 调用 `paper_service.persist_and_archive()` 落库归档，不再自动判重。
-- 无效取值返回 `422 INVALID_DECISION`；`duplicate` 缺少 `target_paper_id` 返回 `422 TARGET_PAPER_REQUIRED`；目标不存在返回 `404 TARGET_PAPER_NOT_FOUND`。
+- 无效取值返回 `422 INVALID_DECISION`；`duplicate` 或 `create_version` 缺少 `target_paper_id` 返回 `422 TARGET_PAPER_REQUIRED`；目标不存在返回 `404 TARGET_PAPER_NOT_FOUND`。
 
 ### 3.3 `POST /api/v1/papers/{paper_id}/retract`
 
@@ -185,36 +188,48 @@ Location: /api/v1/intakes/int_01J...
 
 ## 4. 异步 worker 与脚本职责
 
-以下脚本和函数均为未来设计的逻辑命名，不按单个函数拆成 HTTP 接口。
+以下是后台调用分工，不按单个函数拆成 HTTP 接口。`metadata_resolver.py` 已实现，表中与 worker 的交接仍为规划。
 
 | 脚本 / 函数 | 触发 | 单句职责 |
 |---|---|---|
 | `intake_service.py → submit_upload()` | HTTP 入口同步调用；后续获取能力内部复用 | 完成前置校验、临时暂存、sha256、原子移入 `incoming_root`、写入 `intake` 并入队 |
 | `pdf_service.py → read_evidence()` | `intake_worker.py` 异步调用 | 读取 XMP / Info / 首页文本，提取 DOI、标题、作者、年份、期刊、arXiv/PMID 和 kind 线索 |
-| `metadata_resolver.py → resolve_metadata()` | `intake_worker.py` 可选调用 | 预留外部元数据补全适配器，默认离线，不强制联网 |
+| `metadata_resolver.py → resolve_metadata()` | `intake_worker.py` 可选调用 | 按需查询 arXiv、Crossref、OpenAlex，返回题录与关联依据，不决定文献归属 |
 | `metadata_service.py → build_and_gate()` | `intake_worker.py` 异步调用 | 规范化元数据、映射 `kind`、写 `metadata_json` / `metadata_status` / `doi_status` / `doi_source`，并检查 `title`、`kind`、`year` 门禁 |
-| `dedup_service.py → deduplicate_and_decide()` | `intake_worker.py` 异步调用 | 按强标识和显式版本关系判重；模糊情况只写 `needs_review` |
-| `paper_service.py → persist_and_archive()` | `intake_worker.py` 异步调用 | 按 `decision` 写入或复用 `papers`、按需写 `files`、归档 PDF，并清理暂存区；`duplicate` 时已有 PDF 不新增，缺 PDF 才补挂 |
+| `dedup_service.py → deduplicate_and_decide()` | `intake_worker.py` 异步调用 | 提取前按原件哈希查重；未命中时待校验通过后综合判断同版、同族或待确认 |
+| `paper_service.py → persist_and_archive()` | `intake_worker.py` 异步调用 | 按 `decision` 写入或复用 `papers`、按需写 `files`、归档 PDF，并清理暂存区；复查并发写入，按文献族更新当前版本 |
 | `extraction_worker.py → enqueue_full_extraction(paper_id)` | 01 归档提交后调用 | 当前版本未撤稿、原件登记完整且可读时交给 02。重复投递复用已有成果，不用 `stage` 判断是否还要提取 |
 
-元数据门禁通过后才调用判重脚本。门禁标题、kind、year 缺失或非法时写 `metadata_status='incomplete'`；冲突写 `conflict`；读取或获取失败写 `failed`，三种情况都写 `failures(module='intake', ref_id=intake_id)` 按统一规则重试，不写 `decision`；`needs_review` 不进失败队列。
+哈希未命中时才需要元数据门禁。必填的 `title`、`kind`、`year` 缺失或非法时写 `metadata_status='incomplete'`，本份 PDF 的必填信息冲突写 `conflict`，读取或必要补全失败且无可用元数据写 `failed`。三种情况都写 `failures(module='intake', ref_id=intake_id)`，不写 `decision`。门禁通过后归属或版本有疑问才用 `needs_review`。
 
 ### 4.1 Resolver seam（可选外部元数据补全）
 
-- **输入**：轻量解析得到的 DOI、标题、作者、年份、期刊、arXiv/PMID 线索，以及部署配置（启用来源、允许域名、单来源超时等）。
-- **输出**：规范化字段、DOI 来源、`attempts[]` 和 `outcome`（`found` / `none` / `error`）；不得改写 `metadata_json` 的固定 8 键结构。
-- **来源记录**：`doi_source` 记录 DOI 来源；调用外部来源时，原始响应按既有字段写入 `raw_metadata_crossref` 或 `raw_metadata_pubmed`。整次解析的尝试摘要只作为内部返回或失败摘要，不把来源详情塞进 `metadata_json`。
-- **默认离线**：未配置来源时不发任何外网请求；本地 PDF 证据足够时直接继续门禁。
-- **超时与失败**：单来源查询 5 秒、本轮总查询 15 秒，均可配置。单个来源报错不立即中断其他来源；来源正常但没有 DOI 时记 `doi_status='not_found'`；全部来源报错且无可用元数据时记 `doi_status='failed'` / `metadata_status='failed'`，进入失败队列。来源正常但缺少必填项时记 `metadata_status='incomplete'`，按 FR-103 写 `failures(module='intake')` 等待重试或重新投递。
-- **离线验证**：测试提供 `FakeMetadataResolver`，从本地临时目录或固定 fixture 返回命中、无结果、超时和错误，不需要网络。
+`src/integrations/metadata_resolver.py` 是独立的 Python 模块，只接收标识和查询参数，不依赖 PDF、`intake_id` 或数据库。脚本和测试暂仅在本地验证，未随文档提交。以下示例需要本地脚本和 Python 3.10 及以上版本，无需安装第三方库：
+
+```python
+from src.integrations.metadata_resolver import resolve_metadata
+
+cache = {}  # 同批共用，批次结束后丢弃
+paper = resolve_metadata(doi="10.1101/425587", sources=("crossref", "openalex"), cache=cache)
+v2 = resolve_metadata(arxiv_id="1807.06209v2", sources=("arxiv",), cache=cache)
+# 需要补查发表关联时才查主编号，不用最新记录覆盖 v2。
+latest = resolve_metadata(arxiv_id="1807.06209", sources=("arxiv",), cache=cache)
+```
+
+- **输入**：关键字参数 `doi`、`arxiv_id` 可单独提供。`sources` 默认空，按指定顺序访问 `arxiv`、`crossref`、`openalex` 中有对应标识的来源，不自动追查返回的链接或其他标识。OpenAlex 优先使用传入的 DOI，否则用 arXiv 主编号对应的 DOI；可传 `openalex_api_key`。不接受用户 URL，标识格式错误或来源名无效时抛出 `ValueError`。
+- **输出**：返回字典，含 `outcome`、`records[]`、`attempts[]`。任一来源命中即为 `found`；无命中且有错误为 `error`；其余为 `none`。默认离线或没有适用标识时不发请求，两个列表均为空。
+- **题录**：`records` 中的每条记录保留 `source`、查询标识 `identifier`、UTC 时间 `queried_at`、`metadata` 和 `relations[]`。`metadata` 沿用[数据设计](data-design.md)的 8 个键，描述来源返回的记录，不直接写入 `intake`。Crossref 另附 `raw_metadata_crossref`，OpenAlex 另附 `work_id`。
+- **关联**：`type`、`from_id`、`to_id` 表示关系及方向。arXiv 的 `journal-reference` 保留期刊信息，期刊 DOI 不写入预印本的 `metadata.doi`。Crossref 保留 `is-preprint-of` / `has-preprint` 及声明方。OpenAlex 的 `candidate` 只作候选，Work 的主 DOI 可能与查询 DOI 不同。本版字段如何取舍、如何判重见 [01 结构梳理](../流程梳理/01-收件与入库-结构梳理.md#3-一次投递的过程)。
+- **调用与失败**：`timeout=5`、`total_timeout=15`，单位为秒。单个来源超时、限流或响应无法解析时，保留其他来源结果。`attempts` 逐项返回来源、标识、结果及可选的 `error`、`retry_after` 或 `cached`。同一轮不重试，调用方按 `retry_after` 退避。同一进程内 arXiv 请求串行，间隔至少 3 秒；跨进程限流由调度方协调。可选 `cache` 只复用同来源、同查询标识的成功结果。
+- **离线验证**：本地有脚本和测试文件时，在仓库根目录使用 Python 3.11 及以上版本运行 `python -m unittest discover -s tests -v`。测试在请求层模拟响应，不需要网络或 API Key。
 
 ## 5. 幂等、失败重试与迟到保护
 
 ### 5.1 后台幂等与最小重跑起点
 
 - 后台处理以 `intake_id` 为幂等键；同一步骤的结果重复写入不得产生第二条 `papers`、`files` 或项目关联。
-- PDF 预解析、外部补全或元数据门禁失败时，从最早未完成步骤重跑：先复用已校验的暂存文件和 `file_sha256`，重新执行 `pdf_service.py → read_evidence()` / 可选 resolver / `build_and_gate()`，不需要重新上传。
-- 判重或落库失败时，若已有最终 `decision`，跳过自动判重，从 `paper_service.py → persist_and_archive()` 重跑；若 `decision` 为空，从 `dedup_service.py → deduplicate_and_decide()` 重跑。
+- PDF 预解析、必要补全或元数据门禁失败时，从最早未完成步骤重跑：先复用已校验的暂存文件和 `file_sha256`，重新执行 `pdf_service.py → read_evidence()` / 可选 resolver / `build_and_gate()`，不需要重新上传。
+- 判重或落库失败时，若已有最终 `decision`，跳过自动判重，从 `paper_service.py → persist_and_archive()` 重跑；若 `decision` 为空，从 `dedup_service.py → deduplicate_and_decide()` 未完成的判断重跑（前置哈希未命中仍须解析和校验）。
 - 人工改判已写入的 `decision` 不得被自动判重覆盖；`needs_review` 不写入 `failures`。
 
 ### 5.2 失败队列接口
@@ -251,7 +266,7 @@ Location: /api/v1/intakes/int_01J...
 
 ### 5.4 文件与数据库的恢复边界
 
-归档阶段先写 `raw_root` 临时文件并原子 rename，再在短事务里写 `papers`、`files` 并回填 `intake.paper_id`；提交成功后才删除 `incoming_root/<intake_id>/`。若在文件 rename 与数据库提交之间崩溃，重试通过 `files.path` / `sha256` 识别并复用半成品；若提交成功但清理暂存失败，清理任务删除暂存区，不重复写 `files`。`project_id` 非空时，取得 `paper_id` 后按既有项目关联规则建立或恢复关联，重复执行不产生第二行。
+需要归档原件时先写 `raw_root` 临时文件。在短写事务里复查原件哈希与版本归属，仍需落盘时才原子 rename，不覆盖已有原件。按需写 `papers`、`files` 并回填 `intake.paper_id`；提交成功后才删除 `incoming_root/<intake_id>/`。若在文件 rename 与数据库提交之间崩溃，重试通过 `files.path` / `sha256` 识别并复用半成品；若提交成功但清理暂存失败，清理任务删除暂存区，不重复写 `files`。`project_id` 非空时，取得 `paper_id` 后按既有项目关联规则建立或恢复关联，重复执行不产生第二行。
 
 ## 6. 后续版本：获取能力（不在本期主流程）
 
@@ -274,7 +289,8 @@ Location: /api/v1/intakes/int_01J...
 ```text
 DOI / 链接 / 订阅发现条目
   → 写 acquisition（不创建 intake）
-  → resolver 找开放获取候选
+  → 取得标识后可复用第 4.1 节查询题录
+  → pdf_resolver 找开放获取候选
   → 受限下载 + 校验（域名、大小、魔数、sha256、目标匹配）
   → intake_service.py → submit_upload()
   → 创建/复用 intake → 继续第 1 节异步流程
@@ -282,7 +298,7 @@ DOI / 链接 / 订阅发现条目
 
 - 获取请求的状态为 `queued → resolving → fetching → validating → submitted`；`needs_pdf` 表示来源正常但没有可用或匹配的开放获取 PDF，不进入 `failures`，不创建只有元数据的 `paper`，等待人工补传或重新触发获取。
 - 本轮所有已启用来源都超时、网络错误或 5xx 时为 `failed`，写入 `failures(module='acquisition', ref_id=acquisition_id)`，按统一重试规则处理；只要至少一个来源正常且没有可用 PDF，就记 `needs_pdf`。重试成功后若仍无可用 PDF，转为 `needs_pdf`。
-- 候选查找由 `pdf_resolver.py → find_candidates()` 承担，下载与文件校验由 `acquisition_service.py → acquire_pdf()` 统一完成（均为后续逻辑命名）。resolver 输入为归一化 DOI / arXiv / PMID 或从链接抽出的标识、可选原始 URL、允许来源与超时配置；输出 `candidates[]`（`url`、`source`、`is_direct_pdf`、`version_hint`、`license`）、`attempts[]` 和 `outcome`（`found` / `none` / `error`）。候选只描述来源；下载、文件检查和目标文献匹配由获取服务统一完成。
+- 候选查找由 `pdf_resolver.py → find_candidates()` 承担，下载与文件校验由 `acquisition_service.py → acquire_pdf()` 统一完成（均为后续逻辑命名）。`pdf_resolver` 输入为归一化 DOI / arXiv / PMID 或从链接抽出的标识、可选原始 URL、允许来源与超时配置；输出 `candidates[]`（`url`、`source`、`is_direct_pdf`、`version_hint`、`license`）、`attempts[]` 和 `outcome`（`found` / `none` / `error`）。候选只描述来源；下载、文件检查和目标文献匹配由获取服务统一完成。
 - 单来源查询 5 秒、本轮总查询 15 秒、下载 30 秒，均可配置。默认离线；测试使用本地临时目录的 fake resolver 覆盖命中、无候选、超时、来源报错和重试。只允许配置过的 https 来源，禁止内网/回环地址，每次重定向重新校验，检查大小上限与 `%PDF-` 魔数，不绕过付费墙、登录或访问控制。
 - 获取来源与尝试结果记录在 `acquisition.resolver_result_json`；本期 `files` 不新增来源字段，归档仍只登记路径、哈希和字节数，后续若要落来源快照再单独设计。
 
@@ -299,7 +315,7 @@ DOI / 链接 / 订阅发现条目
 1. **正常 PDF 投递**：`POST /api/v1/intakes` 返回 `202`、`intake_id`、`file_sha256`、`state=processing` 和 `Location`；请求返回前不出现 `papers`。后台完成后 `GET /api/v1/intakes/{id}` 返回 `state=completed`、`decision=create_paper` 和非空 `paper_id`，归档 PDF 已登记到 `files`，`incoming_root/<intake_id>/` 已清理。
 2. **非法文件**：魔数不是 `%PDF-` 时返回 `415 FILE_MAGIC_MISMATCH`，没有 `intake` 行，暂存目录已清理；文件过大返回 `413 FILE_TOO_LARGE`。
 3. **元数据门禁失败**：PDF 可读但缺少 `year` 时，`metadata_status='incomplete'`、`decision` 为空，写入 `failures(module='intake')`，`GET` 推导为 `state=failed`；重试从轻量解析/门禁步骤开始，不创建 `papers`。
-4. **待人工确认与改判**：门禁通过但没有强标识，标题族线索高度一致时 `decision='needs_review'`，不进入 `failures`；调用 `POST /api/v1/intakes/{id}/decision` 指定 `duplicate` 和 `target_paper_id` 后返回 `202`，不再自动判重，最终 `paper_id` 指向目标文献，不出现 `attach_file` 决策。
+4. **待人工确认与改判**：门禁通过但仅凭标题和第一作者或 OpenAlex 找到库内候选时 `decision='needs_review'`，不进入 `failures`；调用 `POST /api/v1/intakes/{id}/decision` 指定 `duplicate` 和 `target_paper_id` 后返回 `202`，不再自动判重，最终 `paper_id` 指向目标文献，不出现 `attach_file` 决策。
 5. **获取能力（后续版本）**：DOI 请求找不到开放获取 PDF 时为 `needs_pdf`，不创建 `intake` 或 `paper`，也不写 `failures`；来源超时则为 `failed` 并写 `failures(module='acquisition')`。重试使用同一幂等键，成功后只交回一个 `intake`。
 6. **人工撤稿**：管理员提交任一版本的 `paper_id` 后返回 `204`，该论文所有版本立即退出列表、检索、阅读和新问答。重复请求不更改首次撤稿时间，历史问答仍可回看。
 7. **重复请求与迟到任务**：同一 `Idempotency-Key` 重试返回同一 `intake_id`；旧 worker 的尝试租约已失效时，其迟到结果不会覆盖新尝试写入的状态或 `paper_id`。

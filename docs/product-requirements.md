@@ -18,7 +18,7 @@
 |---|---|
 | 文献 | 一篇作品的一个版本，`papers` 一行 |
 | 文献族 | 同一作品的所有版本；根行为首次入库行，版本通过 `parent_id` 关联 |
-| 当前版本 | 同一文献族中正式版（`kind='paper'`）优先于预印本（`kind='preprint'`），同优先级取最新入库；旧版本不展示、不索引 |
+| 当前版本 | 同族中用于后续处理的版本。正式版优先于预印本，同一 arXiv 主编号下按明确的版本号选择，不按入库时间选择 |
 | 知识卡片 | 产品层展示单位：当前版本的一张卡片，带中/英切换 |
 | 英文主卡片 | 由提取正文生成的唯一权威卡片，持有锚点、校验和复核关系，按版本发布 |
 | 中文视图 | 英文卡可检索后自动翻译并保存的本版摘要和正文，沿用英文锚点 |
@@ -36,7 +36,7 @@ CLB 是一个以**可核验的知识卡片**为中心的中央文献库。系统
 
 ### 2.2 目标
 
-1. 接收 PDF，经过元数据门禁和判重得到一篇文献。
+1. 接收 PDF，先查文件哈希；未命中时再校验文献信息，确认版本归属。
 2. 提取全文，生成固定五节的英文主卡片。
 3. 为重要数字和引用性结论建立锚点，能跳到 PDF 对应页。
 4. 按段联合核验，收齐结果后一次退回错误段。分别修复、统一换版，新版增量校验，整卡通过才可发布。
@@ -105,16 +105,9 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 ### 3.3 判重与版本
 
-- `decision` 取值为：`create_paper`、`create_version`、`duplicate`、`needs_review`；元数据门禁完成前为空。
-- 判重顺序：
-  1. `file_sha256` 相同 → `duplicate`，复用已有 `paper_id`。
-  2. DOI、PMID、arXiv_id 任一规范值命中 → `duplicate`。
-  3. 标注了显式版本关系且目标文献已入库 → `create_version`，新版本通过 `parent_id` 归入同一文献族。
-  4. 无强标识，但标题、第一作者姓、年份高度一致 → `needs_review`，交人工确认。
-  5. 以上都未命中 → `create_paper`。
-- `kind` 不参与判重；不能凭 `kind`、年份或标题相似度自动建版本。
-- `attach_file` 不是 `decision`：同一文献缺 PDF 时仍判 `duplicate`，随后补挂文件。
-- 第一版不做版本替换人工复核：正式版（`kind='paper'`）优先于预印本（`kind='preprint'`）成为当前版本，同优先级取最新入库；旧版本英文卡片置 `superseded`，不再展示和索引。
+- 先判断是否为同一文件，再区分同一版本、同一文献族的不同版本和独立文献。判重顺序见 [01 结构梳理第 5.1 节](../流程梳理/01-收件与入库-结构梳理.md#51-判重顺序mvp)。
+- `decision` 只取 `duplicate`、`create_version`、`create_paper` 或 `needs_review`。只有原件哈希命中时可以跳过元数据门禁，直接复用已有记录。
+- 新建版本不等于切换当前版。可以补录旧版，但不因此重新提取、成卡或索引。人工确认文献归属不等于人工选择当前版。
 
 ### 3.4 检索索引资格
 
@@ -149,35 +142,35 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 
 #### FR-102 DOI 解析
 
-- **规则**：创建 `intake` 后，从 PDF 元数据、首页文本或首页 URL 尽力提取 DOI、PMID、arXiv 等强标识；没有 DOI 不拦截收件，继续走无 DOI 路径。`doi_status` 写 `pending` / `found` / `not_found` / `failed`。
-- **边界**：外部元数据补全可选，默认离线，不访问任意用户网页；解析或外部查询失败写 `failures(module='intake')`，不写 `decision`。
+- **规则**：原件哈希未命中时，从 PDF 元数据、首页文本或首页 URL 尽力提取 DOI、PMID、arXiv 等强标识；没有 DOI 不拦截收件，继续走无 DOI 路径。`doi_status` 写 `pending` / `found` / `not_found` / `failed`。
+- **边界**：默认离线。启用外部补全后按需查 arXiv、Crossref 和 OpenAlex，只发送必要的公开标识。辅助查询失败时仍可用已齐全的本地信息判重，不访问任意用户网页。
 
 #### FR-103 元数据获取与校验
 
 - **规则**：把解析结果写成固定 8 键的 `metadata_json`（`title`、`kind`、`doi`、`year`、`authors`、`journal`、`pmid`、`arxiv_id`），写 `metadata_status`、`doi_status`、`doi_source`。
-- **门禁**：只有 `title`、`kind`、`year` 三项齐备且 `metadata_status='ok'` 时，才允许进入判重并创建文献；缺失为 `incomplete`，证据冲突为 `conflict`（写入 `metadata_conflict`），读取失败为 `failed`；非 `ok` 都保持 `decision` 为空并写 `failures(module='intake')`。
-- **版本关系**：只记录元数据中明确声明的版本关系，不从 `kind`、年份或标题推断。
+- **门禁**：原件哈希未命中时，`title`、`kind`、`year` 必须齐备，且 `metadata_status='ok'`、`doi_status` 不是 `failed` 才能按元数据判重。缺项记 `incomplete`，必填信息冲突记 `conflict` 并写 `metadata_conflict`，读取或必要补全失败且无可用元数据记 `failed`。校验未通过时 `decision` 为空并写 `failures(module='intake')`。
+- **版本关系**：区分本份 PDF 的版本、外部明确声明的关联和推测的同族候选。线上最新版本不能替代实际收到的版本，不因查到正式版就创建未收到的文献。
 
 #### FR-104 判重
 
-- **规则**：元数据门禁通过后，按 3.3 的顺序判重；强标识或显式版本关系命中即停，无强标识且标题/第一作者姓/年份高度一致时只产生 `needs_review`。
-- **动作**：`duplicate` 复用已有 `paper_id`；已有 PDF 不重复落盘，缺 PDF 时补挂本次文件。`create_version` 写入新版本并挂到同族根行；`create_paper` 新建文献；`needs_review` 保留 `intake` 等待人工确认。若命中的是已 `superseded` 的历史版本，只记录 `duplicate` 和 `paper_id`，不向旧版本补挂 PDF；目标为当前版本且缺 PDF 时才补挂。
+- **规则**：已归档的相同原件直接复用；其他投递校验后综合判断，不能仅凭 DOI、PMID 或 arXiv 主编号相同判为重复。标识指向不同文献族或仅有疑似关联时，保留 `intake` 等待人工确认，不阻塞同批其他投递。
+- **动作**：`duplicate` 复用具体版本的 `paper_id`，只在未撤稿的当前版本缺 PDF 时补挂；`create_version` 在已有族内建行；`create_paper` 新建族根。归档时复查原件和版本，防止并发投递重复建档。
 - **项目**：得到 `paper_id` 且 `intake.project_id` 非空时，解析到该文献族根行，再按 `(project_id, root_paper_id)` 建立或恢复项目关联；新版本入库不复制关联，也不另建指向版本行的行。未带项目不自动关联。
 
 #### FR-105 版本归族
 
-- **规则**：`create_version` 仅由显式版本关系命中且目标文献已在库时产生；新版本以 `parent_id` 指向同族根行，根行为 NULL。
-- **当前版本**：同一文献族中正式版（`kind='paper'`）优先于预印本（`kind='preprint'`），同优先级取最新入库；正式版入库后成为当前版本，旧版本不提取、不建卡，旧版本已有卡片置 `superseded`，其未结复核工单置 `cancelled`。新版本切换不迁移或复制 `project_papers`，项目过滤通过族根解析到当前版本。不按年份或标题相似度自动判断新旧。
+- **规则**：明确的不同 arXiv 版本、可核对的预印本与正式版关联，或人工确认同族不同版本，均可在已有族内 `create_version`。新版本以 `parent_id` 指向首次入库的根行，根行的 `parent_id` 为 NULL。
+- **当前版本**：正式版（`kind='paper'`）优先于预印本（`kind='preprint'`）；同一 arXiv 主编号下按版本号数值取高者。无法确定新旧时不切换。只有被替代版本的卡片置 `superseded`，其未结复核工单置 `cancelled`。项目仍关联族根。
 - **交接**：只有当前版本实际改变时，01 才在提交后通知 04 屏蔽被替代的版本。新版本通过核验前，不回退检索旧版。
 
 #### FR-106 人工改判
 
-- **规则**：`needs_review` 改判为 `create_paper`、`create_version` 或 `duplicate` 后，按人工结论继续落库、归档，不再自动判重，不重复创建记录。改判 `duplicate` 时必须指定目标文献；目标缺 PDF 时补挂。
+- **规则**：`needs_review` 可改判为 `create_paper`、`create_version` 或 `duplicate`。后两者须指定已有目标，分别确认归入该族或复用该版本。按人工结论继续归档，不再自动判重。
 - **边界**：`needs_review` 不是失败，不进入 `failures`；不能绕过元数据门禁；不合并文献行，不提供元数据人工编辑。
 
 #### FR-107 PDF 投递预解析
 
-- **规则**：创建 `intake` 后，读取 PDF 元数据和前几页文本（无文本层时可由 MinerU 对有限页做 OCR），提取题录线索与标识，推进到元数据门禁。读取失败或超时写 `failures(module='intake')`，`decision` 保持为空。
+- **规则**：原件哈希未命中时，读取 PDF 元数据和前几页文本（无文本层时可由 MinerU 对有限页做 OCR），提取题录线索与标识，推进到元数据门禁。读取失败或超时写 `failures(module='intake')`，`decision` 保持为空。
 - **边界**：预解析只读少量证据，不写 `extractions`、派生文件、`anchors` 或 `papers`，不推进 `papers.stage`；完整提取在文献建立后另做。
 
 ### 4.2 归档与提取
@@ -319,7 +312,9 @@ PDF 投递 → intake → 判重/decision → papers + files → extractions
 | 场景 | 验收要点 |
 |---|---|
 | 正常链路 | PDF 投递 → 门禁与判重 → 提取 → 英文主卡片和锚点 → 校验 → 索引 → 检索或问答并有出处 |
-| 重复投递 | 文件哈希或强标识命中产生 `duplicate`；已有 PDF 不重复落盘，缺 PDF 补挂；不重复建行；命中已 `superseded` 的旧版时只记重复，不向旧版补挂 |
+| 重复投递 | 相同原件不解析、不查询外部来源；同一版本不重复建行。仅未撤稿的当前版本缺 PDF 时补挂 |
+| 乱序收件 | 已有可靠同族证据时，V1、V2 和正式版按六种顺序入库，均为一族三行，最终当前版均为正式版；晚到的旧版不交给 02 |
+| 版本存疑 | 只有 OpenAlex 同族候选、两份预印本无法区分版本或强标识指向不同族时，单条待确认；外部超时不阻断本地证据充分的投递 |
 | 自动翻译与阅读 | 无人阅读也会在本版可检索后自动翻译。重复通知不重复派发。翻译中或失败时返回英文和提示。译文就绪后切换语言不调用模型，两种视图定位同一原文 |
 | 校验存疑 | b3 判错、b8 和 b10 存疑。收齐自动结果开两张工单；b8 驳回、b10 通过后，一次退回 b3 的自动失败编号和 b8 的人工失败编号 |
 | 复核决策 | 提交决策时选择并记录 `reviewer`；只有 `pending` 可提交，并发仅一个成功；不设登录身份校验，不进入失败队列 |
